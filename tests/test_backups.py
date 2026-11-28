@@ -1,0 +1,163 @@
+import json
+import os
+from datetime import datetime
+
+import pytest
+from conftest import PREFIX, snapshot
+
+from cogsaves import backups
+from cogsaves.backups import BackupError, create_backup, delete_backup, scan_backups, verify_backup
+from cogsaves.fsutil import TEMP_PREFIX, atomic_write
+
+NOW = datetime(2026, 11, 28, 16, 15, 0)
+
+
+def test_backup_is_exact_copy(env):
+    before = snapshot(env.save_dir)
+    b = create_backup(env.game, label="  first  ", root=env.root, now=NOW)
+    assert b.path == env.root / "testgame" / "2026-11-28_161500"
+    assert b.label == "first"
+    assert b.kind == "manual"
+    assert b.chapter == "2"
+    assert b.game == "testgame"
+    copied = {p.name: (p.read_bytes(), p.stat().st_mode & 0o777) for p in b.files_dir.iterdir()}
+    assert copied == {name: (data, 0o775) for name, (data, _, _) in before.items()}
+    assert snapshot(env.save_dir) == before  # source untouched, including mtimes
+    assert not any(p.name.startswith(".") for p in b.path.parent.iterdir())
+
+
+def test_backup_metadata_on_disk(env):
+    b = create_backup(env.game, root=env.root, now=NOW)
+    meta = json.loads((b.path / "backup.json").read_text())
+    assert meta["format"] == 1
+    assert meta["created"].startswith("2026-11-28T16:15:00")
+    assert set(meta["files"]) == {p.name for p in env.save_dir.iterdir()}
+    assert meta["files"][PREFIX + "state"]["mode"] == 0o775
+
+
+def test_name_collision_gets_suffix(env):
+    a = create_backup(env.game, root=env.root, now=NOW)
+    b = create_backup(env.game, root=env.root, now=NOW)
+    c = create_backup(env.game, root=env.root, now=NOW)
+    assert [a.id, b.id, c.id] == ["2026-11-28_161500", "2026-11-28_161500_2", "2026-11-28_161500_3"]
+
+
+def test_scan_newest_first_and_skips_partial(env):
+    old = create_backup(env.game, label="old", root=env.root, now=datetime(2026, 1, 1, 10, 0))
+    new = create_backup(env.game, label="new", root=env.root, now=datetime(2026, 2, 1, 10, 0))
+    gdir = env.root / "testgame"
+    (gdir / ".partial-abc").mkdir()
+    (gdir / "junk").mkdir()
+    scan = scan_backups(env.game, root=env.root)
+    assert [b.id for b in scan.backups] == [new.id, old.id]
+    assert len(scan.problems) == 1 and "junk" in scan.problems[0]
+
+
+def test_scan_without_backups(env):
+    assert scan_backups(env.game, root=env.root).backups == []
+
+
+def test_explicit_files_with_source_and_changes(env):
+    files = {PREFIX + "state": (b'PStestgamePSstate\n{"stats":{"chapter":"3"}}', 0o664)}
+    b = create_backup(
+        env.game,
+        kind="edited",
+        files=files,
+        source="2026-11-28_161500",
+        changes={"forceful": ["20", "77"]},
+        root=env.root,
+        now=NOW,
+    )
+    assert (b.kind, b.source, b.changes, b.chapter) == (
+        "edited",
+        "2026-11-28_161500",
+        {"forceful": ["20", "77"]},
+        "3",
+    )
+    assert verify_backup(b) == files
+
+
+@pytest.mark.parametrize(
+    "damage, message",
+    [
+        (lambda d: (d / (PREFIX + "state")).write_bytes(b"changed"), "does not match"),
+        (lambda d: (d / (PREFIX + "state")).unlink(), "missing file"),
+        (lambda d: (d / "extra").write_bytes(b"x"), "unexpected file"),
+        (lambda d: (d / (PREFIX + "state")).chmod(0o600), "mode"),
+    ],
+)
+def test_damaged_backup_detected(env, damage, message):
+    b = create_backup(env.game, root=env.root, now=NOW)
+    damage(b.files_dir)
+    with pytest.raises(BackupError, match=message):
+        verify_backup(b)
+
+
+def test_refuses_non_flat_save_dir(env):
+    (env.save_dir / "sub").mkdir()
+    with pytest.raises(BackupError, match="not a regular file"):
+        create_backup(env.game, root=env.root, now=NOW)
+    assert not (env.root / "testgame").exists() or not list((env.root / "testgame").iterdir())
+
+
+def test_refuses_symlink_in_save_dir(env):
+    os.symlink(env.vdf, env.save_dir / "link")
+    with pytest.raises(BackupError, match="not a regular file"):
+        create_backup(env.game, root=env.root, now=NOW)
+
+
+def test_refuses_empty_or_missing_save_dir(env):
+    for p in env.save_dir.iterdir():
+        p.unlink()
+    with pytest.raises(BackupError, match="no files"):
+        create_backup(env.game, root=env.root, now=NOW)
+    env.save_dir.rmdir()
+    with pytest.raises(BackupError, match="folder not found"):
+        create_backup(env.game, root=env.root, now=NOW)
+
+
+def test_failed_backup_leaves_no_partial(env, monkeypatch):
+    def boom(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(backups, "atomic_write", boom)
+    with pytest.raises(OSError, match="disk full"):
+        create_backup(env.game, root=env.root, now=NOW)
+    assert list((env.root / "testgame").iterdir()) == []
+
+
+def test_delete(env):
+    before = snapshot(env.save_dir)
+    b = create_backup(env.game, root=env.root, now=NOW)
+    keep = create_backup(env.game, root=env.root, now=NOW)
+    delete_backup(env.game, b, root=env.root)
+    assert not b.path.exists()
+    assert keep.path.exists()
+    assert snapshot(env.save_dir) == before
+
+
+def test_delete_refuses_outside_root(env, tmp_path):
+    b = create_backup(env.game, root=env.root, now=NOW)
+    elsewhere = backups.load_backup(b.path)
+    moved = tmp_path / "elsewhere"
+    b.path.rename(moved)
+    fake = elsewhere.__class__(**{**elsewhere.__dict__, "path": moved})
+    with pytest.raises(BackupError, match="not a backup"):
+        delete_backup(env.game, fake, root=env.root)
+    assert moved.exists()
+
+
+def test_atomic_write_replaces_and_cleans_up(tmp_path, monkeypatch):
+    p = tmp_path / "f"
+    p.write_bytes(b"old")
+    atomic_write(p, b"new", 0o640)
+    assert p.read_bytes() == b"new" and (p.stat().st_mode & 0o777) == 0o640
+
+    def fail(*a):
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError, match="replace failed"):
+        atomic_write(p, b"newer", 0o640)
+    assert p.read_bytes() == b"new"
+    assert not any(x.name.startswith(TEMP_PREFIX) for x in tmp_path.iterdir())

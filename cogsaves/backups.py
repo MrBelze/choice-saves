@@ -1,0 +1,247 @@
+"""Backups of a game's save folder.
+
+Layout: <backup root>/<game id>/<YYYY-MM-DD_HHMMSS>[_N]/
+    backup.json   metadata and the size, SHA-256 and mode of every file
+    remote/       exact copy of the save folder's files
+
+A backup is built in a hidden '.partial-*' folder and renamed into place only
+when complete, then read back and verified.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from . import config as config_mod
+from .config import GameConfig
+from .fsutil import FsError, atomic_write, fsync_dir, read_flat_dir, sha256
+from .savefile import read_stat
+
+FORMAT = 1
+META = "backup.json"
+FILES_DIR = "remote"
+PARTIAL_PREFIX = ".partial-"
+KINDS = ("manual", "pre-restore", "edited")
+
+Files = dict[str, tuple[bytes, int]]
+
+
+class BackupError(Exception):
+    """A backup could not be created, read, verified or deleted."""
+
+
+@dataclass(frozen=True)
+class FileInfo:
+    size: int
+    sha256: str
+    mode: int
+
+
+@dataclass(frozen=True)
+class Backup:
+    path: Path
+    game: str
+    created: datetime
+    label: str
+    kind: str
+    chapter: str | None
+    files: dict[str, FileInfo]
+    source: str | None = None
+    changes: dict[str, list] = field(default_factory=dict)
+
+    @property
+    def id(self) -> str:
+        return self.path.name
+
+    @property
+    def files_dir(self) -> Path:
+        return self.path / FILES_DIR
+
+    def describe(self) -> str:
+        when = self.created.strftime("%Y-%m-%d %H:%M:%S")
+        return f"{when} – {self.label}" if self.label else when
+
+
+def game_dir(game: GameConfig, root: Path | None = None) -> Path:
+    return (root or config_mod.backup_root()) / game.id
+
+
+def chapter_of(game: GameConfig, files: Files) -> str | None:
+    if not game.chapter_stat:
+        return None
+    name = game.file_name(game.main_save)
+    if name not in files:
+        return None
+    value = read_stat(files[name][0], name, game.chapter_stat)
+    return None if value is None else str(value)
+
+
+def read_save_dir(game: GameConfig) -> Files:
+    try:
+        return read_flat_dir(game.save_dir)
+    except FsError as e:
+        raise BackupError(f"cannot read the save folder: {e}") from e
+
+
+def create_backup(
+    game: GameConfig,
+    *,
+    kind: str = "manual",
+    label: str = "",
+    files: Files | None = None,
+    source: str | None = None,
+    changes: dict[str, list] | None = None,
+    root: Path | None = None,
+    now: datetime | None = None,
+) -> Backup:
+    """Create and verify a backup of `files`, or of the save folder when files is None."""
+    if kind not in KINDS:
+        raise BackupError(f"unknown backup kind '{kind}'")
+    if files is None:
+        files = read_save_dir(game)
+    if not files:
+        raise BackupError("there are no files to back up")
+    now = (now or datetime.now()).astimezone()
+    gdir = game_dir(game, root)
+    gdir.mkdir(parents=True, exist_ok=True)
+
+    meta = {
+        "format": FORMAT,
+        "game": game.id,
+        "created": now.isoformat(timespec="seconds"),
+        "label": label.strip(),
+        "kind": kind,
+        "chapter": chapter_of(game, files),
+        "source": source,
+        "changes": changes or {},
+        "files": {
+            name: {"size": len(data), "sha256": sha256(data), "mode": mode}
+            for name, (data, mode) in sorted(files.items())
+        },
+    }
+
+    tmp = Path(tempfile.mkdtemp(dir=gdir, prefix=PARTIAL_PREFIX))
+    try:
+        (tmp / FILES_DIR).mkdir()
+        for name, (data, mode) in files.items():
+            atomic_write(tmp / FILES_DIR / name, data, mode)
+        meta_bytes = json.dumps(meta, indent=2, ensure_ascii=False).encode("utf-8") + b"\n"
+        atomic_write(tmp / META, meta_bytes, 0o644)
+        final = _free_name(gdir, now)
+        os.rename(tmp, final)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    fsync_dir(gdir)
+
+    backup = load_backup(final)
+    stored = verify_backup(backup)
+    if stored != files:
+        raise BackupError(f"{final}: stored files differ from the source")
+    return backup
+
+
+def _free_name(gdir: Path, now: datetime) -> Path:
+    base = now.strftime("%Y-%m-%d_%H%M%S")
+    candidate = gdir / base
+    n = 2
+    while candidate.exists():
+        candidate = gdir / f"{base}_{n}"
+        n += 1
+    return candidate
+
+
+def load_backup(path: Path) -> Backup:
+    path = Path(path)
+    try:
+        meta = json.loads((path / META).read_text(encoding="utf-8"))
+        if meta.get("format") != FORMAT:
+            raise BackupError(f"{path}: unsupported backup format {meta.get('format')!r}")
+        if meta["kind"] not in KINDS:
+            raise BackupError(f"{path}: unknown backup kind {meta['kind']!r}")
+        files = {
+            name: FileInfo(size=int(f["size"]), sha256=str(f["sha256"]), mode=int(f["mode"]))
+            for name, f in meta["files"].items()
+        }
+        return Backup(
+            path=path,
+            game=str(meta["game"]),
+            created=datetime.fromisoformat(meta["created"]),
+            label=str(meta["label"]),
+            kind=meta["kind"],
+            chapter=meta["chapter"],
+            files=files,
+            source=meta.get("source"),
+            changes=dict(meta.get("changes") or {}),
+        )
+    except BackupError:
+        raise
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise BackupError(f"{path}: cannot read {META}: {e}") from e
+
+
+def verify_backup(backup: Backup) -> Files:
+    """Read the backup's files and check them against its metadata. Returns the files."""
+    try:
+        files = read_flat_dir(backup.files_dir)
+    except FsError as e:
+        raise BackupError(f"backup {backup.id}: {e}") from e
+    problems = []
+    for name in sorted(backup.files.keys() - files.keys()):
+        problems.append(f"missing file {name}")
+    for name in sorted(files.keys() - backup.files.keys()):
+        problems.append(f"unexpected file {name}")
+    for name in sorted(backup.files.keys() & files.keys()):
+        info, (data, mode) = backup.files[name], files[name]
+        if len(data) != info.size or sha256(data) != info.sha256:
+            problems.append(f"{name} does not match its recorded hash")
+        elif mode != info.mode:
+            problems.append(f"{name} mode {mode:o} differs from recorded {info.mode:o}")
+    if problems:
+        raise BackupError(f"backup {backup.id} is damaged: " + "; ".join(problems))
+    return files
+
+
+@dataclass(frozen=True)
+class Scan:
+    backups: list[Backup]
+    problems: list[str]
+
+
+def scan_backups(game: GameConfig, root: Path | None = None) -> Scan:
+    """All backups of a game, newest first, plus folders that could not be read."""
+    gdir = game_dir(game, root)
+    backups: list[Backup] = []
+    problems: list[str] = []
+    if gdir.is_dir():
+        for entry in sorted(gdir.iterdir()):
+            if entry.name.startswith(".") or not entry.is_dir():
+                continue
+            try:
+                b = load_backup(entry)
+            except BackupError as e:
+                problems.append(str(e))
+                continue
+            if b.game != game.id:
+                problems.append(f"{entry}: belongs to game '{b.game}'")
+                continue
+            backups.append(b)
+    backups.sort(key=lambda b: (b.created, b.id), reverse=True)
+    return Scan(backups=backups, problems=problems)
+
+
+def delete_backup(game: GameConfig, backup: Backup, root: Path | None = None) -> None:
+    gdir = game_dir(game, root).resolve()
+    path = backup.path.resolve()
+    if path.parent != gdir or path.name.startswith(".") or not (path / META).is_file():
+        raise BackupError(f"{path} is not a backup of {game.name}; not deleting")
+    shutil.rmtree(path)
+    if path.exists():
+        raise BackupError(f"{path} still exists after deleting")
+    fsync_dir(gdir)
