@@ -92,8 +92,8 @@ House style:
 * implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T01]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-11-28
 * blocked_reason: none
 * updated_on: 2026-11-28
 * goal: Game-specific paths, file names and stats must live in one config file per game, not in code.

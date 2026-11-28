@@ -1,0 +1,162 @@
+"""Per-game config files (games/<id>.json).
+
+All game-specific values live in these files. The game id is the file name
+without .json and is also the name of the game's backup folder.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+GAMES_DIR = Path(__file__).resolve().parent.parent / "games"
+BACKUP_ROOT = "~/.local/share/cog-saves"
+
+_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+_REQUIRED = {"name", "save_dir", "file_prefix", "executable", "main_save", "edit_saves", "stats"}
+_OPTIONAL = {"chapter_stat"}
+_STAT_KEYS = {"name", "min", "max"}
+
+
+class ConfigError(ValueError):
+    """A game config file is missing, unreadable or invalid."""
+
+
+@dataclass(frozen=True)
+class StatSpec:
+    name: str
+    min: int
+    max: int
+
+    @property
+    def label(self) -> str:
+        return self.name.capitalize()
+
+
+@dataclass(frozen=True)
+class GameConfig:
+    id: str
+    name: str
+    save_dir: Path
+    file_prefix: str
+    executable: Path
+    main_save: str
+    edit_saves: tuple[str, ...]
+    chapter_stat: str | None
+    stats: tuple[StatSpec, ...]
+
+    def file_name(self, suffix: str) -> str:
+        """Save file name for a slot suffix, e.g. 'state' -> 'storePS...PSstate'."""
+        return self.file_prefix + suffix
+
+    def stat(self, name: str) -> StatSpec:
+        for spec in self.stats:
+            if spec.name == name:
+                return spec
+        raise KeyError(name)
+
+
+def backup_root() -> Path:
+    """Folder that holds one backup folder per game."""
+    return Path(os.path.expanduser(BACKUP_ROOT))
+
+
+def load_game(path: Path) -> GameConfig:
+    path = Path(path)
+    game_id = path.stem
+    where = f"{path}"
+    if not _ID_RE.match(game_id):
+        raise ConfigError(f"{where}: file name must be lowercase letters, digits, - or _")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as e:
+        raise ConfigError(f"{where}: cannot read: {e}") from e
+    except json.JSONDecodeError as e:
+        raise ConfigError(f"{where}: not valid JSON: {e}") from e
+    if not isinstance(data, dict):
+        raise ConfigError(f"{where}: top level must be an object")
+
+    missing = _REQUIRED - data.keys()
+    if missing:
+        raise ConfigError(f"{where}: missing fields: {', '.join(sorted(missing))}")
+    unknown = data.keys() - _REQUIRED - _OPTIONAL
+    if unknown:
+        raise ConfigError(f"{where}: unknown fields: {', '.join(sorted(unknown))}")
+
+    def text(key: str) -> str:
+        value = data[key]
+        if not isinstance(value, str) or not value.strip():
+            raise ConfigError(f"{where}: '{key}' must be a non-empty string")
+        return value
+
+    def abs_path(key: str) -> Path:
+        p = Path(os.path.expanduser(text(key)))
+        if not p.is_absolute():
+            raise ConfigError(f"{where}: '{key}' must be an absolute path or start with ~")
+        return p
+
+    edit_saves = data["edit_saves"]
+    if (
+        not isinstance(edit_saves, list)
+        or not edit_saves
+        or not all(isinstance(s, str) and s for s in edit_saves)
+    ):
+        raise ConfigError(f"{where}: 'edit_saves' must be a non-empty list of strings")
+    if len(set(edit_saves)) != len(edit_saves):
+        raise ConfigError(f"{where}: 'edit_saves' has duplicates")
+    main_save = text("main_save")
+    if main_save not in edit_saves:
+        raise ConfigError(f"{where}: 'main_save' must be one of 'edit_saves'")
+
+    chapter_stat = data.get("chapter_stat")
+    if chapter_stat is not None and (not isinstance(chapter_stat, str) or not chapter_stat):
+        raise ConfigError(f"{where}: 'chapter_stat' must be a non-empty string or null")
+
+    return GameConfig(
+        id=game_id,
+        name=text("name"),
+        save_dir=abs_path("save_dir"),
+        file_prefix=text("file_prefix"),
+        executable=abs_path("executable"),
+        main_save=main_save,
+        edit_saves=tuple(edit_saves),
+        chapter_stat=chapter_stat,
+        stats=_load_stats(data["stats"], where),
+    )
+
+
+def _load_stats(raw: object, where: str) -> tuple[StatSpec, ...]:
+    if not isinstance(raw, list) or not raw:
+        raise ConfigError(f"{where}: 'stats' must be a non-empty list")
+    specs: list[StatSpec] = []
+    seen: set[str] = set()
+    for i, item in enumerate(raw):
+        at = f"{where}: stats[{i}]"
+        if not isinstance(item, dict):
+            raise ConfigError(f"{at} must be an object")
+        if item.keys() != _STAT_KEYS:
+            raise ConfigError(f"{at} must have exactly the fields name, min, max")
+        name, lo, hi = item["name"], item["min"], item["max"]
+        if not isinstance(name, str) or not name:
+            raise ConfigError(f"{at}: 'name' must be a non-empty string")
+        for key, value in (("min", lo), ("max", hi)):
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise ConfigError(f"{at}: '{key}' must be an integer")
+        if lo > hi:
+            raise ConfigError(f"{at}: 'min' is greater than 'max'")
+        if name in seen:
+            raise ConfigError(f"{at}: duplicate stat '{name}'")
+        seen.add(name)
+        specs.append(StatSpec(name=name, min=lo, max=hi))
+    return tuple(specs)
+
+
+def load_games(games_dir: Path = GAMES_DIR) -> list[GameConfig]:
+    """Load every games/*.json, sorted by display name. Any bad file raises."""
+    paths = sorted(Path(games_dir).glob("*.json"))
+    if not paths:
+        raise ConfigError(f"{games_dir}: no game config files found")
+    return sorted((load_game(p) for p in paths), key=lambda g: g.name.lower())

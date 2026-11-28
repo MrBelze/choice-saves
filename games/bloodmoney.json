@@ -1,0 +1,30 @@
+{
+  "name": "Blood Money",
+  "save_dir": "~/.local/share/Steam/userdata/<account id>/886180/remote",
+  "file_prefix": "storePSbloodmoneyPS",
+  "executable": "~/.local/share/Steam/steamapps/common/Blood Money/BloodMoney",
+  "main_save": "state",
+  "edit_saves": ["state", "statetemp"],
+  "chapter_stat": "chapter",
+  "stats": [
+    {"name": "forceful", "min": 0, "max": 100},
+    {"name": "devious", "min": 0, "max": 100},
+    {"name": "inspiring", "min": 0, "max": 100},
+    {"name": "intellectual", "min": 0, "max": 100},
+    {"name": "mystical", "min": 0, "max": 100},
+    {"name": "feared", "min": 0, "max": 100},
+    {"name": "admired", "min": 0, "max": 100},
+    {"name": "boardroom", "min": 0, "max": 100},
+    {"name": "streets", "min": 0, "max": 100},
+    {"name": "police", "min": 0, "max": 100},
+    {"name": "health", "min": 0, "max": 100},
+    {"name": "accounts", "min": 0, "max": 100},
+    {"name": "otavia", "min": 0, "max": 100},
+    {"name": "fuchsia", "min": 0, "max": 100},
+    {"name": "pereira", "min": 0, "max": 100},
+    {"name": "silvian", "min": 0, "max": 100},
+    {"name": "nico", "min": 0, "max": 100},
+    {"name": "ferro", "min": 0, "max": 100},
+    {"name": "aleixi", "min": 0, "max": 100}
+  ]
+}

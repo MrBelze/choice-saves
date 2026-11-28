@@ -1,0 +1,97 @@
+import json
+
+import pytest
+
+from cogsaves import config
+from cogsaves.config import ConfigError, load_game, load_games
+
+
+def write(tmp_path, data, name="testgame.json"):
+    p = tmp_path / name
+    p.write_text(json.dumps(data) if not isinstance(data, str) else data)
+    return p
+
+
+def valid():
+    return {
+        "name": "Test Game",
+        "save_dir": "~/saves/remote",
+        "file_prefix": "storePStestPS",
+        "executable": "/opt/test/Test",
+        "main_save": "state",
+        "edit_saves": ["state", "statetemp"],
+        "chapter_stat": "chapter",
+        "stats": [{"name": "strength", "min": 0, "max": 100}],
+    }
+
+
+def test_bloodmoney_config_loads(fake_home):
+    games = load_games()
+    assert [g.id for g in games] == ["bloodmoney"]
+    g = games[0]
+    assert g.name == "Blood Money"
+    assert g.save_dir == fake_home / ".local/share/Steam/userdata/<account id>/886180/remote"
+    assert g.executable.name == "BloodMoney"
+    assert g.file_name("state") == "storePSbloodmoneyPSstate"
+    assert g.main_save == "state"
+    assert g.edit_saves == ("state", "statetemp")
+    assert len(g.stats) == 19
+    assert all((s.min, s.max) == (0, 100) for s in g.stats)
+    assert g.stat("aleixi").label == "Aleixi"
+
+
+def test_valid_config_expands_home(tmp_path, fake_home):
+    g = load_game(write(tmp_path, valid()))
+    assert g.id == "testgame"
+    assert g.save_dir == fake_home / "saves/remote"
+    assert g.chapter_stat == "chapter"
+
+
+def test_chapter_stat_optional(tmp_path):
+    data = valid()
+    del data["chapter_stat"]
+    assert load_game(write(tmp_path, data)).chapter_stat is None
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        (lambda d: d.pop("save_dir"), "missing fields: save_dir"),
+        (lambda d: d.update(extra=1), "unknown fields: extra"),
+        (lambda d: d.update(file_prefix=""), "'file_prefix' must be a non-empty string"),
+        (lambda d: d.update(save_dir="relative/path"), "absolute path"),
+        (lambda d: d.update(edit_saves=[]), "'edit_saves' must be a non-empty list"),
+        (lambda d: d.update(edit_saves=["state", "state"]), "duplicates"),
+        (lambda d: d.update(main_save="other"), "'main_save' must be one of"),
+        (lambda d: d.update(stats=[]), "'stats' must be a non-empty list"),
+        (lambda d: d["stats"].append({"name": "strength", "min": 0, "max": 5}), "duplicate stat"),
+        (lambda d: d["stats"][0].update(min=10, max=5), "greater than"),
+        (lambda d: d["stats"][0].update(min=True), "must be an integer"),
+        (lambda d: d["stats"][0].update(max="100"), "must be an integer"),
+        (lambda d: d["stats"][0].pop("max"), "exactly the fields"),
+    ],
+)
+def test_invalid_config_rejected(tmp_path, change, message):
+    data = valid()
+    change(data)
+    with pytest.raises(ConfigError, match=message):
+        load_game(write(tmp_path, data))
+
+
+def test_bad_json_rejected(tmp_path):
+    with pytest.raises(ConfigError, match="not valid JSON"):
+        load_game(write(tmp_path, "{not json"))
+
+
+def test_bad_file_name_rejected(tmp_path):
+    with pytest.raises(ConfigError, match="file name"):
+        load_game(write(tmp_path, valid(), name="Bad Name.json"))
+
+
+def test_no_configs(tmp_path):
+    with pytest.raises(ConfigError, match="no game config"):
+        load_games(tmp_path)
+
+
+def test_backup_root_under_home(fake_home):
+    assert config.backup_root() == fake_home / ".local/share/cog-saves"
