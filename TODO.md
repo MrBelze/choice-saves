@@ -188,8 +188,8 @@ House style:
 * implementation_phase: phase_6a_adversarial_review
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T07]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-11-28
 * blocked_reason: none
 * updated_on: 2026-11-28
 * goal: It is unknown whether the game loads a restored save and whether Steam leaves it alone.
@@ -197,7 +197,7 @@ House style:
 * done_when: The game shows the restored page and Steam has not reverted the restored files.
 * verify: Compare snapshots in reference/ and check cloud_log.txt for download, upload or conflict lines.
 * runnable_outcome: Restore is known to work in practice.
-* notes: Steam Cloud is turned off for Blood Money on purpose; this check runs with it off.
+* notes: Passed with Steam Cloud off; Steam marked the restored files as local changes and kept them. See docs/evidence/T08-restore-with-steam.md.
 
 ### T09 — In-game check: which save file the game loads
 * milestone: M02
