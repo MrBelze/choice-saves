@@ -204,8 +204,8 @@ House style:
 * implementation_phase: phase_6a_adversarial_review
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T08]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-11-28
 * blocked_reason: none
 * updated_on: 2026-11-28
 * goal: The editor must show values from the file the game loads on start, state or statetemp.
@@ -213,7 +213,7 @@ House style:
 * done_when: The stats screen value identifies the loaded file.
 * verify: Read the save files after the game quits and compare them with the probe.
 * runnable_outcome: The editor design can be fixed.
-* notes: The engine code suggests state is loaded and statetemp is rewritten after the page redraws.
+* notes: The game loads state and rewrites statetemp from it on launch, so the design is unchanged. See docs/evidence/T09-which-file-loads.md.
 
 ### T10 — Editor core
 * milestone: M03
