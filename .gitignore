@@ -5,3 +5,7 @@ __pycache__/
 
 # Copies of real saves and Steam files, for reference only. Never commit.
 reference/
+
+# Session handoffs stay local
+docs/session_logs/
+SESSION_LOG_LATEST.md
