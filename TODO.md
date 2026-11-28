@@ -252,8 +252,8 @@ House style:
 * implementation_phase: phase_6a_adversarial_review
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T11]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-11-28
 * blocked_reason: none
 * updated_on: 2026-11-28
 * goal: It must be shown that an edited and restored stat reaches the game.
@@ -261,7 +261,7 @@ House style:
 * done_when: The stats screen shows the edited value.
 * verify: Read the save files after the game quits.
 * runnable_outcome: The editor is known to work in practice.
-* notes: none
+* notes: Forceful 77 showed as 77 and Mystical 50 as 55 because the current page re-applies +10%. See docs/evidence/T12-edited-stat-in-game.md.
 
 ### T13 — README
 * milestone: M04
