@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Copies of real saves and Steam files, for reference only. Never commit.
+reference/

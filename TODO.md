@@ -1,0 +1,289 @@
+# TODO.md
+
+<!--
+House style:
+- Keep section headers exactly as written.
+- Keep one task per `### TNN` block and one milestone per `### MNN` block.
+- Use explicit fields for any state that scripts or agents must act on.
+- Use ISO dates: YYYY-MM-DD.
+- Do not hide blocker state only in notes.
+- Keep field order stable across tasks.
+- Markdown uses the literal `none` for nullable fields; converters must map `none` to JSON null before schema validation.
+- An ID names the same item for the project's lifetime and is never reused for another item. New blocks in a new project version's plan continue after the previous version's highest M, T and D IDs; they do not restart at 01 (`todo_ids.py --rev <archive tag>` prints the next free IDs). Blocks carried into the new plan keep their IDs.
+- Each earlier version keeps one ORDERING_NOTES line, copied verbatim into every later plan, for example:
+  `* history: T01-T172, M01-M18, D01-D71 belong to v1.0; read with git show v1.0-archive:TODO.md`
+- A plan that carries blocks from earlier versions lists their IDs in one ORDERING_NOTES line, rewritten at each version, for example:
+  `* carried: T164-T167, M18, D01-D17, D19`
+- Outside this file (commits, evidence files, session logs), cite an ID together with its title, for example `T173 (Retry failed scans)`.
+- Coding agents read this file at the start of every session. Say each thing once, in plain words:
+  - goal, deliverable, done_when, verify, runnable_outcome, outcome, blocked_reason, reason and revisit_after are one sentence each, at most about 250 characters, and none repeats another field.
+  - goal is the problem or need, not the fix. deliverable is what changes, not how. done_when is one observable condition; if it needs more, split the task. verify lists this task's own checks, not the gates the project's agent instructions require for every task. runnable_outcome is what becomes possible, not the goal again.
+  - Detail that does not fit (test inputs, design reasoning, rejected alternatives, exact formats) goes in a planning subdoc, ADR or evidence file, and notes links to it.
+  - notes holds at most two sentences of context no field carries, plus links. Rewrite it instead of appending dated updates; git keeps the old text. The tool or model that did the work belongs in the evidence file.
+  - PLAN_METADATA notes is one sentence about the plan, not an execution log.
+  - No filler such as "as needed", "where appropriate" or "ensure that".
+-->
+
+## PLAN_METADATA
+* workflow_version: 2
+* plan_version: v1
+* plan_status: active
+* project_status: in_progress
+* planning_mode: single_session_plan
+* optimized_for: llm_ingestion
+* ordering_strategy: dependency_first_with_in_game_checks_before_editor
+* updated_on: 2026-11-28
+* source_docs: [README.md]
+* notes: Blood Money only; other games come later as one config file each.
+
+## FIELD_RULES
+* date_format: YYYY-MM-DD
+* task_status_vocab: [pending, in_progress, blocked, done, deferred, cancelled]
+* milestone_selection_rule: current milestone is the first milestone whose task_ids are not all done
+* null_literal: none
+* null_conversion_rule: convert the markdown literal `none` to JSON null before schema validation
+* completed_on_required_when: status=done
+* blocked_reason_required_when: status=blocked
+* consistency_rule: each task `milestone` must match the milestone whose `task_ids` list includes that task, and vice versa
+* uniqueness_rule: milestone IDs, task IDs, and deferred-item IDs must be unique by ID value
+* notes_rule: notes may add context, but must not be the only place where machine-critical state appears
+* recommended_model_rule: each task must have one recommended_model value
+
+## MILESTONES
+### M01 — Backup and restore
+* outcome: The user can back up, list, delete and restore Blood Money saves from a desktop window.
+* task_ids: [T01, T02, T03, T04, T05, T06, T07]
+* notes: none
+
+### M02 — In-game checks before the editor
+* outcome: It is known that a restore reaches the game with Steam running and which save file the game loads.
+* task_ids: [T08, T09]
+* notes: none
+
+### M03 — Stat editor
+* outcome: The user can change the 19 configured stats in a backup and see the change in the game.
+* task_ids: [T10, T11, T12]
+* notes: none
+
+### M04 — Documentation
+* outcome: A new reader can start the app, add a game and understand the safety rules from the README.
+* task_ids: [T13]
+* notes: none
+
+## TASKS
+### T01 — Project setup
+* milestone: M01
+* implementation_phase: phase_4_workspace_setup
+* recommended_model: Claude Code / Opus
+* depends_on: [none]
+* status: done
+* completed_on: 2026-11-28
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: The empty folder needs version control, ignore rules and a task tracker before any code is written.
+* deliverable: A git repo with .gitignore, pyproject.toml (pytest and ruff settings), a README stub and this TODO.md.
+* done_when: The first commit exists and `git status` is clean.
+* verify: `git check-ignore reference/x` prints the path.
+* runnable_outcome: Later tasks can commit work and run `python3 -m pytest`.
+* notes: none
+
+### T02 — Game config loader
+* milestone: M01
+* implementation_phase: phase_5_development
+* recommended_model: Claude Code / Opus
+* depends_on: [T01]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: Game-specific paths, file names and stats must live in one config file per game, not in code.
+* deliverable: games/bloodmoney.json and cogsaves/config.py, which loads and validates games/*.json.
+* done_when: Loading games/ returns a valid Blood Money config and bad configs raise clear errors.
+* verify: `python3 -m pytest -q tests/test_config.py`
+* runnable_outcome: Other modules can read save folder, file prefix, executable and stat limits from config.
+* notes: none
+
+### T03 — Save file format
+* milestone: M01
+* implementation_phase: phase_5_development
+* recommended_model: Claude Code / Opus
+* depends_on: [T02]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: The tool must read and rewrite save files without changing anything except the stats it sets.
+* deliverable: cogsaves/savefile.py with key-line split, exact JSON roundtrip guard and type-preserving stat set, plus synthetic fixtures.
+* done_when: Tests show byte-exact roundtrip of fixtures and type-preserving stat changes.
+* verify: `python3 -m pytest -q tests/test_savefile.py`, plus a one-off roundtrip of the gitignored reference copy of real saves.
+* runnable_outcome: Backups can show the chapter and the editor can change stats safely.
+* notes: none
+
+### T04 — Backups
+* milestone: M01
+* implementation_phase: phase_5_development
+* recommended_model: Claude Code / Opus
+* depends_on: [T03]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: The user needs verified copies of the save folder that can be listed, labelled and deleted.
+* deliverable: cogsaves/fsutil.py (atomic writes, hashes) and cogsaves/backups.py (create, list, verify, delete).
+* done_when: Tests show backups are byte-identical copies with metadata and the source folder is untouched.
+* verify: `python3 -m pytest -q tests/test_backups.py`
+* runnable_outcome: Restore and edit can build on verified backups.
+* notes: none
+
+### T05 — Game-running detection
+* milestone: M01
+* implementation_phase: phase_5_development
+* recommended_model: Claude Code / Opus
+* depends_on: [T02]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: Restore must be blocked while the game runs, without false matches on unrelated command lines.
+* deliverable: cogsaves/gamecheck.py, which matches processes by the executable's device and inode.
+* done_when: Tests with a fake /proc detect the game exe and ignore processes that only mention it in their command line.
+* verify: `python3 -m pytest -q tests/test_gamecheck.py`, plus one live call with the game closed returning not running.
+* runnable_outcome: Restore and the GUI can tell whether the game is running.
+* notes: none
+
+### T06 — Restore
+* milestone: M01
+* implementation_phase: phase_5_development
+* recommended_model: Claude Code / Opus
+* depends_on: [T04, T05]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: The user needs to put a backup back into the real save folder safely.
+* deliverable: cogsaves/restore.py, which takes a pre-restore backup and makes the save folder match the backup exactly.
+* done_when: Tests show an exact match after restore, a pre-restore backup, a block while running and an untouched remotecache.vdf.
+* verify: `python3 -m pytest -q tests/test_restore.py`
+* runnable_outcome: Saves can be rolled back to any backup.
+* notes: none
+
+### T07 — GUI for backup, delete and restore
+* milestone: M01
+* implementation_phase: phase_5_development
+* recommended_model: Claude Code / Opus
+* depends_on: [T06]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: The user wants to manage backups from a desktop window instead of the command line.
+* deliverable: cogsaves/gui.py, cogsaves/__main__.py and the ./cog-saves launcher with backup list, back up, delete and restore.
+* done_when: `./cog-saves` opens a window that lists backups and runs back up, delete and restore.
+* verify: Smoke run under a temporary HOME with a fixture save folder, including a restore.
+* runnable_outcome: The user can do the in-game checks with the app.
+* notes: none
+
+### T08 — In-game check: restore with Steam running
+* milestone: M02
+* implementation_phase: phase_6a_adversarial_review
+* recommended_model: Claude Code / Opus with the user
+* depends_on: [T07]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: It is unknown whether the game loads a restored save and whether Steam leaves it alone.
+* deliverable: Snapshots of the save folder and remotecache.vdf before and after a restore, with the user's in-game observations.
+* done_when: The game shows the restored page and Steam has not reverted the restored files.
+* verify: Compare snapshots in reference/ and check cloud_log.txt for download, upload or conflict lines.
+* runnable_outcome: Restore is known to work in practice.
+* notes: Steam Cloud is turned off for Blood Money on purpose; this check runs with it off.
+
+### T09 — In-game check: which save file the game loads
+* milestone: M02
+* implementation_phase: phase_6a_adversarial_review
+* recommended_model: Claude Code / Opus with the user
+* depends_on: [T08]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: The editor must show values from the file the game loads on start, state or statetemp.
+* deliverable: A probe restore where state and statetemp hold different values for one stat, and the value the game shows.
+* done_when: The stats screen value identifies the loaded file.
+* verify: Read the save files after the game quits and compare them with the probe.
+* runnable_outcome: The editor design can be fixed.
+* notes: The engine code suggests state is loaded and statetemp is rewritten after the page redraws.
+
+### T10 — Editor core
+* milestone: M03
+* implementation_phase: phase_5_development
+* recommended_model: Claude Code / Opus
+* depends_on: [T09]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: The user wants to change configured stats without touching the original backup or other save files.
+* deliverable: cogsaves/editor.py, which reads editable values from a backup and writes an edited copy as a new backup.
+* done_when: Tests show only the changed stats differ, types are kept and the source backup is untouched.
+* verify: `python3 -m pytest -q tests/test_editor.py`
+* runnable_outcome: Edited backups can be created from code.
+* notes: none
+
+### T11 — Editor GUI
+* milestone: M03
+* implementation_phase: phase_5_development
+* recommended_model: Claude Code / Opus
+* depends_on: [T10]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: The user wants to edit stats from the app window.
+* deliverable: An Edit stats dialog with one spinbox per configured stat and a label field.
+* done_when: Saving the dialog creates an edited backup that appears in the list.
+* verify: Smoke run under a temporary HOME with a fixture save folder.
+* runnable_outcome: The user can edit, then restore, a backup from the app.
+* notes: none
+
+### T12 — In-game check: edited stat shows in the game
+* milestone: M03
+* implementation_phase: phase_6a_adversarial_review
+* recommended_model: Claude Code / Opus with the user
+* depends_on: [T11]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: It must be shown that an edited and restored stat reaches the game.
+* deliverable: An edited backup with Forceful set to 77, restored, and the user's report from the stats screen.
+* done_when: The stats screen shows the edited value.
+* verify: Read the save files after the game quits.
+* runnable_outcome: The editor is known to work in practice.
+* notes: none
+
+### T13 — README
+* milestone: M04
+* implementation_phase: phase_8_documentation
+* recommended_model: Claude Code / Opus
+* depends_on: [T12]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-28
+* goal: The user needs to know how to start the app, add a game and what the checks found.
+* deliverable: README sections on starting the app, the config fields, safety rules and in-game check results.
+* done_when: README covers start, config fields, safety and check results.
+* verify: Follow the README start steps from a new terminal.
+* runnable_outcome: Another game can be added by writing one config file.
+* notes: none
+
+## DEFERRED_ITEMS
+
+## ORDERING_NOTES
+* Backup and restore come first because the in-game checks need a working restore.
+* T08 and T09 run before the editor because their results can change the editor design.
+
+## DOC_GAPS
+* none
