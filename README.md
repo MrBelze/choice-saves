@@ -9,6 +9,16 @@ Status: in development. See [TODO.md](TODO.md).
 - Python 3.12 with Tkinter (standard library only)
 - For tests: pytest (`apt install python3-pytest`)
 
+## Start the app
+
+```bash
+~/Projects/games/choice-of-games/cog-saves
+```
+
+Or, from the project folder: `python3 -m cogsaves`.
+
+Backups are stored in `~/.local/share/cog-saves/<game>/`.
+
 ## Tests
 
 ```bash

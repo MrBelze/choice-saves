@@ -1,0 +1,119 @@
+"""Smoke tests that drive the real Tk window with dialogs replaced. Skipped without a display."""
+
+import os
+import tkinter as tk
+from datetime import datetime
+
+import pytest
+from conftest import PREFIX, snapshot
+
+from cogsaves.backups import create_backup, scan_backups, verify_backup
+from cogsaves.gui import App
+
+
+@pytest.fixture
+def app(env, tmp_path):
+    try:
+        root = tk.Tk()
+    except tk.TclError as e:
+        pytest.skip(f"no display: {e}")
+    root.withdraw()
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    a = App(root, [env.game], backup_root=env.root, proc_root=proc)
+    a.calls = []
+    a.answers = {"label": "", "confirm": True}
+    a.ask_label = lambda: a.answers["label"]
+    a.confirm = lambda title, msg: a.calls.append(("confirm", title, msg)) or a.answers["confirm"]
+    a.info = lambda title, msg: a.calls.append(("info", title, msg))
+    a.error = lambda title, msg: a.calls.append(("error", title, msg))
+    a.proc = proc
+    yield a
+    if a._poll_id:
+        root.after_cancel(a._poll_id)
+    root.destroy()
+
+
+def rows(app):
+    return [app.tree.item(i, "values") for i in app.tree.get_children()]
+
+
+def test_lists_backups_newest_first(env, app):
+    create_backup(env.game, label="old", root=env.root, now=datetime(2026, 1, 1, 9, 0))
+    create_backup(env.game, label="new", root=env.root, now=datetime(2026, 1, 2, 9, 0))
+    app.refresh()
+    assert rows(app) == [
+        ("2026-01-02 09:00:00", "new", "2", "Manual"),
+        ("2026-01-01 09:00:00", "old", "2", "Manual"),
+    ]
+    assert "not running" in app.running_label.cget("text")
+
+
+def test_back_up_now(env, app):
+    before = snapshot(env.save_dir)
+    app.answers["label"] = "my label"
+    app.on_backup()
+    (b,) = scan_backups(env.game, env.root).backups
+    assert b.label == "my label"
+    assert app.tree.selection() == (b.id,)
+    assert "verified" in app.status.cget("text")
+    assert snapshot(env.save_dir) == before
+
+
+def test_back_up_cancelled(env, app):
+    app.answers["label"] = None
+    app.on_backup()
+    assert scan_backups(env.game, env.root).backups == []
+
+
+def test_restore_with_confirmation(env, app):
+    target = create_backup(env.game, label="target", root=env.root, now=datetime(2026, 1, 1))
+    (env.save_dir / (PREFIX + "state")).write_bytes(b"PStestgamePSstate\n{}")
+    app.refresh(select=target.id)
+    assert not app.restore_btn.instate(["disabled"])
+    app.on_restore()
+    kinds = [c[0] for c in app.calls]
+    assert kinds == ["confirm", "info"], app.calls
+    files = verify_backup(target)
+    assert {p.name: p.read_bytes() for p in env.save_dir.iterdir()} == {
+        n: d for n, (d, _) in files.items()
+    }
+    assert [r[3] for r in rows(app)] == ["Pre-restore", "Manual"]
+
+
+def test_restore_declined_changes_nothing(env, app):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    (env.save_dir / (PREFIX + "state")).write_bytes(b"PStestgamePSstate\n{}")
+    before = snapshot(env.save_dir)
+    app.refresh(select=target.id)
+    app.answers["confirm"] = False
+    app.on_restore()
+    assert snapshot(env.save_dir) == before
+    assert len(scan_backups(env.game, env.root).backups) == 1
+
+
+def test_restore_disabled_while_game_runs(env, app):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    (app.proc / "99").mkdir()
+    os.symlink(env.exe, app.proc / "99" / "exe")
+    app.refresh(select=target.id)
+    app.check_running()
+    assert app.restore_btn.instate(["disabled"])
+    assert "is running" in app.running_label.cget("text")
+    before = snapshot(env.save_dir)
+    app.on_restore()
+    assert app.calls[0][0] == "error"
+    assert snapshot(env.save_dir) == before
+
+
+def test_delete_with_confirmation(env, app):
+    b = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    app.refresh(select=b.id)
+    app.answers["confirm"] = False
+    app.on_delete()
+    assert b.path.exists()
+    app.answers["confirm"] = True
+    app.on_delete()
+    assert not b.path.exists()
+    assert rows(app) == []
+    assert "cannot be undone" in app.calls[0][2]

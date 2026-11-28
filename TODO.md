@@ -172,8 +172,8 @@ House style:
 * implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T06]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-11-28
 * blocked_reason: none
 * updated_on: 2026-11-28
 * goal: The user wants to manage backups from a desktop window instead of the command line.
