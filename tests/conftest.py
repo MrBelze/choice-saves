@@ -75,5 +75,7 @@ def snapshot(folder: Path) -> dict[str, tuple[bytes, int, int]]:
     """Content, mode and mtime of every file, to prove a folder was not touched."""
     return {
         p.name: (p.read_bytes(), p.stat().st_mode, p.stat().st_mtime_ns)
+        if p.is_file()
+        else ("dir", p.stat().st_mtime_ns)
         for p in sorted(folder.iterdir())
     }

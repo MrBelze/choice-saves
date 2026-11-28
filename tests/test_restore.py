@@ -1,0 +1,158 @@
+import os
+from datetime import datetime
+
+import pytest
+from conftest import PREFIX, snapshot
+
+from cogsaves import restore as restore_mod
+from cogsaves.backups import create_backup, scan_backups, verify_backup
+from cogsaves.restore import GameRunningError, RestoreError, restore
+
+STATE = PREFIX + "state"
+TEMP = PREFIX + "statetemp"
+PREF = PREFIX + "preferredBackground"
+
+
+@pytest.fixture
+def proc(tmp_path):
+    root = tmp_path / "proc"
+    root.mkdir()
+    return root
+
+
+def run_game(proc, exe, pid=4242):
+    (proc / str(pid)).mkdir()
+    os.symlink(exe, proc / str(pid) / "exe")
+
+
+def app_dir_snapshot(env):
+    """Everything next to the save folder (remotecache.vdf), which restore must not touch."""
+    return {
+        p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+        for p in env.save_dir.parent.iterdir()
+        if p != env.save_dir
+    }
+
+
+def play(env):
+    """Simulate the game changing the saves after a backup."""
+    (env.save_dir / STATE).write_bytes(b'PStestgamePSstate\n{"stats":{"chapter":"9"}}')
+    (env.save_dir / PREF).unlink()
+    (env.save_dir / (PREFIX + "statenew")).write_bytes(b"PStestgamePSstatenew\n{}")
+
+
+def test_restore_makes_folder_match_backup(env, proc):
+    target = create_backup(env.game, label="target", root=env.root, now=datetime(2026, 1, 1))
+    files = verify_backup(target)
+    play(env)
+    vdf_before = app_dir_snapshot(env)
+    temp_mtime = (env.save_dir / TEMP).stat().st_mtime_ns
+
+    result = restore(env.game, target, root=env.root, proc_root=proc)
+
+    now = {p.name: (p.read_bytes(), p.stat().st_mode & 0o777) for p in env.save_dir.iterdir()}
+    assert now == files
+    assert sorted(result.written) == sorted([STATE, PREF])
+    assert result.removed == [PREFIX + "statenew"]
+    assert TEMP in result.unchanged
+    assert (env.save_dir / TEMP).stat().st_mtime_ns == temp_mtime  # identical file not rewritten
+    assert app_dir_snapshot(env) == vdf_before
+    assert not any(p.name.startswith(".") for p in env.save_dir.iterdir())
+
+
+def test_pre_restore_backup_holds_previous_state(env, proc):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    play(env)
+    played = {p.name: p.read_bytes() for p in env.save_dir.iterdir()}
+    result = restore(env.game, target, root=env.root, proc_root=proc)
+    pre = result.pre_restore
+    assert pre.kind == "pre-restore"
+    assert pre.chapter == "9"
+    assert target.describe() in pre.label
+    assert {n: d for n, (d, _) in verify_backup(pre).items()} == played
+    assert target.id != pre.id
+    assert verify_backup(target)  # target untouched
+
+
+def test_restore_keeps_backup_modes(env, proc):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    (env.save_dir / STATE).chmod(0o600)
+    restore(env.game, target, root=env.root, proc_root=proc)
+    assert (env.save_dir / STATE).stat().st_mode & 0o777 == 0o775
+
+
+def test_blocked_while_game_runs(env, proc):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    play(env)
+    before = snapshot(env.save_dir)
+    run_game(proc, env.exe)
+    with pytest.raises(GameRunningError, match="Quit the game"):
+        restore(env.game, target, root=env.root, proc_root=proc)
+    assert snapshot(env.save_dir) == before
+    assert [b.kind for b in scan_backups(env.game, env.root).backups] == ["manual"]
+
+
+def test_blocked_when_game_starts_during_restore(env, proc, monkeypatch):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    play(env)
+    before = snapshot(env.save_dir)
+    calls = iter([False, True])
+    monkeypatch.setattr(restore_mod, "is_running", lambda exe, root: next(calls))
+    with pytest.raises(GameRunningError):
+        restore(env.game, target, root=env.root, proc_root=proc)
+    assert snapshot(env.save_dir) == before
+
+
+def test_blocked_when_executable_missing(env, proc):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    env.exe.unlink()
+    with pytest.raises(RestoreError, match="cannot tell whether"):
+        restore(env.game, target, root=env.root, proc_root=proc)
+
+
+def test_damaged_backup_refused(env, proc):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    (target.files_dir / STATE).write_bytes(b"corrupt")
+    play(env)
+    before = snapshot(env.save_dir)
+    with pytest.raises(RestoreError, match="damaged"):
+        restore(env.game, target, root=env.root, proc_root=proc)
+    assert snapshot(env.save_dir) == before
+    assert len(scan_backups(env.game, env.root).backups) == 1  # no pre-restore taken
+
+
+def test_other_games_backup_refused(env, proc):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    other = target.__class__(**{**target.__dict__, "game": "othergame"})
+    with pytest.raises(RestoreError, match="belongs to"):
+        restore(env.game, other, root=env.root, proc_root=proc)
+
+
+def test_non_flat_save_dir_refused(env, proc):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    (env.save_dir / "sub").mkdir()
+    before = snapshot(env.save_dir)
+    with pytest.raises(RestoreError, match="nothing restored"):
+        restore(env.game, target, root=env.root, proc_root=proc)
+    assert snapshot(env.save_dir) == before
+
+
+def test_failure_names_pre_restore_backup(env, proc, monkeypatch):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    play(env)
+    real_write = restore_mod.atomic_write
+    count = {"n": 0}
+
+    def flaky(path, data, mode):
+        count["n"] += 1
+        if count["n"] == 2:
+            raise OSError("disk full")
+        real_write(path, data, mode)
+
+    monkeypatch.setattr(restore_mod, "atomic_write", flaky)
+    with pytest.raises(RestoreError, match="disk full") as info:
+        restore(env.game, target, root=env.root, proc_root=proc)
+    pre = [b for b in scan_backups(env.game, env.root).backups if b.kind == "pre-restore"]
+    assert len(pre) == 1
+    assert pre[0].id in str(info.value)
+    verify_backup(pre[0])
