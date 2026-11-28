@@ -28,7 +28,7 @@ House style:
 * workflow_version: 2
 * plan_version: v1
 * plan_status: active
-* project_status: in_progress
+* project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
@@ -268,8 +268,8 @@ House style:
 * implementation_phase: phase_8_documentation
 * recommended_model: Claude Code / Opus
 * depends_on: [T12]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-11-28
 * blocked_reason: none
 * updated_on: 2026-11-28
 * goal: The user needs to know how to start the app, add a game and what the checks found.

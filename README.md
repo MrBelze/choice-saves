@@ -1,28 +1,107 @@
 # CoG Saves
 
-A small desktop tool to back up, restore and edit saves for Choice of Games titles on this PC. It supports Blood Money (Steam, native Linux). Each game is described by one config file in `games/`.
+A small desktop tool to back up, restore and edit saves for Choice of Games titles on this PC. It supports Blood Money (Steam app 886180, native Linux build). Each game is described by one config file in `games/`; no game-specific values are in the code.
 
-Status: in development. See [TODO.md](TODO.md).
+What it does:
 
-## Requirements
+- **Back up** copies the whole save folder into a new timestamped backup, with an optional label.
+- **Restore** makes the save folder match a backup exactly. It always takes a "pre-restore" backup first, and it is blocked while the game is running.
+- **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
+- **Delete** removes a backup after you confirm.
 
-- Python 3.12 with Tkinter (standard library only)
-- For tests: pytest (`apt install python3-pytest`)
+Safety rules the code follows:
 
-## Start the app
+- Restore is the only action that writes to the real save folder. Backup only reads it, and edit and delete only touch backups.
+- Every write goes to a temp file first, then replaces the target. The result is read back and checked against the expected bytes or hashes.
+- Steam's `remotecache.vdf` next to the save folder is never written.
+- The running check matches the game's executable file (device and inode via `/proc/<pid>/exe`), not command-line text.
+
+## Prerequisites
+
+- Linux with `/proc`, and Python 3.12 with Tkinter (`python3-tk`). The app uses the standard library only.
+- For tests: pytest (`apt install python3-pytest`). For linting: ruff.
+
+## How to run it
 
 ```bash
 ~/Projects/games/choice-of-games/cog-saves
 ```
 
-Or, from the project folder: `python3 -m cogsaves`.
+The launcher works from any folder. From the project folder, `python3 -m cogsaves` also works.
 
-Backups are stored in `~/.local/share/cog-saves/<game>/`.
+### Restore a backup
+
+1. Quit the game. The window shows whether it is running, and **Restore…** stays disabled while it is.
+2. Select the backup, click **Restore…** and confirm.
+3. Launch the game. It loads the restored save.
+
+If anything fails, the error names the pre-restore backup that holds your saves from before the restore.
+
+### Edit stats
+
+1. Select a backup and click **Edit stats…**.
+2. Change values (each stat has a min and max from the config), enter a label, and click **Save as new backup**.
+3. Restore the new backup.
+
+### What to expect in the game
+
+These results come from the in-game checks on 2026-11-28; details are in `docs/evidence/`.
+
+- **Which file loads:** on start the game loads `state`. It replays the current page and then rewrites `statetemp`, which the stats screen reads. That's why the editor shows `state` values. It still writes changed stats to both files.
+- **Replayed pages:** if the current page changes a stat before its choice, that change happens again after a restore. For example, Mystical edited to 50 showed as 55 because the page adds a fairmath +10%. When `statetemp` differs from `state` for a stat, the edit dialog shows both values.
+- **Steam Cloud:** with Steam running and Steam Cloud off for the game, Steam notices the restored files ("SHA mismatch with cache - setting local changes") and keeps them.
+  - Steam Cloud is turned off for Blood Money on purpose; the cloud copy dates from 2026-11-28 15:47.
+  - If you turn Cloud on again, Steam will do a full sync and may ask which copy to keep. Choose the local copy to keep your restored saves.
+
+## Configuration
+
+Backups are stored in `~/.local/share/cog-saves/<game id>/<YYYY-MM-DD_HHMMSS>/`. Each holds `remote/`, an exact copy of the save files, and `backup.json`, which records the label, kind, chapter, source and changes, and each file's size, SHA-256 and mode.
+
+### Game config files
+
+Each game is one JSON file in `games/`. The file name without `.json` is the game id. Use lowercase letters, digits, `-` and `_`. The game id also names the backup folder. Example: [games/bloodmoney.json](games/bloodmoney.json).
+
+| Field | Required | Meaning |
+|---|---|---|
+| `name` | yes | Name shown in the window. |
+| `save_dir` | yes | Save folder. Absolute or starting with `~`. Must contain only plain files. |
+| `file_prefix` | yes | Start of every save file name, e.g. `storePSbloodmoneyPS`. A save's file name is `file_prefix` + slot, e.g. `storePSbloodmoneyPSstate`. |
+| `executable` | yes | The game's executable, used to tell whether the game is running. Restore is blocked if this file is missing. |
+| `main_save` | yes | The slot the game loads on start (`state` for ChoiceScript). The editor shows its values, and the backup list reads the chapter from it. |
+| `edit_saves` | yes | Slots the editor writes changed stats to. Must include `main_save`. Other files, such as the restart point and chapter checkpoints, are copied unchanged. |
+| `chapter_stat` | no | Stat shown in the Chapter column, e.g. `chapter`. |
+| `stats` | yes | Editable stats, in display order, each `{"name": ..., "min": ..., "max": ...}` with whole-number limits. |
+
+To add a game:
+
+1. Find its save folder and check the file format. Line 1 must be the storage key (a suffix of the file name), line 2 compact JSON with a `stats` object, and there must be no trailing newline.
+2. Add `games/<id>.json` with the fields above.
+3. Start the app and pick the game. The editor refuses any save file whose JSON would not re-serialize to exactly the same bytes, so an unknown format can't be changed by accident.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `cog-saves` | Launcher script. |
+| `games/` | One config file per game. |
+| `cogsaves/config.py` | Loads and checks game configs. |
+| `cogsaves/savefile.py` | Reads and rewrites save files; keeps each value's JSON type. |
+| `cogsaves/fsutil.py` | Atomic writes with read-back, hashes, flat folder reads. |
+| `cogsaves/backups.py` | Create, list, verify and delete backups. |
+| `cogsaves/gamecheck.py` | Running check by executable. |
+| `cogsaves/restore.py` | Restore. The only code that writes to a save folder. |
+| `cogsaves/editor.py` | Builds edited backups. |
+| `cogsaves/gui.py` | Tkinter window and Edit stats dialog. Calls the modules above. |
+| `tests/` | pytest tests and small synthetic fixtures. |
+| `docs/evidence/` | Results of the in-game checks. |
+| `reference/` | Gitignored. Local copies of real saves and Steam files for comparison. Never commit it. |
+| `TODO.md` | Task plan and status. |
 
 ## Tests
 
 ```bash
 python3 -m pytest -q
+ruff check .
 ```
 
-Tests use temporary folders and small synthetic fixtures. They never read or write the real save folder.
+Tests point `HOME` at a temp folder (see `tests/conftest.py`), so they can't reach the real save folder or backups. GUI tests need a display and are skipped without one.
