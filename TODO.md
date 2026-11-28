@@ -220,8 +220,8 @@ House style:
 * implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T09]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-11-28
 * blocked_reason: none
 * updated_on: 2026-11-28
 * goal: The user wants to change configured stats without touching the original backup or other save files.
