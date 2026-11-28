@@ -236,8 +236,8 @@ House style:
 * implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T10]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-11-28
 * blocked_reason: none
 * updated_on: 2026-11-28
 * goal: The user wants to edit stats from the app window.

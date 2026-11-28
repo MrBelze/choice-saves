@@ -10,6 +10,7 @@ from tkinter import messagebox, simpledialog, ttk
 from . import config as config_mod
 from .backups import Backup, BackupError, create_backup, delete_backup, scan_backups
 from .config import ConfigError, GameConfig, load_games
+from .editor import EditError, EditView, create_edited_backup, load_for_edit
 from .gamecheck import PROC, GameCheckError, is_running
 from .restore import RestoreError, restore
 
@@ -56,7 +57,8 @@ class App:
         self.running_label = ttk.Label(top, text="")
         self.running_label.pack(side="left")
 
-        self.folder_label = ttk.Label(self.root, text="", foreground="gray30")
+        # width=1: long text is clipped instead of widening the window
+        self.folder_label = ttk.Label(self.root, text="", foreground="gray30", width=1)
         self.folder_label.pack(fill="x", **pad)
 
         mid = ttk.Frame(self.root)
@@ -80,14 +82,15 @@ class App:
         buttons = ttk.Frame(self.root)
         buttons.pack(fill="x", **pad)
         self.backup_btn = ttk.Button(buttons, text="Back up now", command=self.on_backup)
+        self.edit_btn = ttk.Button(buttons, text="Edit stats…", command=self.on_edit)
         self.restore_btn = ttk.Button(buttons, text="Restore…", command=self.on_restore)
         self.delete_btn = ttk.Button(buttons, text="Delete…", command=self.on_delete)
         self.refresh_btn = ttk.Button(buttons, text="Refresh", command=self.refresh)
-        for b in (self.backup_btn, self.restore_btn, self.delete_btn):
+        for b in (self.backup_btn, self.edit_btn, self.restore_btn, self.delete_btn):
             b.pack(side="left", padx=(0, 6))
         self.refresh_btn.pack(side="right")
 
-        self.status = ttk.Label(self.root, text="", anchor="w", relief="sunken")
+        self.status = ttk.Label(self.root, text="", anchor="w", relief="sunken", width=1)
         self.status.pack(fill="x", side="bottom")
 
     # ---- dialogs (wrapped so tests can replace them)
@@ -170,6 +173,7 @@ class App:
     def _update_buttons(self) -> None:
         has = self.selected() is not None
         self.delete_btn.state(["!disabled"] if has else ["disabled"])
+        self.edit_btn.state(["!disabled"] if has else ["disabled"])
         can_restore = has and self.game_state == "stopped"
         self.restore_btn.state(["!disabled"] if can_restore else ["disabled"])
 
@@ -186,6 +190,17 @@ class App:
             return
         self.refresh(select=b.id)
         self.set_status(f"Created and verified backup {b.describe()} ({len(b.files)} files).")
+
+    def on_edit(self) -> EditDialog | None:
+        b = self.selected()
+        if b is None:
+            return None
+        try:
+            view = load_for_edit(self.game, b)
+        except EditError as e:
+            self.error("Cannot edit this backup", str(e))
+            return None
+        return EditDialog(self, b, view)
 
     def on_restore(self) -> None:
         b = self.selected()
@@ -235,6 +250,131 @@ class App:
             return
         self.refresh()
         self.set_status(f"Deleted backup {b.describe()}.")
+
+
+class EditDialog:
+    """Edit the configured stats of one backup and save the result as a new backup."""
+
+    def __init__(self, app: App, backup: Backup, view: EditView):
+        self.app = app
+        self.backup = backup
+        self.view = view
+        self.vars: dict[str, tk.StringVar] = {}
+        self.initial: dict[str, str] = {}
+        game = app.game
+
+        top = self.top = tk.Toplevel(app.root)
+        top.title(f"Edit stats – {game.name}")
+        top.transient(app.root)
+        frame = ttk.Frame(top, padding=10)
+        frame.pack(fill="both", expand=True)
+
+        chapter = backup.chapter if backup.chapter is not None else "?"
+        ttk.Label(frame, text=f"Backup: {backup.describe()} (chapter {chapter})").grid(
+            row=0, column=0, columnspan=3, sticky="w"
+        )
+        others = ", ".join(s for s in game.edit_saves if s != game.main_save)
+        note = (
+            f"Values are from '{game.main_save}', the save the game loads. "
+            f"A changed stat is written to '{game.main_save}'"
+            + (f" and '{others}'" if others else "")
+            + ". The original backup is not changed."
+        )
+        ttk.Label(frame, text=note, wraplength=460, foreground="gray30").grid(
+            row=1, column=0, columnspan=3, sticky="w", pady=(2, 8)
+        )
+        if view.missing:
+            ttk.Label(
+                frame,
+                text=f"This backup has no {', '.join(view.missing)} save; only the others change.",
+                foreground="firebrick",
+            ).grid(row=2, column=0, columnspan=3, sticky="w")
+
+        for i, row in enumerate(view.rows, start=3):
+            spec = row.spec
+            ttk.Label(frame, text=spec.label).grid(row=i, column=0, sticky="w", padx=(0, 10))
+            text = "" if row.value is None else _fmt(row.value)
+            var = tk.StringVar(value=text)
+            box = ttk.Spinbox(
+                frame, from_=spec.min, to=spec.max, increment=1, textvariable=var, width=6
+            )
+            box.grid(row=i, column=1, sticky="w", pady=1)
+            if row.editable:
+                self.vars[spec.name] = var
+                self.initial[spec.name] = text
+                hint = ", ".join(f"{s}: {_fmt(v)}" for s, v in row.others.items())
+                if hint:
+                    hint += " (the current page changes this stat again when it replays)"
+            else:
+                box.state(["disabled"])
+                hint = f"not editable: {row.problem}"
+            ttk.Label(frame, text=hint, foreground="gray30").grid(
+                row=i, column=2, sticky="w", padx=(10, 0)
+            )
+
+        last = 3 + len(view.rows)
+        ttk.Label(frame, text="Label for the new backup:").grid(
+            row=last, column=0, columnspan=2, sticky="w", pady=(10, 0)
+        )
+        self.label_var = tk.StringVar(value="")
+        ttk.Entry(frame, textvariable=self.label_var, width=40).grid(
+            row=last, column=2, sticky="we", pady=(10, 0)
+        )
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=last + 1, column=0, columnspan=3, sticky="e", pady=(10, 0))
+        ttk.Button(buttons, text="Cancel", command=top.destroy).pack(side="right")
+        ttk.Button(buttons, text="Save as new backup", command=self.save).pack(
+            side="right", padx=(0, 6)
+        )
+        try:
+            top.grab_set()
+        except tk.TclError:
+            pass  # not viewable yet (e.g. in tests); the dialog still works
+
+    def changed_values(self) -> dict[str, int]:
+        """Stats whose text the user changed, as whole numbers."""
+        values = {}
+        for name, var in self.vars.items():
+            text = var.get().strip()
+            if text == self.initial[name]:
+                continue
+            try:
+                values[name] = int(text)
+            except ValueError:
+                label = self.app.game.stat(name).label
+                raise EditError(f"{label}: '{text}' is not a whole number") from None
+        return values
+
+    def save(self) -> Backup | None:
+        try:
+            values = self.changed_values()
+            new = create_edited_backup(
+                self.app.game,
+                self.backup,
+                values,
+                self.label_var.get(),
+                root=self.app.backup_root,
+            )
+        except EditError as e:
+            self.app.error("Edit not saved", str(e))
+            return None
+        self.top.destroy()
+        self.app.refresh(select=new.id)
+        self.app.set_status(f"Created edited backup {new.describe()}.")
+        changes = "\n".join(
+            f"{self.app.game.stat(n).label}: {old} → {new_value}"
+            for n, (old, new_value) in new.changes.items()
+        )
+        self.app.info(
+            "Edited backup created",
+            f"Created {new.describe()}:\n\n{changes}\n\n"
+            "Restore it to use it in the game. The original backup is unchanged.",
+        )
+        return new
+
+
+def _fmt(value: int | float) -> str:
+    return str(int(value)) if float(value).is_integer() else str(value)
 
 
 def main(argv: list[str] | None = None) -> int:

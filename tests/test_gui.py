@@ -117,3 +117,46 @@ def test_delete_with_confirmation(env, app):
     assert not b.path.exists()
     assert rows(app) == []
     assert "cannot be undone" in app.calls[0][2]
+
+
+def test_edit_dialog_creates_edited_backup(env, app):
+    from cogsaves.savefile import parse_state
+
+    source = create_backup(env.game, label="src", root=env.root, now=datetime(2026, 1, 1))
+    before = snapshot(env.save_dir)
+    app.refresh(select=source.id)
+    assert not app.edit_btn.instate(["disabled"])
+    dialog = app.on_edit()
+    assert dialog.vars["mystical"].get() == "35"
+    dialog.vars["forceful"].set("77")
+    dialog.label_var.set("check3")
+    new = dialog.save()
+    assert new is not None and new.label == "check3" and new.kind == "edited"
+    name = PREFIX + "state"
+    assert parse_state(verify_backup(new)[name][0], name).stats["forceful"] == "77"
+    assert app.tree.selection() == (new.id,)
+    assert app.calls[-1][0] == "info" and "Forceful: 20 → 77" in app.calls[-1][2]
+    assert snapshot(env.save_dir) == before
+
+
+def test_edit_dialog_rejects_bad_text(env, app):
+    source = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    app.refresh(select=source.id)
+    dialog = app.on_edit()
+    dialog.vars["forceful"].set("abc")
+    assert dialog.save() is None
+    assert app.calls[-1][0] == "error" and "not a whole number" in app.calls[-1][2]
+    dialog.vars["forceful"].set("150")
+    assert dialog.save() is None
+    assert "outside 0-100" in app.calls[-1][2]
+    dialog.top.destroy()
+    assert len(scan_backups(env.game, env.root).backups) == 1
+
+
+def test_edit_dialog_without_changes(env, app):
+    source = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    app.refresh(select=source.id)
+    dialog = app.on_edit()
+    assert dialog.save() is None
+    assert "no stat was changed" in app.calls[-1][2]
+    dialog.top.destroy()
