@@ -77,7 +77,7 @@ House style:
 
 ### M06 — Wayhaven Chronicles
 * outcome: The user can back up, restore and edit Wayhaven Chronicles: Book One saves from the same window.
-* task_ids: [T16, T17]
+* task_ids: [T16, T17, T18]
 * notes: none
 
 ## TASKS
@@ -318,6 +318,20 @@ House style:
 * done_when: The Professional stats screen shows all four edited values.
 * verify: Read state and statetemp after the game quits and compare their hashes with the restored backup.
 * notes: All four matched and Steam kept the restored files. See docs/evidence/T17-wayhaven-edited-stat-in-game.md.
+
+### T18 — Wayhaven relationship stats
+* milestone: M06
+* recommended_model: Claude Code / Opus
+* depends_on: [T16]
+* status: done
+* completed_on: 2026-11-29
+* blocked_reason: none
+* updated_on: 2026-11-29
+* goal: The user wants to edit Team Unity and the Flirt and Friend stats for the four Wayhaven leads, each shown under a name they chose.
+* deliverable: An optional per-stat label in game configs, and nine labelled stats added to games/wayhaven1.json.
+* done_when: Edit stats on a Wayhaven backup shows the nine new stats under the user's labels with their current values.
+* verify: `python3 -m pytest -q tests/test_config.py`, then Edit stats on a Wayhaven backup in `./cog-saves`.
+* notes: Limits come from Book One's scenes: teamunity is fairmath 0-100, and each counter's max is its number of +1 steps (every -1 is guarded by > 0).
 
 ## DEFERRED_ITEMS
 

@@ -12,6 +12,15 @@
     {"name": "science", "min": 0, "max": 100},
     {"name": "deduction", "min": 0, "max": 100},
     {"name": "mayor", "min": 0, "max": 3},
-    {"name": "captainr", "min": 0, "max": 4}
+    {"name": "captainr", "min": 0, "max": 4},
+    {"name": "teamunity", "label": "Team Unity", "min": 0, "max": 100},
+    {"name": "adamr", "label": "Ava du Mortain Flirt", "min": 0, "max": 26},
+    {"name": "nater", "label": "Natalie Sewell Flirt", "min": 0, "max": 26},
+    {"name": "felixr", "label": "Farah Hauville Flirt", "min": 0, "max": 19},
+    {"name": "masonr", "label": "Morgan Flirt", "min": 0, "max": 19},
+    {"name": "adamf", "label": "Ava du Mortain Friend", "min": 0, "max": 28},
+    {"name": "natef", "label": "Natalie Sewell Friend", "min": 0, "max": 68},
+    {"name": "felixf", "label": "Farah Hauville Friend", "min": 0, "max": 46},
+    {"name": "masonf", "label": "Morgan Friend", "min": 0, "max": 44}
   ]
 }

@@ -19,6 +19,7 @@ _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _REQUIRED = {"name", "save_dir", "file_prefix", "executable", "main_save", "edit_saves", "stats"}
 _OPTIONAL = {"chapter_stat"}
 _STAT_KEYS = {"name", "min", "max"}
+_STAT_OPTIONAL = {"label"}
 
 
 class ConfigError(ValueError):
@@ -30,10 +31,12 @@ class StatSpec:
     name: str
     min: int
     max: int
+    title: str | None = None
 
     @property
     def label(self) -> str:
-        return self.name.capitalize()
+        """Name shown in the editor: the config's label, else the capitalized name."""
+        return self.title or self.name.capitalize()
 
 
 @dataclass(frozen=True)
@@ -137,8 +140,8 @@ def _load_stats(raw: object, where: str) -> tuple[StatSpec, ...]:
         at = f"{where}: stats[{i}]"
         if not isinstance(item, dict):
             raise ConfigError(f"{at} must be an object")
-        if item.keys() != _STAT_KEYS:
-            raise ConfigError(f"{at} must have exactly the fields name, min, max")
+        if not _STAT_KEYS <= item.keys() <= _STAT_KEYS | _STAT_OPTIONAL:
+            raise ConfigError(f"{at} must have the fields name, min, max and optionally label")
         name, lo, hi = item["name"], item["min"], item["max"]
         if not isinstance(name, str) or not name:
             raise ConfigError(f"{at}: 'name' must be a non-empty string")
@@ -147,10 +150,13 @@ def _load_stats(raw: object, where: str) -> tuple[StatSpec, ...]:
                 raise ConfigError(f"{at}: '{key}' must be an integer")
         if lo > hi:
             raise ConfigError(f"{at}: 'min' is greater than 'max'")
+        title = item.get("label")
+        if "label" in item and (not isinstance(title, str) or not title.strip()):
+            raise ConfigError(f"{at}: 'label' must be a non-empty string")
         if name in seen:
             raise ConfigError(f"{at}: duplicate stat '{name}'")
         seen.add(name)
-        specs.append(StatSpec(name=name, min=lo, max=hi))
+        specs.append(StatSpec(name=name, min=lo, max=hi, title=title))
     return tuple(specs)
 
 

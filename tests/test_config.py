@@ -62,7 +62,20 @@ def test_wayhaven_config_loads(fake_home):
         ("deduction", 0, 100),
         ("mayor", 0, 3),
         ("captainr", 0, 4),
+        ("teamunity", 0, 100),
+        ("adamr", 0, 26),
+        ("nater", 0, 26),
+        ("felixr", 0, 19),
+        ("masonr", 0, 19),
+        ("adamf", 0, 28),
+        ("natef", 0, 68),
+        ("felixf", 0, 46),
+        ("masonf", 0, 44),
     ]
+    assert g.stat("people").label == "People"
+    assert g.stat("teamunity").label == "Team Unity"
+    assert g.stat("adamr").label == "Ava du Mortain Flirt"
+    assert g.stat("masonf").label == "Morgan Friend"
 
 
 def test_valid_config_expands_home(tmp_path, fake_home):
@@ -76,6 +89,14 @@ def test_chapter_stat_optional(tmp_path):
     data = valid()
     del data["chapter_stat"]
     assert load_game(write(tmp_path, data)).chapter_stat is None
+
+
+def test_stat_label_optional(tmp_path):
+    data = valid()
+    data["stats"].append({"name": "teamunity", "label": "Team Unity", "min": 0, "max": 100})
+    g = load_game(write(tmp_path, data))
+    assert g.stat("teamunity").label == "Team Unity"
+    assert g.stat("strength").label == "Strength"
 
 
 @pytest.mark.parametrize(
@@ -93,7 +114,11 @@ def test_chapter_stat_optional(tmp_path):
         (lambda d: d["stats"][0].update(min=10, max=5), "greater than"),
         (lambda d: d["stats"][0].update(min=True), "must be an integer"),
         (lambda d: d["stats"][0].update(max="100"), "must be an integer"),
-        (lambda d: d["stats"][0].pop("max"), "exactly the fields"),
+        (lambda d: d["stats"][0].pop("max"), "fields name, min, max and optionally label"),
+        (lambda d: d["stats"][0].update(extra=1), "fields name, min, max and optionally label"),
+        (lambda d: d["stats"][0].update(label=""), "'label' must be a non-empty string"),
+        (lambda d: d["stats"][0].update(label=" "), "'label' must be a non-empty string"),
+        (lambda d: d["stats"][0].update(label=5), "'label' must be a non-empty string"),
     ],
 )
 def test_invalid_config_rejected(tmp_path, change, message):
