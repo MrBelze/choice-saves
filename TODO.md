@@ -28,7 +28,7 @@ House style:
 * workflow_version: 2
 * plan_version: v2
 * plan_status: active
-* project_status: in_progress
+* project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
@@ -305,8 +305,8 @@ House style:
 * implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T14]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-11-29
 * blocked_reason: none
 * updated_on: 2026-11-29
 * goal: The user hand-edits save values that Edit stats does not cover and has to find the save file by hand.

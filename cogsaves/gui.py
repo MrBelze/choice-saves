@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
@@ -57,9 +58,13 @@ class App:
         self.running_label = ttk.Label(top, text="")
         self.running_label.pack(side="left")
 
+        folder_row = ttk.Frame(self.root)
+        folder_row.pack(fill="x", **pad)
+        self.open_btn = ttk.Button(folder_row, text="Open save file", command=self.on_open_save)
+        self.open_btn.pack(side="right")
         # width=1: long text is clipped instead of widening the window
-        self.folder_label = ttk.Label(self.root, text="", foreground="gray30", width=1)
-        self.folder_label.pack(fill="x", **pad)
+        self.folder_label = ttk.Label(folder_row, text="", foreground="gray30", width=1)
+        self.folder_label.pack(side="left", fill="x", expand=True)
 
         mid = ttk.Frame(self.root)
         mid.pack(fill="both", expand=True, **pad)
@@ -117,6 +122,16 @@ class App:
 
     def error(self, title: str, message: str) -> None:
         messagebox.showerror(title, message, parent=self.root)
+
+    def open_path(self, path: Path) -> None:
+        """Open a file in the desktop's default app, without waiting for it."""
+        subprocess.Popen(
+            ["xdg-open", str(path)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
 
     # ---- state
 
@@ -258,6 +273,22 @@ class App:
             message += f"\n\nYour previous saves are in the backup\n{r.pre_restore.describe()}."
         self.set_status(status)
         self.info("Restored", message)
+
+    def on_open_save(self) -> None:
+        """Open the main save in the real save folder for hand edits. The app writes nothing."""
+        path = self.game.save_dir / self.game.file_name(self.game.main_save)
+        if not path.is_file():
+            self.error("Cannot open save file", f"Save file not found:\n{path}")
+            return
+        try:
+            self.open_path(path)
+        except OSError as e:
+            self.error("Cannot open save file", f"Could not start xdg-open for\n{path}\n\n{e}")
+            return
+        self.set_status(
+            f"Opened {path.name}. Save your changes while the game is closed, "
+            "or it may overwrite them."
+        )
 
     def on_delete(self) -> None:
         b = self.selected()

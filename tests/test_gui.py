@@ -27,6 +27,7 @@ def app(env, tmp_path):
     a.confirm = lambda title, msg: a.calls.append(("confirm", title, msg)) or a.answers["confirm"]
     a.info = lambda title, msg: a.calls.append(("info", title, msg))
     a.error = lambda title, msg: a.calls.append(("error", title, msg))
+    a.open_path = lambda path: a.calls.append(("open", path))
     a.proc = proc
     yield a
     if a._poll_id:
@@ -173,3 +174,28 @@ def test_edit_dialog_without_changes(env, app):
     assert dialog.save() is None
     assert "no stat was changed" in app.calls[-1][2]
     dialog.top.destroy()
+
+
+def test_open_save_file(env, app):
+    before = snapshot(env.save_dir)
+    app.on_open_save()
+    assert app.calls == [("open", env.save_dir / (PREFIX + "state"))]
+    assert "Opened" in app.status.cget("text")
+    assert snapshot(env.save_dir) == before
+
+
+def test_open_save_file_missing(env, app):
+    (env.save_dir / (PREFIX + "state")).unlink()
+    app.on_open_save()
+    assert [c[0] for c in app.calls] == ["error"]
+    assert "not found" in app.calls[0][2]
+
+
+def test_open_save_file_without_xdg_open(env, app):
+    def missing(path):
+        raise FileNotFoundError("xdg-open")
+
+    app.open_path = missing
+    app.on_open_save()
+    assert [c[0] for c in app.calls] == ["error"]
+    assert "xdg-open" in app.calls[0][2]

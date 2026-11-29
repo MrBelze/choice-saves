@@ -8,10 +8,11 @@ What it does:
 - **Restore** makes the save folder match a backup exactly. It is blocked while the game is running. Tick **Back up current saves first** to take a "pre-restore" backup of the current saves before it. The box is off each time the app starts.
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
 - **Delete** removes a backup after you confirm.
+- **Open save file** opens the main save (`state`) in the real save folder with your default app, for hand edits that Edit stats doesn't cover. Quit the game before you save changes, then use **Back up now** if you want to keep the result.
 
 Safety rules the code follows:
 
-- Restore is the only action that writes to the real save folder. Backup only reads it, and edit and delete only touch backups.
+- Restore is the only action that writes to the real save folder. Backup only reads it, and edit and delete only touch backups. Open save file only starts your editor; any hand edits are saved by that editor, not by the app.
 - Every write goes to a temp file first, then replaces the target. The result is read back and checked against the expected bytes or hashes.
 - Steam's `remotecache.vdf` next to the save folder is never written.
 - The running check matches the game's executable file (device and inode via `/proc/<pid>/exe`), not command-line text.
