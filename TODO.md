@@ -16,8 +16,9 @@ House style:
   `* carried: T164-T167, M18, D01-D17, D19`
 - Outside this file (commits, evidence files, session logs), cite an ID together with its title, for example `T173 (Retry failed scans)`.
 - Coding agents read this file at the start of every session. Say each thing once, in plain words:
-  - goal, deliverable, done_when, verify, runnable_outcome, outcome, blocked_reason, reason and revisit_after are one sentence each, at most about 250 characters, and none repeats another field.
-  - goal is the problem or need, not the fix. deliverable is what changes, not how. done_when is one observable condition; if it needs more, split the task. verify lists this task's own checks, not the gates the project's agent instructions require for every task. runnable_outcome is what becomes possible, not the goal again.
+  - goal, deliverable, done_when, verify, outcome, blocked_reason, reason and revisit_after are one sentence each, at most about 250 characters, and none repeats another field.
+  - goal is the problem or need, not the fix. deliverable is what changes, not how. done_when is one observable condition; if it needs more, split the task. verify lists this task's own checks, not the gates the project's agent instructions require for every task.
+  - recommended_model names a tool with a model family or Codex effort, never a model version. A first serious test review (Phase 6a) says in done_when that the reviewer is not the model that implemented the code.
   - Detail that does not fit (test inputs, design reasoning, rejected alternatives, exact formats) goes in a planning subdoc, ADR or evidence file, and notes links to it.
   - notes holds at most two sentences of context no field carries, plus links. Rewrite it instead of appending dated updates; git keeps the old text. The tool or model that did the work belongs in the evidence file.
   - PLAN_METADATA notes is one sentence about the plan, not an execution log.
@@ -47,7 +48,6 @@ House style:
 * consistency_rule: each task `milestone` must match the milestone whose `task_ids` list includes that task, and vice versa
 * uniqueness_rule: milestone IDs, task IDs, and deferred-item IDs must be unique by ID value
 * notes_rule: notes may add context, but must not be the only place where machine-critical state appears
-* recommended_model_rule: each task must have one recommended_model value
 
 ## MILESTONES
 ### M01 — Backup and restore
@@ -83,7 +83,6 @@ House style:
 ## TASKS
 ### T01 — Project setup
 * milestone: M01
-* implementation_phase: phase_4_workspace_setup
 * recommended_model: Claude Code / Opus
 * depends_on: [none]
 * status: done
@@ -94,12 +93,10 @@ House style:
 * deliverable: A git repo with .gitignore, pyproject.toml (pytest and ruff settings), a README stub and this TODO.md.
 * done_when: The first commit exists and `git status` is clean.
 * verify: `git check-ignore reference/x` prints the path.
-* runnable_outcome: Later tasks can commit work and run `python3 -m pytest`.
 * notes: none
 
 ### T02 — Game config loader
 * milestone: M01
-* implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T01]
 * status: done
@@ -110,12 +107,10 @@ House style:
 * deliverable: games/bloodmoney.json and cogsaves/config.py, which loads and validates games/*.json.
 * done_when: Loading games/ returns a valid Blood Money config and bad configs raise clear errors.
 * verify: `python3 -m pytest -q tests/test_config.py`
-* runnable_outcome: Other modules can read save folder, file prefix, executable and stat limits from config.
 * notes: none
 
 ### T03 — Save file format
 * milestone: M01
-* implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T02]
 * status: done
@@ -126,12 +121,10 @@ House style:
 * deliverable: cogsaves/savefile.py with key-line split, exact JSON roundtrip guard and type-preserving stat set, plus synthetic fixtures.
 * done_when: Tests show byte-exact roundtrip of fixtures and type-preserving stat changes.
 * verify: `python3 -m pytest -q tests/test_savefile.py`, plus a one-off roundtrip of the gitignored reference copy of real saves.
-* runnable_outcome: Backups can show the chapter and the editor can change stats safely.
 * notes: none
 
 ### T04 — Backups
 * milestone: M01
-* implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T03]
 * status: done
@@ -142,12 +135,10 @@ House style:
 * deliverable: cogsaves/fsutil.py (atomic writes, hashes) and cogsaves/backups.py (create, list, verify, delete).
 * done_when: Tests show backups are byte-identical copies with metadata and the source folder is untouched.
 * verify: `python3 -m pytest -q tests/test_backups.py`
-* runnable_outcome: Restore and edit can build on verified backups.
 * notes: none
 
 ### T05 — Game-running detection
 * milestone: M01
-* implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T02]
 * status: done
@@ -158,12 +149,10 @@ House style:
 * deliverable: cogsaves/gamecheck.py, which matches processes by the executable's device and inode.
 * done_when: Tests with a fake /proc detect the game exe and ignore processes that only mention it in their command line.
 * verify: `python3 -m pytest -q tests/test_gamecheck.py`, plus one live call with the game closed returning not running.
-* runnable_outcome: Restore and the GUI can tell whether the game is running.
 * notes: none
 
 ### T06 — Restore
 * milestone: M01
-* implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T04, T05]
 * status: done
@@ -174,12 +163,10 @@ House style:
 * deliverable: cogsaves/restore.py, which takes a pre-restore backup and makes the save folder match the backup exactly.
 * done_when: Tests show an exact match after restore, a pre-restore backup, a block while running and an untouched remotecache.vdf.
 * verify: `python3 -m pytest -q tests/test_restore.py`
-* runnable_outcome: Saves can be rolled back to any backup.
 * notes: none
 
 ### T07 — GUI for backup, delete and restore
 * milestone: M01
-* implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T06]
 * status: done
@@ -190,12 +177,10 @@ House style:
 * deliverable: cogsaves/gui.py, cogsaves/__main__.py and the ./cog-saves launcher with backup list, back up, delete and restore.
 * done_when: `./cog-saves` opens a window that lists backups and runs back up, delete and restore.
 * verify: Smoke run under a temporary HOME with a fixture save folder, including a restore.
-* runnable_outcome: The user can do the in-game checks with the app.
 * notes: none
 
 ### T08 — In-game check: restore with Steam running
 * milestone: M02
-* implementation_phase: phase_6a_adversarial_review
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T07]
 * status: done
@@ -206,12 +191,10 @@ House style:
 * deliverable: Snapshots of the save folder and remotecache.vdf before and after a restore, with the user's in-game observations.
 * done_when: The game shows the restored page and Steam has not reverted the restored files.
 * verify: Compare snapshots in reference/ and check cloud_log.txt for download, upload or conflict lines.
-* runnable_outcome: Restore is known to work in practice.
 * notes: Passed with Steam Cloud off; Steam marked the restored files as local changes and kept them. See docs/evidence/T08-restore-with-steam.md.
 
 ### T09 — In-game check: which save file the game loads
 * milestone: M02
-* implementation_phase: phase_6a_adversarial_review
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T08]
 * status: done
@@ -222,12 +205,10 @@ House style:
 * deliverable: A probe restore where state and statetemp hold different values for one stat, and the value the game shows.
 * done_when: The stats screen value identifies the loaded file.
 * verify: Read the save files after the game quits and compare them with the probe.
-* runnable_outcome: The editor design can be fixed.
 * notes: The game loads state and rewrites statetemp from it on launch, so the design is unchanged. See docs/evidence/T09-which-file-loads.md.
 
 ### T10 — Editor core
 * milestone: M03
-* implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T09]
 * status: done
@@ -238,12 +219,10 @@ House style:
 * deliverable: cogsaves/editor.py, which reads editable values from a backup and writes an edited copy as a new backup.
 * done_when: Tests show only the changed stats differ, types are kept and the source backup is untouched.
 * verify: `python3 -m pytest -q tests/test_editor.py`
-* runnable_outcome: Edited backups can be created from code.
 * notes: none
 
 ### T11 — Editor GUI
 * milestone: M03
-* implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T10]
 * status: done
@@ -254,12 +233,10 @@ House style:
 * deliverable: An Edit stats dialog with one spinbox per configured stat and a label field.
 * done_when: Saving the dialog creates an edited backup that appears in the list.
 * verify: Smoke run under a temporary HOME with a fixture save folder.
-* runnable_outcome: The user can edit, then restore, a backup from the app.
 * notes: none
 
 ### T12 — In-game check: edited stat shows in the game
 * milestone: M03
-* implementation_phase: phase_6a_adversarial_review
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T11]
 * status: done
@@ -270,12 +247,10 @@ House style:
 * deliverable: An edited backup with Forceful set to 77, restored, and the user's report from the stats screen.
 * done_when: The stats screen shows the edited value.
 * verify: Read the save files after the game quits.
-* runnable_outcome: The editor is known to work in practice.
 * notes: Forceful 77 showed as 77 and Mystical 50 as 55 because the current page re-applies +10%. See docs/evidence/T12-edited-stat-in-game.md.
 
 ### T13 — README
 * milestone: M04
-* implementation_phase: phase_8_documentation
 * recommended_model: Claude Code / Opus
 * depends_on: [T12]
 * status: done
@@ -286,12 +261,10 @@ House style:
 * deliverable: README sections on starting the app, the config fields, safety rules and in-game check results.
 * done_when: README covers start, config fields, safety and check results.
 * verify: Follow the README start steps from a new terminal.
-* runnable_outcome: Another game can be added by writing one config file.
 * notes: none
 
 ### T14 — Pre-restore backup opt-in
 * milestone: M05
-* implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T13]
 * status: done
@@ -302,12 +275,10 @@ House style:
 * deliverable: A "Back up current saves first" checkbox next to Restore, unticked at each start, that decides whether restore takes a pre-restore backup.
 * done_when: A restore with the box unticked adds no backup, and one with it ticked adds a pre-restore backup.
 * verify: `python3 -m pytest -q tests/test_restore.py tests/test_gui.py`
-* runnable_outcome: The user can restore without adding a backup to the list.
 * notes: none
 
 ### T15 — Open save file button
 * milestone: M05
-* implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T14]
 * status: done
@@ -318,12 +289,10 @@ House style:
 * deliverable: An "Open save file" button that opens the main save in the real save folder with the default app.
 * done_when: Clicking the button opens the main save file in the default app without the window waiting for it.
 * verify: `python3 -m pytest -q tests/test_gui.py`, then click the button in `./cog-saves` and see GNOME Text Editor open the state file.
-* runnable_outcome: The user can open the main save for hand edits from the app.
 * notes: none
 
 ### T16 — Wayhaven config
 * milestone: M06
-* implementation_phase: phase_5_development
 * recommended_model: Claude Code / Opus
 * depends_on: [T02, T10]
 * status: done
@@ -334,12 +303,10 @@ House style:
 * deliverable: games/wayhaven1.json with the save folder, executable and six editable stats, plus a config test and README mentions.
 * done_when: The app lists Wayhaven, and Edit stats on a backup of the real saves shows the six stats with their current values.
 * verify: `python3 -m pytest -q tests/test_config.py`, then a backup and Edit stats in `./cog-saves` for Wayhaven.
-* runnable_outcome: Wayhaven saves can be backed up, edited and restored.
 * notes: Limits come from the game's scenes: percent skills 0-100, mayor 0-3 and captainr 0-4.
 
 ### T17 — In-game check: Wayhaven edited stats
 * milestone: M06
-* implementation_phase: phase_6a_adversarial_review
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T16]
 * status: done
@@ -350,7 +317,6 @@ House style:
 * deliverable: An edited backup with People, Science, Mayor and Captainr changed, restored, and the user's report from the Professional stats screen.
 * done_when: The Professional stats screen shows all four edited values.
 * verify: Read state and statetemp after the game quits and compare their hashes with the restored backup.
-* runnable_outcome: The Wayhaven editor is known to work in practice.
 * notes: All four matched and Steam kept the restored files. See docs/evidence/T17-wayhaven-edited-stat-in-game.md.
 
 ## DEFERRED_ITEMS
