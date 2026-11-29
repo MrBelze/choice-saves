@@ -47,7 +47,7 @@ If anything fails after a pre-restore backup was taken, the error names that bac
 
 ### What to expect in the game
 
-These results come from the in-game checks with Blood Money on 2026-11-28; details are in `docs/evidence/`. Wayhaven uses the same ChoiceScript save format but has not been checked in the game.
+These results come from the in-game checks with Blood Money on 2026-11-28; details are in `docs/evidence/`. A check with Wayhaven on 2026-11-29 gave the same results for loading, edited stats and Steam Cloud.
 
 - **Which file loads:** on start the game loads `state`. It replays the current page and then rewrites `statetemp`, which the stats screen reads. That's why the editor shows `state` values. It still writes changed stats to both files.
 - **Replayed pages:** if the current page changes a stat before its choice, that change happens again after a restore. For example, Mystical edited to 50 showed as 55 because the page adds a fairmath +10%. When `statetemp` differs from `state` for a stat, the edit dialog shows both values.

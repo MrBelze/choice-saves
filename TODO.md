@@ -77,7 +77,7 @@ House style:
 
 ### M06 — Wayhaven Chronicles
 * outcome: The user can back up, restore and edit Wayhaven Chronicles: Book One saves from the same window.
-* task_ids: [T16]
+* task_ids: [T16, T17]
 * notes: none
 
 ## TASKS
@@ -335,7 +335,23 @@ House style:
 * done_when: The app lists Wayhaven, and Edit stats on a backup of the real saves shows the six stats with their current values.
 * verify: `python3 -m pytest -q tests/test_config.py`, then a backup and Edit stats in `./cog-saves` for Wayhaven.
 * runnable_outcome: Wayhaven saves can be backed up, edited and restored.
-* notes: Limits come from the game's scenes: percent skills 0-100, mayor 0-3 and captainr 0-4; not yet checked in the game.
+* notes: Limits come from the game's scenes: percent skills 0-100, mayor 0-3 and captainr 0-4.
+
+### T17 — In-game check: Wayhaven edited stats
+* milestone: M06
+* implementation_phase: phase_6a_adversarial_review
+* recommended_model: Claude Code / Opus with the user
+* depends_on: [T16]
+* status: done
+* completed_on: 2026-11-29
+* blocked_reason: none
+* updated_on: 2026-11-29
+* goal: It is unknown whether Wayhaven loads restored saves and shows edited stats the way Blood Money does.
+* deliverable: An edited backup with People, Science, Mayor and Captainr changed, restored, and the user's report from the Professional stats screen.
+* done_when: The Professional stats screen shows all four edited values.
+* verify: Read state and statetemp after the game quits and compare their hashes with the restored backup.
+* runnable_outcome: The Wayhaven editor is known to work in practice.
+* notes: All four matched and Steam kept the restored files. See docs/evidence/T17-wayhaven-edited-stat-in-game.md.
 
 ## DEFERRED_ITEMS
 
