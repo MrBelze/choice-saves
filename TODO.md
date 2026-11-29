@@ -26,13 +26,13 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v1
+* plan_version: v2
 * plan_status: active
-* project_status: done
+* project_status: in_progress
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
-* updated_on: 2026-11-28
+* updated_on: 2026-11-29
 * source_docs: [README.md]
 * notes: Blood Money only; other games come later as one config file each.
 
@@ -68,6 +68,11 @@ House style:
 ### M04 — Documentation
 * outcome: A new reader can start the app, add a game and understand the safety rules from the README.
 * task_ids: [T13]
+* notes: none
+
+### M05 — Changes after first use
+* outcome: Restores no longer fill the backup list, and the user can hand-edit the main save from the app.
+* task_ids: [T14, T15]
 * notes: none
 
 ## TASKS
@@ -277,6 +282,38 @@ House style:
 * done_when: README covers start, config fields, safety and check results.
 * verify: Follow the README start steps from a new terminal.
 * runnable_outcome: Another game can be added by writing one config file.
+* notes: none
+
+### T14 — Pre-restore backup opt-in
+* milestone: M05
+* implementation_phase: phase_5_development
+* recommended_model: Claude Code / Opus
+* depends_on: [T13]
+* status: done
+* completed_on: 2026-11-29
+* blocked_reason: none
+* updated_on: 2026-11-29
+* goal: Every restore adds a pre-restore backup, which fills the backup list although restores have not failed.
+* deliverable: A "Back up current saves first" checkbox next to Restore, unticked at each start, that decides whether restore takes a pre-restore backup.
+* done_when: A restore with the box unticked adds no backup, and one with it ticked adds a pre-restore backup.
+* verify: `python3 -m pytest -q tests/test_restore.py tests/test_gui.py`
+* runnable_outcome: The user can restore without adding a backup to the list.
+* notes: none
+
+### T15 — Open save file button
+* milestone: M05
+* implementation_phase: phase_5_development
+* recommended_model: Claude Code / Opus
+* depends_on: [T14]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-11-29
+* goal: The user hand-edits save values that Edit stats does not cover and has to find the save file by hand.
+* deliverable: An "Open save file" button that opens the main save in the real save folder with the default app.
+* done_when: Clicking the button opens the main save file in the default app without the window waiting for it.
+* verify: `python3 -m pytest -q tests/test_gui.py`, then click the button in `./cog-saves` and see GNOME Text Editor open the state file.
+* runnable_outcome: The user can open the main save for hand edits from the app.
 * notes: none
 
 ## DEFERRED_ITEMS

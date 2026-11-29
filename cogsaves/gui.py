@@ -86,7 +86,18 @@ class App:
         self.restore_btn = ttk.Button(buttons, text="Restore…", command=self.on_restore)
         self.delete_btn = ttk.Button(buttons, text="Delete…", command=self.on_delete)
         self.refresh_btn = ttk.Button(buttons, text="Refresh", command=self.refresh)
-        for b in (self.backup_btn, self.edit_btn, self.restore_btn, self.delete_btn):
+        # off at every start: pre-restore backups are opt-in
+        self.pre_restore_var = tk.BooleanVar(value=False)
+        self.pre_restore_box = ttk.Checkbutton(
+            buttons, text="Back up current saves first", variable=self.pre_restore_var
+        )
+        for b in (
+            self.backup_btn,
+            self.edit_btn,
+            self.restore_btn,
+            self.pre_restore_box,
+            self.delete_btn,
+        ):
             b.pack(side="left", padx=(0, 6))
         self.refresh_btn.pack(side="right")
 
@@ -211,28 +222,42 @@ class App:
             self.error("Restore blocked", self.running_label.cget("text"))
             return
         chapter = b.chapter if b.chapter is not None else "?"
+        take_pre = self.pre_restore_var.get()
         if not self.confirm(
             "Restore backup",
             f"Replace the saves in\n{self.game.save_dir}\nwith this backup?\n\n"
             f"{b.describe()}\nChapter {chapter}, {KIND_LABELS.get(b.kind, b.kind)}\n\n"
-            "A pre-restore backup of the current saves is taken first.",
+            + (
+                "A pre-restore backup of the current saves is taken first."
+                if take_pre
+                else "The current saves are not backed up first."
+            ),
         ):
             return
         try:
-            r = restore(self.game, b, root=self.backup_root, proc_root=self.proc_root)
+            r = restore(
+                self.game,
+                b,
+                pre_restore=take_pre,
+                root=self.backup_root,
+                proc_root=self.proc_root,
+            )
         except RestoreError as e:
             self.refresh()
             self.error("Restore failed", str(e))
             return
         self.refresh(select=b.id)
-        self.set_status(f"Restored {b.describe()}. Previous saves: {r.pre_restore.describe()}.")
-        self.info(
-            "Restored",
+        status = f"Restored {b.describe()}."
+        message = (
             f"Restored {b.describe()} and checked every file.\n\n"
             f"Written: {len(r.written)}, removed: {len(r.removed)}, "
-            f"already identical: {len(r.unchanged)}.\n\n"
-            f"Your previous saves are in the backup\n{r.pre_restore.describe()}.",
+            f"already identical: {len(r.unchanged)}."
         )
+        if r.pre_restore is not None:
+            status += f" Previous saves: {r.pre_restore.describe()}."
+            message += f"\n\nYour previous saves are in the backup\n{r.pre_restore.describe()}."
+        self.set_status(status)
+        self.info("Restored", message)
 
     def on_delete(self) -> None:
         b = self.selected()

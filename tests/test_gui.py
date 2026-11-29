@@ -71,13 +71,26 @@ def test_restore_with_confirmation(env, app):
     (env.save_dir / (PREFIX + "state")).write_bytes(b"PStestgamePSstate\n{}")
     app.refresh(select=target.id)
     assert not app.restore_btn.instate(["disabled"])
+    assert not app.pre_restore_var.get()
     app.on_restore()
     kinds = [c[0] for c in app.calls]
     assert kinds == ["confirm", "info"], app.calls
+    assert "not backed up" in app.calls[0][2]
     files = verify_backup(target)
     assert {p.name: p.read_bytes() for p in env.save_dir.iterdir()} == {
         n: d for n, (d, _) in files.items()
     }
+    assert [r[3] for r in rows(app)] == ["Manual"]
+
+
+def test_restore_with_pre_restore_backup(env, app):
+    target = create_backup(env.game, label="target", root=env.root, now=datetime(2026, 1, 1))
+    (env.save_dir / (PREFIX + "state")).write_bytes(b"PStestgamePSstate\n{}")
+    app.refresh(select=target.id)
+    app.pre_restore_var.set(True)
+    app.on_restore()
+    assert "pre-restore backup" in app.calls[0][2]
+    assert "previous saves" in app.calls[-1][2]
     assert [r[3] for r in rows(app)] == ["Pre-restore", "Manual"]
 
 

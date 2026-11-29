@@ -64,7 +64,7 @@ def test_pre_restore_backup_holds_previous_state(env, proc):
     target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
     play(env)
     played = {p.name: p.read_bytes() for p in env.save_dir.iterdir()}
-    result = restore(env.game, target, root=env.root, proc_root=proc)
+    result = restore(env.game, target, pre_restore=True, root=env.root, proc_root=proc)
     pre = result.pre_restore
     assert pre.kind == "pre-restore"
     assert pre.chapter == "9"
@@ -72,6 +72,14 @@ def test_pre_restore_backup_holds_previous_state(env, proc):
     assert {n: d for n, (d, _) in verify_backup(pre).items()} == played
     assert target.id != pre.id
     assert verify_backup(target)  # target untouched
+
+
+def test_no_pre_restore_by_default(env, proc):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    play(env)
+    result = restore(env.game, target, root=env.root, proc_root=proc)
+    assert result.pre_restore is None
+    assert [b.id for b in scan_backups(env.game, env.root).backups] == [target.id]
 
 
 def test_restore_keeps_backup_modes(env, proc):
@@ -128,18 +136,18 @@ def test_other_games_backup_refused(env, proc):
         restore(env.game, other, root=env.root, proc_root=proc)
 
 
-def test_non_flat_save_dir_refused(env, proc):
+@pytest.mark.parametrize("pre_restore", [False, True])
+def test_non_flat_save_dir_refused(env, proc, pre_restore):
     target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
     (env.save_dir / "sub").mkdir()
     before = snapshot(env.save_dir)
     with pytest.raises(RestoreError, match="nothing restored"):
-        restore(env.game, target, root=env.root, proc_root=proc)
+        restore(env.game, target, pre_restore=pre_restore, root=env.root, proc_root=proc)
     assert snapshot(env.save_dir) == before
+    assert len(scan_backups(env.game, env.root).backups) == 1
 
 
-def test_failure_names_pre_restore_backup(env, proc, monkeypatch):
-    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
-    play(env)
+def fail_second_write(monkeypatch):
     real_write = restore_mod.atomic_write
     count = {"n": 0}
 
@@ -150,9 +158,24 @@ def test_failure_names_pre_restore_backup(env, proc, monkeypatch):
         real_write(path, data, mode)
 
     monkeypatch.setattr(restore_mod, "atomic_write", flaky)
+
+
+def test_failure_names_pre_restore_backup(env, proc, monkeypatch):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    play(env)
+    fail_second_write(monkeypatch)
     with pytest.raises(RestoreError, match="disk full") as info:
-        restore(env.game, target, root=env.root, proc_root=proc)
+        restore(env.game, target, pre_restore=True, root=env.root, proc_root=proc)
     pre = [b for b in scan_backups(env.game, env.root).backups if b.kind == "pre-restore"]
     assert len(pre) == 1
     assert pre[0].id in str(info.value)
     verify_backup(pre[0])
+
+
+def test_failure_without_pre_restore_says_so(env, proc, monkeypatch):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    play(env)
+    fail_second_write(monkeypatch)
+    with pytest.raises(RestoreError, match="disk full.*No pre-restore backup was taken"):
+        restore(env.game, target, root=env.root, proc_root=proc)
+    assert len(scan_backups(env.game, env.root).backups) == 1

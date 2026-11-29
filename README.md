@@ -5,7 +5,7 @@ A small desktop tool to back up, restore and edit saves for Choice of Games titl
 What it does:
 
 - **Back up** copies the whole save folder into a new timestamped backup, with an optional label.
-- **Restore** makes the save folder match a backup exactly. It always takes a "pre-restore" backup first, and it is blocked while the game is running.
+- **Restore** makes the save folder match a backup exactly. It is blocked while the game is running. Tick **Back up current saves first** to take a "pre-restore" backup of the current saves before it. The box is off each time the app starts.
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
 - **Delete** removes a backup after you confirm.
 
@@ -32,10 +32,11 @@ The launcher works from any folder. From the project folder, `python3 -m cogsave
 ### Restore a backup
 
 1. Quit the game. The window shows whether it is running, and **Restore…** stays disabled while it is.
-2. Select the backup, click **Restore…** and confirm.
-3. Launch the game. It loads the restored save.
+2. Select the backup. To keep the current saves, tick **Back up current saves first**.
+3. Click **Restore…** and confirm.
+4. Launch the game. It loads the restored save.
 
-If anything fails, the error names the pre-restore backup that holds your saves from before the restore.
+If anything fails after a pre-restore backup was taken, the error names that backup. It holds your saves from before the restore.
 
 ### Edit stats
 

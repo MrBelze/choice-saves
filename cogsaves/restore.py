@@ -28,7 +28,7 @@ class GameRunningError(RestoreError):
 @dataclass(frozen=True)
 class RestoreResult:
     backup: Backup
-    pre_restore: Backup
+    pre_restore: Backup | None  # None when no pre-restore backup was asked for
     written: list[str]
     removed: list[str]
     unchanged: list[str]
@@ -49,10 +49,12 @@ def restore(
     game: GameConfig,
     backup: Backup,
     *,
+    pre_restore: bool = False,
     root: Path | None = None,
     proc_root: Path = PROC,
     now: datetime | None = None,
 ) -> RestoreResult:
+    """Restore `backup`. With pre_restore, back up the current saves first."""
     check_not_running(game, proc_root)
     if backup.game != game.id:
         raise RestoreError(f"backup {backup.id} belongs to '{backup.game}', not '{game.id}'")
@@ -63,25 +65,35 @@ def restore(
     if not game.save_dir.is_dir():
         raise RestoreError(f"save folder not found: {game.save_dir}")
 
-    try:
-        pre = create_backup(
-            game,
-            kind="pre-restore",
-            label=f"before restoring {backup.describe()}",
-            root=root,
-            now=now,
-        )
-        current = verify_backup(pre)
-    except (BackupError, OSError) as e:
-        raise RestoreError(f"could not take the pre-restore backup, nothing restored: {e}") from e
+    pre: Backup | None = None
+    if pre_restore:
+        try:
+            pre = create_backup(
+                game,
+                kind="pre-restore",
+                label=f"before restoring {backup.describe()}",
+                root=root,
+                now=now,
+            )
+            pre_files = verify_backup(pre)
+        except (BackupError, OSError) as e:
+            raise RestoreError(
+                f"could not take the pre-restore backup, nothing restored: {e}"
+            ) from e
+        keep = f"Your saves from before the restore are in backup {pre.id} ({pre.describe()})."
+    else:
+        keep = "No pre-restore backup was taken."
 
-    keep = f"Your saves from before the restore are in backup {pre.id} ({pre.describe()})."
     check_not_running(game, proc_root)
+    try:
+        current = read_flat_dir(game.save_dir)
+    except FsError as e:
+        raise RestoreError(f"cannot read the save folder, nothing restored: {e}") from e
     written: list[str] = []
     removed: list[str] = []
     unchanged: list[str] = []
     try:
-        if read_flat_dir(game.save_dir) != current:
+        if pre is not None and current != pre_files:
             raise RestoreError("the save folder changed while the pre-restore backup was taken")
         for name, (data, mode) in files.items():
             if current.get(name) == (data, mode):
