@@ -77,7 +77,7 @@ House style:
 
 ### M06 — Wayhaven Chronicles
 * outcome: The user can back up, restore and edit Wayhaven Chronicles: Book One saves from the same window.
-* task_ids: [T16, T17, T18]
+* task_ids: [T16, T17, T18, T19]
 * notes: none
 
 ## TASKS
@@ -303,7 +303,7 @@ House style:
 * deliverable: games/wayhaven1.json with the save folder, executable and six editable stats, plus a config test and README mentions.
 * done_when: The app lists Wayhaven, and Edit stats on a backup of the real saves shows the six stats with their current values.
 * verify: `python3 -m pytest -q tests/test_config.py`, then a backup and Edit stats in `./cog-saves` for Wayhaven.
-* notes: Limits come from the game's scenes: percent skills 0-100, mayor 0-3 and captainr 0-4.
+* notes: Limits come from the game's scenes: percent skills 0-100; T19 raised the mayor and captainr caps.
 
 ### T17 — In-game check: Wayhaven edited stats
 * milestone: M06
@@ -332,6 +332,20 @@ House style:
 * done_when: Edit stats on a Wayhaven backup shows the nine new stats under the user's labels with their current values.
 * verify: `python3 -m pytest -q tests/test_config.py`, then Edit stats on a Wayhaven backup in `./cog-saves`.
 * notes: Limits come from Book One's scenes: teamunity is fairmath 0-100, and each counter's max is its number of +1 steps (every -1 is guarded by > 0).
+
+### T19 — Wayhaven Mayor and Captainr caps
+* milestone: M06
+* recommended_model: Claude Code / Opus
+* depends_on: [T16]
+* status: done
+* completed_on: 2026-11-29
+* blocked_reason: none
+* updated_on: 2026-11-29
+* goal: The live Wayhaven save has Captainr 6, above its cap of 4, so the editor cannot set values the game itself reaches.
+* deliverable: games/wayhaven1.json caps mayor at 4 and captainr at 8, the sum of their increases in Book One's scenes.
+* done_when: Loading the Wayhaven config gives mayor 0-4 and captainr 0-8.
+* verify: `python3 -m pytest -q tests/test_config.py`
+* notes: Same rule as T18: mayor has four +1 steps and no -1; captainr adds +2, +2 and four +1, and every -1 is guarded by > 0.
 
 ## DEFERRED_ITEMS
 
