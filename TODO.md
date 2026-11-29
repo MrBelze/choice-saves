@@ -26,7 +26,7 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v2
+* plan_version: v3
 * plan_status: active
 * project_status: done
 * planning_mode: single_session_plan
@@ -34,7 +34,7 @@ House style:
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
 * updated_on: 2026-11-29
 * source_docs: [README.md]
-* notes: Blood Money only; other games come later as one config file each.
+* notes: Blood Money first, then more games, each as one config file.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -73,6 +73,11 @@ House style:
 ### M05 — Changes after first use
 * outcome: Restores no longer fill the backup list, and the user can hand-edit the main save from the app.
 * task_ids: [T14, T15]
+* notes: none
+
+### M06 — Wayhaven Chronicles
+* outcome: The user can back up, restore and edit Wayhaven Chronicles: Book One saves from the same window.
+* task_ids: [T16]
 * notes: none
 
 ## TASKS
@@ -315,6 +320,22 @@ House style:
 * verify: `python3 -m pytest -q tests/test_gui.py`, then click the button in `./cog-saves` and see GNOME Text Editor open the state file.
 * runnable_outcome: The user can open the main save for hand edits from the app.
 * notes: none
+
+### T16 — Wayhaven config
+* milestone: M06
+* implementation_phase: phase_5_development
+* recommended_model: Claude Code / Opus
+* depends_on: [T02, T10]
+* status: done
+* completed_on: 2026-11-29
+* blocked_reason: none
+* updated_on: 2026-11-29
+* goal: The user wants to manage Wayhaven Chronicles: Book One saves, which the app does not know about.
+* deliverable: games/wayhaven1.json with the save folder, executable and six editable stats, plus a config test and README mentions.
+* done_when: The app lists Wayhaven, and Edit stats on a backup of the real saves shows the six stats with their current values.
+* verify: `python3 -m pytest -q tests/test_config.py`, then a backup and Edit stats in `./cog-saves` for Wayhaven.
+* runnable_outcome: Wayhaven saves can be backed up, edited and restored.
+* notes: Limits come from the game's scenes: percent skills 0-100, mayor 0-3 and captainr 0-4; not yet checked in the game.
 
 ## DEFERRED_ITEMS
 

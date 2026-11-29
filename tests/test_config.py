@@ -25,10 +25,16 @@ def valid():
     }
 
 
+def test_bundled_configs_load_sorted_by_name():
+    assert [g.id for g in load_games()] == ["bloodmoney", "wayhaven1"]
+
+
+def bundled(game_id):
+    return next(g for g in load_games() if g.id == game_id)
+
+
 def test_bloodmoney_config_loads(fake_home):
-    games = load_games()
-    assert [g.id for g in games] == ["bloodmoney"]
-    g = games[0]
+    g = bundled("bloodmoney")
     assert g.name == "Blood Money"
     assert g.save_dir == fake_home / ".local/share/Steam/userdata/<account id>/886180/remote"
     assert g.executable.name == "BloodMoney"
@@ -38,6 +44,25 @@ def test_bloodmoney_config_loads(fake_home):
     assert len(g.stats) == 19
     assert all((s.min, s.max) == (0, 100) for s in g.stats)
     assert g.stat("aleixi").label == "Aleixi"
+
+
+def test_wayhaven_config_loads(fake_home):
+    g = bundled("wayhaven1")
+    assert g.name == "Wayhaven Chronicles: Book One"
+    assert g.save_dir == fake_home / ".local/share/Steam/userdata/<account id>/800600/remote"
+    assert g.executable.name == "WayhavenChroniclesBookOne"
+    assert g.file_name("state") == "storePSwayhaven1PSstate"
+    assert g.main_save == "state"
+    assert g.edit_saves == ("state", "statetemp")
+    assert g.chapter_stat == "sceneName"
+    assert [(s.name, s.min, s.max) for s in g.stats] == [
+        ("people", 0, 100),
+        ("combat", 0, 100),
+        ("science", 0, 100),
+        ("deduction", 0, 100),
+        ("mayor", 0, 3),
+        ("captainr", 0, 4),
+    ]
 
 
 def test_valid_config_expands_home(tmp_path, fake_home):

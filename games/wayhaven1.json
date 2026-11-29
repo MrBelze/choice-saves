@@ -1,0 +1,17 @@
+{
+  "name": "Wayhaven Chronicles: Book One",
+  "save_dir": "~/.local/share/Steam/userdata/<account id>/800600/remote",
+  "file_prefix": "storePSwayhaven1PS",
+  "executable": "~/.local/share/Steam/steamapps/common/Wayhaven Chronicles Book One/WayhavenChroniclesBookOne",
+  "main_save": "state",
+  "edit_saves": ["state", "statetemp"],
+  "chapter_stat": "sceneName",
+  "stats": [
+    {"name": "people", "min": 0, "max": 100},
+    {"name": "combat", "min": 0, "max": 100},
+    {"name": "science", "min": 0, "max": 100},
+    {"name": "deduction", "min": 0, "max": 100},
+    {"name": "mayor", "min": 0, "max": 3},
+    {"name": "captainr", "min": 0, "max": 4}
+  ]
+}
