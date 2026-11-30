@@ -104,8 +104,8 @@ def test_default_label(env, source):
 @pytest.mark.parametrize(
     "values, message",
     [
-        ({"forceful": 101}, "outside 0-100"),
-        ({"forceful": -1}, "outside 0-100"),
+        ({"forceful": 101}, "outside 0 to 100"),
+        ({"forceful": -1}, "outside 0 to 100"),
         ({"forceful": True}, "whole number"),
         ({"forceful": 5.5}, "whole number"),
         ({"forceful": "50"}, "whole number"),

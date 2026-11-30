@@ -27,13 +27,13 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v3
+* plan_version: v4
 * plan_status: active
 * project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
-* updated_on: 2026-11-29
+* updated_on: 2026-11-30
 * source_docs: [README.md]
 * notes: Blood Money first, then more games, each as one config file.
 
@@ -78,6 +78,11 @@ House style:
 ### M06 — Wayhaven Chronicles
 * outcome: The user can back up, restore and edit Wayhaven Chronicles: Book One saves from the same window.
 * task_ids: [T16, T17, T18, T19]
+* notes: none
+
+### M07 — Wayhaven Chronicles: Book Two
+* outcome: The user can back up, restore and edit Wayhaven Chronicles: Book Two saves, with the editor's stats shown in named groups.
+* task_ids: [T20]
 * notes: none
 
 ## TASKS
@@ -346,6 +351,20 @@ House style:
 * done_when: Loading the Wayhaven config gives mayor 0-4 and captainr 0-8.
 * verify: `python3 -m pytest -q tests/test_config.py`
 * notes: Same rule as T18: mayor has four +1 steps and no -1; captainr adds +2, +2 and four +1, and every -1 is guarded by > 0.
+
+### T20 — Wayhaven Book Two config with stat groups
+* milestone: M07
+* recommended_model: Claude Code / Opus
+* depends_on: [T18]
+* status: done
+* completed_on: 2026-11-30
+* blocked_reason: none
+* updated_on: 2026-11-30
+* goal: The user wants to manage Wayhaven Chronicles: Book Two saves and edit 21 stats shown in groups, sorted alphabetically.
+* deliverable: An optional per-stat group in game configs with a heading per group in Edit stats, and games/wayhaven2.json with 21 grouped, labelled stats.
+* done_when: Loading the Book Two config gives the 21 stats in sorted groups, and Edit stats shows one heading above each group.
+* verify: `python3 -m pytest -q tests/test_config.py tests/test_gui.py`, then read the live Book Two state file against the config limits.
+* notes: Limits are the Book One cap plus Book Two's chapter increases; captainr's min is -1 because Book Two guards its -1 steps with >= 0. Steam Cloud is on for Book Two, so restores there are untested.
 
 ## DEFERRED_ITEMS
 

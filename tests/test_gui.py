@@ -162,7 +162,7 @@ def test_edit_dialog_rejects_bad_text(env, app):
     assert app.calls[-1][0] == "error" and "not a whole number" in app.calls[-1][2]
     dialog.vars["forceful"].set("150")
     assert dialog.save() is None
-    assert "outside 0-100" in app.calls[-1][2]
+    assert "outside 0 to 100" in app.calls[-1][2]
     dialog.top.destroy()
     assert len(scan_backups(env.game, env.root).backups) == 1
 
@@ -199,3 +199,34 @@ def test_open_save_file_without_xdg_open(env, app):
     app.on_open_save()
     assert [c[0] for c in app.calls] == ["error"]
     assert "xdg-open" in app.calls[0][2]
+
+
+def test_edit_dialog_shows_group_headings(env, app):
+    from dataclasses import replace
+    from tkinter import ttk
+
+    groups = {"forceful": "Body", "devious": "Body", "mystical": "Mind", "health": "Mind"}
+    stats = tuple(replace(s, group=groups.get(s.name)) for s in env.game.stats)
+    app.games[0] = replace(env.game, stats=stats)
+    source = create_backup(app.game, root=env.root, now=datetime(2026, 1, 1))
+    app.refresh(select=source.id)
+    dialog = app.on_edit()
+    frame = dialog.top.winfo_children()[0]
+    labels = sorted(
+        (w for w in frame.grid_slaves(column=0) if isinstance(w, ttk.Label)),
+        key=lambda w: int(w.grid_info()["row"]),
+    )
+    assert [w.cget("text") for w in labels][2:] == [
+        "Body",
+        "Forceful",
+        "Devious",
+        "Mind",
+        "Mystical",
+        "Health",
+        "Otavia",
+        "Label for the new backup:",
+    ]
+    bold = str(dialog.heading_font)
+    assert [w.cget("text") for w in labels if str(w.cget("font")) == bold] == ["Body", "Mind"]
+    assert set(dialog.vars) == set(groups) | {"otavia"}
+    dialog.top.destroy()

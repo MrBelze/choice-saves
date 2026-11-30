@@ -26,7 +26,7 @@ def valid():
 
 
 def test_bundled_configs_load_sorted_by_name():
-    assert [g.id for g in load_games()] == ["bloodmoney", "wayhaven1"]
+    assert [g.id for g in load_games()] == ["bloodmoney", "wayhaven1", "wayhaven2"]
 
 
 def bundled(game_id):
@@ -76,6 +76,48 @@ def test_wayhaven_config_loads(fake_home):
     assert g.stat("teamunity").label == "Team Unity"
     assert g.stat("adamr").label == "Ava du Mortain Flirt"
     assert g.stat("masonf").label == "Morgan Friend"
+    assert all(s.group is None for s in g.stats)
+
+
+def test_wayhaven2_config_loads(fake_home):
+    g = bundled("wayhaven2")
+    assert g.name == "Wayhaven Chronicles: Book Two"
+    assert g.save_dir == fake_home / ".local/share/Steam/userdata/<account id>/1233950/remote"
+    assert g.executable.name == "WayhavenChroniclesBookTwo"
+    assert g.file_name("state") == "storePSwayhaven2PSstate"
+    assert g.main_save == "state"
+    assert g.edit_saves == ("state", "statetemp")
+    assert g.chapter_stat == "sceneName"
+    assert [(s.group, s.name, s.min, s.max) for s in g.stats] == [
+        ("Flirt", "adamr", 0, 26),
+        ("Flirt", "felixr", 0, 19),
+        ("Flirt", "masonr", 0, 19),
+        ("Flirt", "nater", 0, 26),
+        ("Friend", "adamf", 0, 102),
+        ("Friend", "felixf", 0, 153),
+        ("Friend", "masonf", 0, 161),
+        ("Friend", "natef", 0, 149),
+        ("Relations", "agency", 0, 30),
+        ("Relations", "bobbynewr", 0, 11),
+        ("Relations", "captainr", -1, 21),
+        ("Relations", "mayor", 0, 10),
+        ("Relations", "motherr", 0, 10),
+        ("Relations", "mothernewr", 0, 100),
+        ("Relations", "verdar", 0, 13),
+        ("Skills", "combat", 0, 100),
+        ("Skills", "deduction", 0, 100),
+        ("Skills", "people", 0, 100),
+        ("Skills", "science", 0, 100),
+        ("Team", "teamplayer", 0, 100),
+        ("Team", "teamunity", 0, 100),
+    ]
+    keys = [(s.group.lower(), s.label.lower()) for s in g.stats]
+    assert keys == sorted(keys)
+    assert g.stat("agency").label == "Agency"
+    assert g.stat("mayor").label == "Mayor"
+    assert g.stat("mothernewr").label == "Mother (Current)"
+    assert g.stat("deduction").label == "Deduction/Know"
+    assert g.stat("adamr").label == "Ava du Mortain Flirt"
 
 
 def test_valid_config_expands_home(tmp_path, fake_home):
@@ -99,6 +141,33 @@ def test_stat_label_optional(tmp_path):
     assert g.stat("strength").label == "Strength"
 
 
+def test_stat_group_optional(tmp_path):
+    data = valid()
+    data["stats"] += [
+        {"name": "charm", "group": "Social", "min": 0, "max": 100},
+        {"name": "wit", "group": "Social", "min": 0, "max": 100},
+        {"name": "speed", "min": 0, "max": 100},
+    ]
+    g = load_game(write(tmp_path, data))
+    assert [s.group for s in g.stats] == [None, "Social", "Social", None]
+
+
+def split_group(d):
+    d["stats"] = [
+        {"name": "a", "group": "One", "min": 0, "max": 1},
+        {"name": "b", "group": "Two", "min": 0, "max": 1},
+        {"name": "c", "group": "One", "min": 0, "max": 1},
+    ]
+
+
+def split_group_by_ungrouped(d):
+    d["stats"] = [
+        {"name": "a", "group": "One", "min": 0, "max": 1},
+        {"name": "b", "min": 0, "max": 1},
+        {"name": "c", "group": "One", "min": 0, "max": 1},
+    ]
+
+
 @pytest.mark.parametrize(
     "change, message",
     [
@@ -119,6 +188,11 @@ def test_stat_label_optional(tmp_path):
         (lambda d: d["stats"][0].update(label=""), "'label' must be a non-empty string"),
         (lambda d: d["stats"][0].update(label=" "), "'label' must be a non-empty string"),
         (lambda d: d["stats"][0].update(label=5), "'label' must be a non-empty string"),
+        (lambda d: d["stats"][0].update(group=""), "'group' must be a non-empty string"),
+        (lambda d: d["stats"][0].update(group=" "), "'group' must be a non-empty string"),
+        (lambda d: d["stats"][0].update(group=None), "'group' must be a non-empty string"),
+        (split_group, r"stats\[2\]: stats in group 'One' must be listed together"),
+        (split_group_by_ungrouped, r"stats\[2\]: stats in group 'One' must be listed together"),
     ],
 )
 def test_invalid_config_rejected(tmp_path, change, message):

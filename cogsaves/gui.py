@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import tkinter as tk
+import tkinter.font as tkfont
 from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
@@ -346,8 +347,18 @@ class EditDialog:
                 foreground="firebrick",
             ).grid(row=2, column=0, columnspan=3, sticky="w")
 
-        for i, row in enumerate(view.rows, start=3):
+        self.heading_font = tkfont.nametofont("TkDefaultFont").copy()
+        self.heading_font.configure(weight="bold")
+        i = 3
+        group = None
+        for row in view.rows:
             spec = row.spec
+            if spec.group is not None and spec.group != group:
+                ttk.Label(frame, text=spec.group, font=self.heading_font).grid(
+                    row=i, column=0, columnspan=3, sticky="w", pady=(8, 2)
+                )
+                i += 1
+            group = spec.group
             ttk.Label(frame, text=spec.label).grid(row=i, column=0, sticky="w", padx=(0, 10))
             text = "" if row.value is None else _fmt(row.value)
             var = tk.StringVar(value=text)
@@ -367,8 +378,9 @@ class EditDialog:
             ttk.Label(frame, text=hint, foreground="gray30").grid(
                 row=i, column=2, sticky="w", padx=(10, 0)
             )
+            i += 1
 
-        last = 3 + len(view.rows)
+        last = i
         ttk.Label(frame, text="Label for the new backup:").grid(
             row=last, column=0, columnspan=2, sticky="w", pady=(10, 0)
         )

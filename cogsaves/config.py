@@ -19,7 +19,7 @@ _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _REQUIRED = {"name", "save_dir", "file_prefix", "executable", "main_save", "edit_saves", "stats"}
 _OPTIONAL = {"chapter_stat"}
 _STAT_KEYS = {"name", "min", "max"}
-_STAT_OPTIONAL = {"label"}
+_STAT_OPTIONAL = {"label", "group"}
 
 
 class ConfigError(ValueError):
@@ -32,6 +32,7 @@ class StatSpec:
     min: int
     max: int
     title: str | None = None
+    group: str | None = None
 
     @property
     def label(self) -> str:
@@ -136,12 +137,15 @@ def _load_stats(raw: object, where: str) -> tuple[StatSpec, ...]:
         raise ConfigError(f"{where}: 'stats' must be a non-empty list")
     specs: list[StatSpec] = []
     seen: set[str] = set()
+    groups_done: set[str] = set()
     for i, item in enumerate(raw):
         at = f"{where}: stats[{i}]"
         if not isinstance(item, dict):
             raise ConfigError(f"{at} must be an object")
         if not _STAT_KEYS <= item.keys() <= _STAT_KEYS | _STAT_OPTIONAL:
-            raise ConfigError(f"{at} must have the fields name, min, max and optionally label")
+            raise ConfigError(
+                f"{at} must have the fields name, min, max and optionally label and group"
+            )
         name, lo, hi = item["name"], item["min"], item["max"]
         if not isinstance(name, str) or not name:
             raise ConfigError(f"{at}: 'name' must be a non-empty string")
@@ -153,10 +157,19 @@ def _load_stats(raw: object, where: str) -> tuple[StatSpec, ...]:
         title = item.get("label")
         if "label" in item and (not isinstance(title, str) or not title.strip()):
             raise ConfigError(f"{at}: 'label' must be a non-empty string")
+        group = item.get("group")
+        if "group" in item and (not isinstance(group, str) or not group.strip()):
+            raise ConfigError(f"{at}: 'group' must be a non-empty string")
         if name in seen:
             raise ConfigError(f"{at}: duplicate stat '{name}'")
         seen.add(name)
-        specs.append(StatSpec(name=name, min=lo, max=hi, title=title))
+        previous = specs[-1].group if specs else None
+        if group != previous:
+            if group in groups_done:
+                raise ConfigError(f"{at}: stats in group '{group}' must be listed together")
+            if previous is not None:
+                groups_done.add(previous)
+        specs.append(StatSpec(name=name, min=lo, max=hi, title=title, group=group))
     return tuple(specs)
 
 

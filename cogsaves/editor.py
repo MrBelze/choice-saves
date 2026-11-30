@@ -107,7 +107,7 @@ def create_edited_backup(
         if isinstance(new, bool) or not isinstance(new, int):
             raise EditError(f"{row.spec.label}: value must be a whole number")
         if not row.spec.min <= new <= row.spec.max:
-            raise EditError(f"{row.spec.label}: {new} is outside {row.spec.min}-{row.spec.max}")
+            raise EditError(f"{row.spec.label}: {new} is outside {row.spec.min} to {row.spec.max}")
         if not row.editable:
             raise EditError(f"{row.spec.label} cannot be edited: {row.problem}")
         if new != row.value:

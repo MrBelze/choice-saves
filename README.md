@@ -1,6 +1,6 @@
 # CoG Saves
 
-A small desktop tool to back up, restore and edit saves for Choice of Games titles on this PC. It supports Blood Money (Steam app 886180) and Wayhaven Chronicles: Book One (Steam app 800600), both native Linux builds. Each game is described by one config file in `games/`; no game-specific values are in the code.
+A small desktop tool to back up, restore and edit saves for Choice of Games titles on this PC. It supports Blood Money (Steam app 886180), Wayhaven Chronicles: Book One (Steam app 800600) and Wayhaven Chronicles: Book Two (Steam app 1233950), all native Linux builds. Each game is described by one config file in `games/`; no game-specific values are in the code.
 
 What it does:
 
@@ -53,7 +53,8 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 - **Replayed pages:** if the current page changes a stat before its choice, that change happens again after a restore. For example, Mystical edited to 50 showed as 55 because the page adds a fairmath +10%. When `statetemp` differs from `state` for a stat, the edit dialog shows both values.
 - **Steam Cloud:** with Steam running and Steam Cloud off for the game, Steam notices the restored files ("SHA mismatch with cache - setting local changes") and keeps them.
   - Steam Cloud is turned off for Blood Money on purpose; the cloud copy dates from 2026-11-28 15:47.
-  - Steam Cloud is also off for Wayhaven, and no saves have been uploaded.
+  - Steam Cloud is also off for Wayhaven Book One, and no saves have been uploaded.
+  - Steam Cloud is on for Wayhaven Book Two, and its saves were uploaded on 2026-11-30. Restores have not been tested with Cloud on. Turn it off for the game first (Steam → the game's Properties → General).
   - If you turn Cloud on again, Steam will do a full sync and may ask which copy to keep. Choose the local copy to keep your restored saves.
 
 ## Configuration
@@ -62,7 +63,7 @@ Backups are stored in `~/.local/share/cog-saves/<game id>/<YYYY-MM-DD_HHMMSS>/`.
 
 ### Game config files
 
-Each game is one JSON file in `games/`. The file name without `.json` is the game id. Use lowercase letters, digits, `-` and `_`. The game id also names the backup folder. Examples: [games/bloodmoney.json](games/bloodmoney.json), [games/wayhaven1.json](games/wayhaven1.json).
+Each game is one JSON file in `games/`. The file name without `.json` is the game id. Use lowercase letters, digits, `-` and `_`. The game id also names the backup folder. Examples: [games/bloodmoney.json](games/bloodmoney.json), [games/wayhaven1.json](games/wayhaven1.json), [games/wayhaven2.json](games/wayhaven2.json).
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -73,7 +74,7 @@ Each game is one JSON file in `games/`. The file name without `.json` is the gam
 | `main_save` | yes | The slot the game loads on start (`state` for ChoiceScript). The editor shows its values, and the backup list reads the chapter from it. |
 | `edit_saves` | yes | Slots the editor writes changed stats to. Must include `main_save`. Other files, such as the restart point and chapter checkpoints, are copied unchanged. |
 | `chapter_stat` | no | Stat shown in the Chapter column, e.g. `chapter`, or `sceneName` (the current scene) for games without a chapter stat. |
-| `stats` | yes | Editable stats, in display order, each `{"name": ..., "min": ..., "max": ...}` with whole-number limits. An optional `"label"` sets the name shown in the editor, e.g. `"Team Unity"` for `teamunity`; without it the editor shows the stat name capitalized. |
+| `stats` | yes | Editable stats, in display order, each `{"name": ..., "min": ..., "max": ...}` with whole-number limits. An optional `"label"` sets the name shown in the editor, e.g. `"Team Unity"` for `teamunity`; without it the editor shows the stat name capitalized. An optional `"group"`, e.g. `"Skills"`, puts a heading above the stats of that group; stats in one group must be listed together. |
 
 To add a game:
 
