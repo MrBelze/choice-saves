@@ -29,7 +29,7 @@ House style:
 * workflow_version: 2
 * plan_version: v8
 * plan_status: active
-* project_status: in_progress
+* project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
@@ -642,15 +642,15 @@ House style:
 * milestone: M11
 * recommended_model: Claude Code / Opus
 * depends_on: [T38]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: The config limits checked in T29 were judged against summed suggestions, so some caps may be higher than the games can reach.
 * deliverable: docs/evidence/T39-reachable-limits.md with a verdict for every config limit that now differs from the suggestion, and games/*.json updated where the tool is right.
 * done_when: Every difference between games/*.json and the new suggestions for the four games has a verdict backed by scene lines.
 * verify: `./choice-saves stats <id>` config check for bloodmoney, wayhaven1, wayhaven2 and wayhaven3, and the live save values stay inside the new limits.
-* notes: Lowering a cap below a save value would block editing that save, so check save values first.
+* notes: The user chose reachable caps, with the previous book's cap carried into Books Two and Three; the stat-bumped live saves are now above them and can only be lowered. See docs/evidence/T39-reachable-limits.md.
 
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game

@@ -45,6 +45,7 @@ If anything fails after a pre-restore backup was taken, the error names that bac
 
 1. Select a backup and click **Edit stats…**.
 2. Change values (each stat has a min and max from the config), enter a label, and click **Save as new backup**.
+   A stat already above its max, for example after an edit made with older, higher caps, can only be lowered.
 3. Restore the new backup.
 
 ### What to expect in the game
@@ -101,7 +102,7 @@ This prints only a JSON `stats` list, one stat per line, ready to paste into `ga
 
 ### How limits are suggested
 
-Limits come from this game's own scenes. Save import from an earlier book is not followed, so a stat that only an imported save sets keeps its start value. This is why the tool gives lower caps than `games/wayhaven2.json` and `games/wayhaven3.json`, which allow imported values.
+Limits come from this game's own scenes. Save import from an earlier book is not followed, so a stat that only an imported save sets keeps its start value. This is why the tool gives lower caps than `games/wayhaven2.json` and `games/wayhaven3.json`, which allow imported values: their caps are the previous book's cap plus the most the book's chapters can add on one path (see [docs/evidence/T39-reachable-limits.md](docs/evidence/T39-reachable-limits.md)).
 
 - Only played scenes count: those in `*scene_list` and those they reach by `*goto_scene`, `*gosub_scene` or `*redirect_scene`.
 - **Fairmath stats**: 0 to 100. The game keeps fairmath results between 1 and 99 and stops with an error if fairmath meets a value outside 0 to 100, so never allow more than 100.
