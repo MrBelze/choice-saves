@@ -8,7 +8,7 @@ import stat
 import tempfile
 from pathlib import Path
 
-TEMP_PREFIX = ".cogsaves-"
+TEMP_PREFIX = ".choicesaves-"
 
 
 class FsError(OSError):

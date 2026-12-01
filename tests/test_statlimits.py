@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from cogsaves.choicescript import parse_game
-from cogsaves.gamefiles import load_scenes
-from cogsaves.statlimits import CONSTANT, COUNTER, FAIRMATH_KIND, UNKNOWN, suggest
+from choicesaves.choicescript import parse_game
+from choicesaves.gamefiles import load_scenes
+from choicesaves.statlimits import CONSTANT, COUNTER, FAIRMATH_KIND, UNKNOWN, suggest
 
 FIXTURE = Path(__file__).parent / "fixtures/testgame_scenes"
 
@@ -173,8 +173,8 @@ def test_float_values_stay_numbers():
 
 
 def test_compare_config_directly():
-    from cogsaves.config import StatSpec
-    from cogsaves.statlimits import Finding, compare_config
+    from choicesaves.config import StatSpec
+    from choicesaves.statlimits import Finding, compare_config
 
     game = parse_game(
         {

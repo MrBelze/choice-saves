@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 from conftest import make_asar, tree_snapshot
 
-from cogsaves import cli
-from cogsaves.statcli import screen_text, short
+from choicesaves import cli
+from choicesaves.statcli import screen_text, short
 
 FIXTURE = Path(__file__).parent / "fixtures/testgame_scenes"
 ROOT = Path(__file__).resolve().parent.parent
@@ -213,7 +213,7 @@ def test_input_errors(game, tmp_path, capsys):
 
 
 def test_screen_text():
-    from cogsaves.choicescript import ChartRow
+    from choicesaves.choicescript import ChartRow
 
     long = ChartRow("x", "text", "A very long label that goes on and on", None, False, "s", 1)
     assert screen_text(long) == "A very long label that goes on an… (text)"
@@ -229,10 +229,10 @@ def test_short_paths(fake_home):
 
 
 def test_window_is_the_default(monkeypatch):
-    import cogsaves.gui
+    import choicesaves.gui
 
     seen = []
-    monkeypatch.setattr(cogsaves.gui, "main", lambda argv: seen.append(argv) or 7)
+    monkeypatch.setattr(choicesaves.gui, "main", lambda argv: seen.append(argv) or 7)
     assert cli.main(["--games-dir", "x"]) == 7
     assert seen == [["--games-dir", "x"]]
 
@@ -252,7 +252,7 @@ def test_launcher_from_another_folder_without_tkinter(game, tmp_path):
     assert result.returncode == 0, result.stderr
     assert "Uncertain suggestions" in result.stdout
     check = (
-        "import sys; from cogsaves.cli import main; "
+        "import sys; from choicesaves.cli import main; "
         f"main({args!r}); print('tkinter' in sys.modules)"
     )
     result = subprocess.run(
@@ -296,7 +296,7 @@ def test_draft(game, capsys):
 
 
 def test_draft_passes_the_config_checks(game, capsys):
-    from cogsaves.config import _load_stats
+    from choicesaves.config import _load_stats
 
     _, out, _ = run(capsys, "--game-dir", game.install, "--draft")
     specs = _load_stats(json.loads(out), "draft")

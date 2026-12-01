@@ -4,9 +4,9 @@ from datetime import datetime
 import pytest
 from conftest import PREFIX, snapshot
 
-from cogsaves import restore as restore_mod
-from cogsaves.backups import create_backup, scan_backups, verify_backup
-from cogsaves.restore import GameRunningError, RestoreError, restore
+from choicesaves import restore as restore_mod
+from choicesaves.backups import create_backup, scan_backups, verify_backup
+from choicesaves.restore import GameRunningError, RestoreError, restore
 
 STATE = PREFIX + "state"
 TEMP = PREFIX + "statetemp"

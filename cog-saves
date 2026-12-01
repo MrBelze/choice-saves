@@ -6,6 +6,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from cogsaves.cli import main  # noqa: E402
+from choicesaves.cli import main  # noqa: E402
 
 raise SystemExit(main())

@@ -3,7 +3,7 @@ import json
 import pytest
 from conftest import make_asar, tree_snapshot
 
-from cogsaves.gamefiles import MAX_DEPTH, GameFilesError, load_scenes
+from choicesaves.gamefiles import MAX_DEPTH, GameFilesError, load_scenes
 
 SCENES = {
     "startup": "*title Test\n*scene_list\n\tstartup\n\t1-intro\n",

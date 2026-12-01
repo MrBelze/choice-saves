@@ -5,9 +5,15 @@ from datetime import datetime
 import pytest
 from conftest import PREFIX, snapshot
 
-from cogsaves import backups
-from cogsaves.backups import BackupError, create_backup, delete_backup, scan_backups, verify_backup
-from cogsaves.fsutil import TEMP_PREFIX, atomic_write
+from choicesaves import backups
+from choicesaves.backups import (
+    BackupError,
+    create_backup,
+    delete_backup,
+    scan_backups,
+    verify_backup,
+)
+from choicesaves.fsutil import TEMP_PREFIX, atomic_write
 
 NOW = datetime(2026, 11, 28, 16, 15, 0)
 

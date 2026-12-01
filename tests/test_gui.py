@@ -7,8 +7,8 @@ from datetime import datetime
 import pytest
 from conftest import PREFIX, snapshot
 
-from cogsaves.backups import create_backup, scan_backups, verify_backup
-from cogsaves.gui import App
+from choicesaves.backups import create_backup, scan_backups, verify_backup
+from choicesaves.gui import App
 
 
 @pytest.fixture
@@ -134,7 +134,7 @@ def test_delete_with_confirmation(env, app):
 
 
 def test_edit_dialog_creates_edited_backup(env, app):
-    from cogsaves.savefile import parse_state
+    from choicesaves.savefile import parse_state
 
     source = create_backup(env.game, label="src", root=env.root, now=datetime(2026, 1, 1))
     before = snapshot(env.save_dir)

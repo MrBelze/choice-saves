@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from conftest import tree_snapshot
 
-from cogsaves.choicescript import (
+from choicesaves.choicescript import (
     ADD,
     EXPR,
     FAIRMATH,
@@ -25,7 +25,7 @@ from cogsaves.choicescript import (
     parse_game,
     parse_lines,
 )
-from cogsaves.gamefiles import load_scenes
+from choicesaves.gamefiles import load_scenes
 
 FIXTURE = Path(__file__).parent / "fixtures/testgame_scenes"
 

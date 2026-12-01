@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from cogsaves.config import GameConfig, load_game
+from choicesaves.config import GameConfig, load_game
 
 REAL_HOME = Path(os.path.expanduser("~")).resolve()
 FIXTURES = Path(__file__).parent / "fixtures"

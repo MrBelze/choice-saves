@@ -4,9 +4,9 @@ from datetime import datetime
 import pytest
 from conftest import PREFIX, snapshot
 
-from cogsaves.backups import create_backup, read_save_dir, scan_backups, verify_backup
-from cogsaves.editor import EditError, create_edited_backup, load_for_edit
-from cogsaves.savefile import dump_json, parse_state
+from choicesaves.backups import create_backup, read_save_dir, scan_backups, verify_backup
+from choicesaves.editor import EditError, create_edited_backup, load_for_edit
+from choicesaves.savefile import dump_json, parse_state
 
 STATE = PREFIX + "state"
 TEMP = PREFIX + "statetemp"

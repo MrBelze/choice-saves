@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from cogsaves import config
-from cogsaves.config import ConfigError, load_game, load_games
+from choicesaves import config
+from choicesaves.config import ConfigError, load_game, load_games
 
 
 def write(tmp_path, data, name="testgame.json"):

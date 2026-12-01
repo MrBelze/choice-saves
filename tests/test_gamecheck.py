@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cogsaves.gamecheck import GameCheckError, game_pids, is_running
+from choicesaves.gamecheck import GameCheckError, game_pids, is_running
 
 
 @pytest.fixture

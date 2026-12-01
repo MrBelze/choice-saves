@@ -1,7 +1,7 @@
 import pytest
 from conftest import asar_bytes, make_asar, tree_snapshot
 
-from cogsaves.asar import AsarEntry, AsarError, read_file, read_index
+from choicesaves.asar import AsarEntry, AsarError, read_file, read_index
 
 
 def test_literal_header_layout(tmp_path):

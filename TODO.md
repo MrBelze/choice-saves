@@ -539,8 +539,8 @@ House style:
 * milestone: M10
 * recommended_model: Claude Code / Opus
 * depends_on: [none]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: The Python package is named cogsaves after a company, although the code reads any ChoiceScript game.

@@ -1,9 +1,9 @@
 import time
 from pathlib import Path
 
-from cogsaves.choicescript import parse_game
-from cogsaves.flow import EXPR, FAIR, FLOW, LOOP, PathRange, start_ranges
-from cogsaves.gamefiles import load_scenes
+from choicesaves.choicescript import parse_game
+from choicesaves.flow import EXPR, FAIR, FLOW, LOOP, PathRange, start_ranges
+from choicesaves.gamefiles import load_scenes
 
 FIXTURE = Path(__file__).parent / "fixtures/testgame_scenes"
 

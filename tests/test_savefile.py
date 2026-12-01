@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from cogsaves.savefile import (
+from choicesaves.savefile import (
     SaveFormatError,
     dump_json,
     numeric_value,
