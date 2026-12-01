@@ -567,8 +567,8 @@ House style:
 * milestone: M10
 * recommended_model: Claude Code / Opus
 * depends_on: [T32]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: The existing backups live in ~/.local/share/cog-saves and must still be listed, restored and edited after the rename.

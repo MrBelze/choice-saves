@@ -13,7 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 GAMES_DIR = Path(__file__).resolve().parent.parent / "games"
-BACKUP_ROOT = "~/.local/share/cog-saves"
+BACKUP_ROOT = "~/.local/share/choice-saves"
+OLD_BACKUP_ROOT = "~/.local/share/cog-saves"  # the folder before the rename to Choice Saves
 
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _REQUIRED = {"name", "save_dir", "file_prefix", "executable", "main_save", "edit_saves", "stats"}
@@ -64,8 +65,17 @@ class GameConfig:
 
 
 def backup_root() -> Path:
-    """Folder that holds one backup folder per game."""
-    return Path(os.path.expanduser(BACKUP_ROOT))
+    """Folder that holds one backup folder per game.
+
+    Backups made before the rename stay in the old folder. While the new folder
+    does not exist, the old one is used for listing and for new backups, so
+    nothing has to be moved. Once the new folder exists, it wins.
+    """
+    new = Path(os.path.expanduser(BACKUP_ROOT))
+    old = Path(os.path.expanduser(OLD_BACKUP_ROOT))
+    if not new.exists() and old.is_dir():
+        return old
+    return new
 
 
 def load_game(path: Path) -> GameConfig:

@@ -68,7 +68,7 @@ def env(tmp_path, fake_home) -> Env:
         game=game,
         save_dir=save_dir,
         vdf=app_dir / "remotecache.vdf",
-        root=fake_home / ".local/share/cog-saves",
+        root=fake_home / ".local/share/choice-saves",
         exe=exe,
     )
 

@@ -1,9 +1,13 @@
 import json
+from datetime import datetime
 
 import pytest
 
 from choicesaves import config
+from choicesaves.backups import create_backup, scan_backups
 from choicesaves.config import ConfigError, load_game, load_games
+
+NOW = datetime(2026, 11, 28, 12, 0, 0)
 
 
 def write(tmp_path, data, name="testgame.json"):
@@ -263,5 +267,39 @@ def test_no_configs(tmp_path):
         load_games(tmp_path)
 
 
-def test_backup_root_under_home(fake_home):
-    assert config.backup_root() == fake_home / ".local/share/cog-saves"
+NEW_ROOT = ".local/share/choice-saves"
+OLD_ROOT = ".local/share/cog-saves"
+
+
+def test_backup_root_is_the_new_folder_when_neither_exists(fake_home):
+    assert config.backup_root() == fake_home / NEW_ROOT
+    assert not (fake_home / NEW_ROOT).exists()
+
+
+def test_backup_root_falls_back_to_the_old_folder(fake_home):
+    (fake_home / OLD_ROOT / "testgame").mkdir(parents=True)
+    assert config.backup_root() == fake_home / OLD_ROOT
+
+
+def test_backup_root_new_folder_wins_once_it_exists(fake_home):
+    (fake_home / NEW_ROOT).mkdir(parents=True)
+    assert config.backup_root() == fake_home / NEW_ROOT
+    (fake_home / OLD_ROOT).mkdir(parents=True)
+    assert config.backup_root() == fake_home / NEW_ROOT
+
+
+def test_backup_root_ignores_an_old_file(fake_home):
+    (fake_home / OLD_ROOT).parent.mkdir(parents=True)
+    (fake_home / OLD_ROOT).write_text("not a folder")
+    assert config.backup_root() == fake_home / NEW_ROOT
+
+
+def test_backups_made_before_the_rename_are_listed(fake_home, env):
+    """A backup in the old folder is found, and a new backup joins it there."""
+    old = create_backup(env.game, label="before", root=fake_home / OLD_ROOT, now=NOW)
+    assert config.backup_root() == fake_home / OLD_ROOT
+    new = create_backup(env.game, label="after")
+    assert new.path.parent.parent == fake_home / OLD_ROOT
+    assert [b.label for b in scan_backups(env.game).backups] == ["after", "before"]
+    assert old.path.is_dir()
+    assert not (fake_home / NEW_ROOT).exists()
