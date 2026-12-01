@@ -32,11 +32,11 @@ T37 (Rename the repo folder) is done by the user, with the app window and every 
 cd ~/Projects/games
 git -C choice-of-games worktree list
 mv choice-of-games choice-saves
-git -C choice-saves worktree repair
+git -C choice-saves worktree repair ~/Projects/games/choice-saves/.claude/worktrees/*
 mv ~/.claude/projects/-home-rikard-Projects-games-choice-of-games ~/.claude/projects/-home-rikard-Projects-games-choice-saves
 choice-saves/choice-saves stats bloodmoney
 ```
 
 - Before the move, remove worktrees that are finished: `git -C choice-of-games worktree remove <path>`. Their branches stay.
-- `worktree repair` fixes the links of the worktrees that are left.
+- `worktree repair` fixes the links of the worktrees that are left. Give it each worktree's new path: without paths it does not find worktrees that moved with the repo. Add the path of any worktree outside the repo folder too.
 - Claude Code keeps a project's memory and transcripts in a folder named after the project path. The second `mv` keeps them with the project.

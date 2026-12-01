@@ -29,7 +29,7 @@ House style:
 * workflow_version: 2
 * plan_version: v7
 * plan_status: active
-* project_status: in_progress
+* project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
@@ -609,15 +609,15 @@ House style:
 * milestone: M10
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T35]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: The repo folder ~/Projects/games/choice-of-games still names a company.
 * deliverable: The repo at ~/Projects/games/choice-saves, with its git worktrees and Claude Code project data moved along.
 * done_when: `~/Projects/games/choice-saves/choice-saves stats bloodmoney` prints the report and `git status` there is clean.
 * verify: `git -C ~/Projects/games/choice-saves worktree list` shows only paths under the new folder.
-* notes: The user runs the steps in docs/planning/rename.md with every Claude session in the repo closed, because moving the folder breaks a running session.
+* notes: The user ran the steps in docs/planning/rename.md. Plain `git worktree repair` missed the worktree that moved inside the repo, so it was repaired by its new path, and the doc now gives that form.
 
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
