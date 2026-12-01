@@ -66,7 +66,7 @@ Tests never use real game files or saves. Local copies for comparison go in the 
 `load_scenes(install_dir)` tries these in order and uses the first that has a `startup` scene:
 
 1. `resources/app.asar`: every entry matching `*/scenes/*.txt`.
-2. A folder named `scenes` that holds `startup.txt`, anywhere under the install folder, at most 6 levels deep, without following symlinks.
+2. A folder that holds `startup.txt` or `startup.txt.json`: the install folder itself, or a folder named `scenes` at most 6 levels below it. Symlinked folders are not followed, and the shallowest match wins.
 3. For each scene that has a `.txt.json` but no `.txt`, the `"lines"` list of the `.txt.json`.
 
 Scenes are found by listing, never by name, because scene names differ per game (`chapterfive.txt`, `1-casimira.txt`). If no `startup` scene is found, the error lists every place that was tried.

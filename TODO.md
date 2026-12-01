@@ -394,8 +394,8 @@ House style:
 * milestone: M09
 * recommended_model: Claude Code / Opus
 * depends_on: [none]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: ChoiceScript source sits in each game's install folder in different layouts, most often packed in an Electron app.asar.

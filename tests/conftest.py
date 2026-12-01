@@ -1,6 +1,8 @@
 import json
 import os
 import shutil
+import struct
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -79,3 +81,62 @@ def snapshot(folder: Path) -> dict[str, tuple[bytes, int, int]]:
         else ("dir", p.stat().st_mtime_ns)
         for p in sorted(folder.iterdir())
     }
+
+
+def tree_snapshot(folder: Path) -> dict[str, tuple]:
+    """Content, mode and mtime of every entry below a folder, to prove nothing was written."""
+    out: dict[str, tuple] = {".": ("dir", folder.stat().st_mode, folder.stat().st_mtime_ns)}
+    for p in sorted(folder.rglob("*")):
+        st = p.lstat()
+        rel = str(p.relative_to(folder))
+        if p.is_symlink():
+            out[rel] = ("link", os.readlink(p), st.st_mtime_ns)
+        elif p.is_dir():
+            out[rel] = ("dir", st.st_mode, st.st_mtime_ns)
+        else:
+            out[rel] = (p.read_bytes(), st.st_mode, st.st_mtime_ns)
+    return out
+
+
+def asar_bytes(index: dict, data: bytes) -> bytes:
+    """An asar archive: size pickle, header pickle holding the JSON index, then file data."""
+    raw = json.dumps(index).encode("utf-8")
+    pad = -len(raw) % 4
+    payload = 4 + len(raw) + pad
+    return struct.pack("<4I", 4, payload + 4, payload, len(raw)) + raw + b"\0" * pad + data
+
+
+def make_asar(
+    path: Path,
+    files: dict[str, bytes],
+    unpacked: Iterable[str] = (),
+    links: dict[str, str] | None = None,
+) -> Path:
+    """Write a small asar archive; paths in `unpacked` go to <path>.unpacked/ instead."""
+    unpacked = set(unpacked)
+    index: dict = {"files": {}}
+    data = bytearray()
+
+    def folder(parts: list[str]) -> dict:
+        node = index
+        for part in parts:
+            node = node["files"].setdefault(part, {"files": {}})
+        return node["files"]
+
+    for inner, content in files.items():
+        parts = inner.split("/")
+        if inner in unpacked:
+            entry = {"size": len(content), "unpacked": True}
+            target = Path(f"{path}.unpacked", *parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+        else:
+            entry = {"size": len(content), "offset": str(len(data))}
+            data += content
+        folder(parts[:-1])[parts[-1]] = entry
+    for inner, target in (links or {}).items():
+        parts = inner.split("/")
+        folder(parts[:-1])[parts[-1]] = {"link": target}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(asar_bytes(index, bytes(data)))
+    return path
