@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import textwrap
@@ -16,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import config as config_mod
-from .choicescript import STARTUP, ChartRow, ChoiceScriptError, Game, parse_game
+from .choicescript import ADD, FAIRMATH, STARTUP, ChartRow, ChoiceScriptError, Game, parse_game
 from .config import ConfigError, GameConfig, load_game
 from .gamefiles import GameFilesError, GameSource, load_scenes
 from .savefile import SaveFormatError, numeric_value, read_stats
@@ -343,6 +344,50 @@ def _other_stats(report: Report) -> list[str]:
     return out
 
 
+# --- draft -------------------------------------------------------------------
+
+
+def _draft_label(row: ChartRow | None, name: str) -> str | None:
+    if row is None or row.bar in ("condition", "expression") or not row.label:
+        return None
+    label = row.label if row.opposed_label is None else f"{row.label} / {row.opposed_label}"
+    return None if label == name.capitalize() else label
+
+
+def draft_names(report: Report, stats: list[str] | None = None) -> list[str]:
+    """Stats for the draft: the named ones, or numeric stats with fairmath, add or subtract
+    changes in stats screen order, then A-Z."""
+    if stats:
+        names = list(dict.fromkeys(s.lower() for s in stats))
+        return [n for n in names if n in report.suggestions]
+    stepped = {op.stat for op in report.game.ops if op.kind in (FAIRMATH, ADD)}
+    wanted = [n for n in report.suggestions if n in stepped]
+    screen = [r.stat for r in report.game.chart if r.stat in wanted]
+    return screen + sorted(n for n in wanted if n not in screen)
+
+
+def draft(report: Report, stats: list[str] | None = None) -> tuple[str, list[str]]:
+    """A config "stats" list as JSON, one stat per line, and the uncertain stats in it.
+
+    Limits are rounded outward to whole numbers, as configs need."""
+    chart = report.chart
+    entries: list[str] = []
+    uncertain: list[str] = []
+    for name in draft_names(report, stats):
+        s = report.suggestions[name]
+        entry: dict = {"name": name}
+        label = _draft_label(chart.get(name), name)
+        if label is not None:
+            entry["label"] = label
+        entry["min"] = math.floor(s.min)
+        entry["max"] = math.ceil(s.max)
+        entries.append("  " + json.dumps(entry, ensure_ascii=False))
+        if s.uncertain:
+            uncertain.append(name)
+    text = "[\n" + ",\n".join(entries) + "\n]" if entries else "[]"
+    return text, uncertain
+
+
 # --- command -------------------------------------------------------------------
 
 
@@ -362,6 +407,11 @@ def parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--stat", action="append", default=[], help="show only this stat (repeat)")
     p.add_argument("--all", action="store_true", help="also show text and true/false stats")
+    p.add_argument(
+        "--draft",
+        action="store_true",
+        help='print only a "stats" list for games/<id>.json, for review (never written)',
+    )
     return p
 
 
@@ -372,8 +422,22 @@ def main(argv: list[str] | None = None) -> int:
     except (StatsError, ConfigError, GameFilesError, ChoiceScriptError) as e:
         print(f"cog-saves stats: {e}", file=sys.stderr)
         return 1
+    if args.draft:
+        text, uncertain = draft(report, args.stat)
+        unknown = [s for s in args.stat if s.lower() not in report.suggestions]
+        if unknown:
+            print(f"Not numeric stats of the game, left out: {', '.join(unknown)}", file=sys.stderr)
+        count = len(draft_names(report, args.stat))
+        note = f"{count} stats in the draft"
+        if uncertain:
+            note += (
+                f"; uncertain limits for {', '.join(uncertain)} (run without --draft to see why)"
+            )
+        print(note, file=sys.stderr)
+    else:
+        text = format_report(report, stats=args.stat, show_all=args.all)
     try:
-        print(format_report(report, stats=args.stat, show_all=args.all))
+        print(text)
         sys.stdout.flush()
     except BrokenPipeError:  # e.g. piped into `head`
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

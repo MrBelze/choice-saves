@@ -82,7 +82,7 @@ cog-saves stats --game-dir DIR [--save-dir DIR] [--prefix PREFIX] [--stat NAME].
 - Without a config, the file prefix comes from the one file in the save folder named `<prefix>state` whose key line matches its name. If there is more than one, the error lists them and asks for `--prefix`. `--save-dir` is optional; without it, the value columns are empty.
 - The table shows every numeric declared stat. Stats-screen rows come first, in screen order, then stats that played scenes change or the config lists, A to Z. Other stats that no played scene changes go in one short list below the table. The Temp column is filled only where `statetemp` differs from `state`. `--all` adds text and true/false stats and the save keys that are not declared, such as `choice_*` and `sceneName`.
 - `--stat NAME` limits the report to the named stats and adds a "How the limits were found" section with each stat's kind and basis.
-- `--draft` prints only JSON on stdout, one stat per line as in `games/*.json`. A note on stderr says how many entries are uncertain.
+- `--draft` prints only JSON on stdout, one stat per line as in `games/*.json`. A note on stderr gives the number of entries and names the uncertain ones. With `--stat`, the draft holds exactly the named numeric stats, even ones the default rule leaves out.
 - After the table come "Uncertain suggestions" (one line per reason), "Warnings" (the game-level notes) and the lists of scenes used, not used and read for the stats screen. A save that is missing or cannot be read is reported under the Save line, and its columns show `-`.
 - The exit code is 0 when the report is printed and 1 on input errors, such as no scenes found or an unknown game id.
 
@@ -262,7 +262,7 @@ Not used: choicescript_description, choicescript_stats, choicescript_upgrade, sa
 ]
 ```
 
-The draft includes numeric stats with at least one fairmath, add or subtract op, in stats-screen order and then A to Z. It writes `label` only when the label differs from `name.capitalize()`, and it has no groups.
+The draft includes numeric stats with at least one fairmath, add or subtract op, in stats-screen order and then A to Z. It writes `label` only when the label differs from `name.capitalize()`, and it has no groups. Limits are rounded outward to whole numbers (min down, max up), because configs need integers. Stats that only an imported save changes, such as Book Two adamr, are left out; name them with `--stat` to include them.
 
 ## Expected differences for T29
 

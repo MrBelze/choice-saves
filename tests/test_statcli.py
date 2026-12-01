@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -264,3 +265,73 @@ def test_launcher_from_another_folder_without_tkinter(game, tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.rstrip().endswith("False")
+
+
+# --- draft ---------------------------------------------------------------------
+
+
+def test_draft(game, capsys):
+    before = folders(game)
+    code, out, err = run(capsys, "testgame", "--games-dir", game.games_dir, "--draft")
+    assert folders(game) == before
+    assert code == 0
+    assert out == (
+        "[\n"
+        '  {"name": "forceful", "min": 0, "max": 100},\n'
+        '  {"name": "devious", "min": 0, "max": 100},\n'
+        '  {"name": "mystical", "label": "Mystical / Mundane", "min": 0, "max": 100},\n'
+        '  {"name": "mood", "label": "Happy / Sad", "min": 0, "max": 100},\n'
+        '  {"name": "health", "label": "health / Sickly", "min": 0, "max": 100},\n'
+        '  {"name": "otavia", "label": "Otavia\'s Regard", "min": 0, "max": 100},\n'
+        '  {"name": "trust", "min": -1, "max": 11},\n'
+        '  {"name": "favor", "min": -1, "max": 5},\n'
+        '  {"name": "rival", "min": -1, "max": 6},\n'
+        '  {"name": "bonus_points", "min": 0, "max": 4}\n'
+        "]\n"
+    )
+    assert err == (
+        "10 stats in the draft; uncertain limits for mood, health, favor, rival, bonus_points "
+        "(run without --draft to see why)\n"
+    )
+
+
+def test_draft_passes_the_config_checks(game, capsys):
+    from cogsaves.config import _load_stats
+
+    _, out, _ = run(capsys, "--game-dir", game.install, "--draft")
+    specs = _load_stats(json.loads(out), "draft")
+    assert [s.name for s in specs][:3] == ["forceful", "devious", "mystical"]
+    assert specs[2].label == "Mystical / Mundane"
+
+
+def test_draft_of_chosen_stats(game, capsys):
+    code, out, err = run(
+        capsys, "--game-dir", game.install, "--draft", "--stat", "Chapter", "--stat", "name"
+    )
+    assert code == 0
+    # "Chapter" is what the editor shows for "chapter" without a label, so none is written
+    assert json.loads(out) == [{"name": "chapter", "min": 0, "max": 3}]
+    assert err == "Not numeric stats of the game, left out: name\n1 stats in the draft\n"
+
+
+def test_draft_rounds_limits_outward(tmp_path, capsys):
+    scenes = tmp_path / "game/scenes"
+    scenes.mkdir(parents=True)
+    (scenes / "startup.txt").write_text(
+        "*scene_list\n\tstartup\n\tch1\n*create x 0.5\n*create y 0\n"
+    )
+    (scenes / "ch1.txt").write_text("*set x +1.25\n*set y -0.5\n*set y +2\n")
+    code, out, _ = run(capsys, "--game-dir", tmp_path / "game", "--draft")
+    assert code == 0
+    assert json.loads(out) == [
+        {"name": "x", "min": 0, "max": 2},
+        {"name": "y", "min": -1, "max": 2},
+    ]
+
+
+def test_empty_draft(tmp_path, capsys):
+    scenes = tmp_path / "scenes"
+    scenes.mkdir()
+    (scenes / "startup.txt").write_text('*create name "a"\n')
+    code, out, err = run(capsys, "--game-dir", tmp_path, "--draft")
+    assert (code, out, err) == (0, "[]\n", "0 stats in the draft\n")

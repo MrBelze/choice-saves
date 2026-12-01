@@ -464,15 +464,15 @@ House style:
 * milestone: M09
 * recommended_model: Claude Code / Opus
 * depends_on: [T26]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: Writing a new config's stats list means copying names, labels and limits by hand.
 * deliverable: `cog-saves stats --draft`, which prints a "stats" JSON list for review with changed numeric stats, screen labels and suggested limits in stats screen order.
 * done_when: The draft for the synthetic game passes the config loader's stat checks and lists the expected stats, labels and limits.
 * verify: `python3 -m pytest -q tests/test_statcli.py -k draft`
-* notes: none
+* notes: Limits are rounded outward to whole numbers, and with --stat the draft holds exactly the named stats.
 
 ### T28 — Compare a config with the suggestions
 * milestone: M09
