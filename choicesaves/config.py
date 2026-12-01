@@ -18,7 +18,7 @@ OLD_BACKUP_ROOT = "~/.local/share/cog-saves"  # the folder before the rename to 
 
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _REQUIRED = {"name", "save_dir", "file_prefix", "executable", "main_save", "edit_saves", "stats"}
-_OPTIONAL = {"chapter_stat"}
+_OPTIONAL = {"chapter_stat", "imports_from"}
 _STAT_KEYS = {"name", "min", "max"}
 _STAT_OPTIONAL = {"label", "group"}
 
@@ -52,6 +52,7 @@ class GameConfig:
     edit_saves: tuple[str, ...]
     chapter_stat: str | None
     stats: tuple[StatSpec, ...]
+    imports_from: str | None = None  # game id of the earlier game whose save this one imports
 
     def file_name(self, suffix: str) -> str:
         """Save file name for a slot suffix, e.g. 'state' -> 'storePS...PSstate'."""
@@ -129,6 +130,14 @@ def load_game(path: Path) -> GameConfig:
     if chapter_stat is not None and (not isinstance(chapter_stat, str) or not chapter_stat):
         raise ConfigError(f"{where}: 'chapter_stat' must be a non-empty string or null")
 
+    imports_from = data.get("imports_from")
+    if imports_from is not None and (
+        not isinstance(imports_from, str) or not _ID_RE.match(imports_from)
+    ):
+        raise ConfigError(f"{where}: 'imports_from' must be a game id or null")
+    if imports_from == game_id:
+        raise ConfigError(f"{where}: 'imports_from' cannot name the game itself")
+
     return GameConfig(
         id=game_id,
         name=text("name"),
@@ -139,6 +148,7 @@ def load_game(path: Path) -> GameConfig:
         edit_saves=tuple(edit_saves),
         chapter_stat=chapter_stat,
         stats=_load_stats(data["stats"], where),
+        imports_from=imports_from,
     )
 
 

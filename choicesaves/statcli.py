@@ -22,6 +22,7 @@ from .gamefiles import GameFilesError, GameSource, load_scenes
 from .savefile import SaveFormatError, numeric_value, read_stats
 from .statlimits import (
     CONSTANT,
+    IMPORTED,
     Finding,
     Suggestion,
     back_jump,
@@ -54,6 +55,8 @@ class Inputs:
     other_slot: str | None
     config: GameConfig | None
     config_path: Path | None
+    import_from: str | None = None  # game id whose save this game can import
+    games_dir: Path = config_mod.GAMES_DIR
 
 
 @dataclass
@@ -112,6 +115,8 @@ def resolve(args: argparse.Namespace) -> Inputs:
             other_slot=others[0] if others else None,
             config=cfg,
             config_path=config_path,
+            import_from=args.import_from or cfg.imports_from,
+            games_dir=Path(args.games_dir),
         )
     if args.game_dir is None:
         raise StatsError("give a game id, or --game-dir for a game without a config")
@@ -129,6 +134,8 @@ def resolve(args: argparse.Namespace) -> Inputs:
         other_slot=OTHER_SLOT,
         config=None,
         config_path=None,
+        import_from=args.import_from,
+        games_dir=Path(args.games_dir),
     )
 
 
@@ -152,10 +159,32 @@ def find_prefix(save_dir: Path) -> str:
     return found[0]
 
 
+def import_limits(
+    games_dir: Path, game_id: str, seen: tuple[str, ...] = ()
+) -> dict[str, tuple[int, int]]:
+    """Whole-number limits of every numeric stat of a configured game, following its own
+    imports_from first, so a third book carries the first two."""
+    if game_id in seen:
+        raise StatsError(f"imports form a loop: {' -> '.join((*seen, game_id))}")
+    path = games_dir / f"{game_id}.json"
+    if not path.is_file():
+        raise StatsError(f"--import-from: no config '{path}'")
+    cfg = load_game(path)
+    game = parse_game(load_scenes(cfg.executable.parent).scenes)
+    imported = None
+    if cfg.imports_from:
+        imported = import_limits(games_dir, cfg.imports_from, (*seen, game_id))
+    return {name: rounded(s) for name, s in suggest(game, imported, cfg.imports_from).items()}
+
+
 def build_report(inputs: Inputs) -> Report:
     source = load_scenes(inputs.install)
     game = parse_game(source.scenes)
-    report = Report(inputs, source, game, suggest(game))
+    imported = None
+    if inputs.import_from:
+        own = (inputs.config.id,) if inputs.config else ()
+        imported = import_limits(inputs.games_dir, inputs.import_from, own)
+    report = Report(inputs, source, game, suggest(game, imported, inputs.import_from or ""))
     if inputs.save_dir is None:
         return report
     if not inputs.save_dir.is_dir():
@@ -248,6 +277,11 @@ def format_report(report: Report, stats: list[str] | None = None, show_all: bool
         out.append(f"Save:       {short(inputs.save_dir)} ({inputs.prefix}: {slots})")
     for problem in report.save_problems:
         out.append(f"            {problem}")
+    if inputs.import_from:
+        out.append(
+            f"Imports:    a save from {inputs.import_from}; limits allow its values, "
+            "carried through this game's scenes after startup"
+        )
     counts = [
         f"{kinds.count('number')} numeric",
         f"{kinds.count('text')} text",
@@ -412,12 +446,12 @@ def _draft_label(row: ChartRow | None, name: str) -> str | None:
 
 def draft_names(report: Report, stats: list[str] | None = None) -> list[str]:
     """Stats for the draft: the named ones, or numeric stats with fairmath, add or subtract
-    changes in stats screen order, then A-Z."""
+    changes, or values from an imported save, in stats screen order, then A-Z."""
     if stats:
         names = list(dict.fromkeys(s.lower() for s in stats))
         return [n for n in names if n in report.suggestions]
     stepped = {op.stat for op in report.game.ops if op.kind in (FAIRMATH, ADD)}
-    wanted = [n for n in report.suggestions if n in stepped]
+    wanted = [n for n, s in report.suggestions.items() if n in stepped or s.kind == IMPORTED]
     screen = [r.stat for r in report.game.chart if r.stat in wanted]
     return screen + sorted(n for n in wanted if n not in screen)
 
@@ -459,6 +493,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--prefix", help="save file prefix, e.g. storePSbloodmoneyPS")
     p.add_argument(
         "--games-dir", type=Path, default=config_mod.GAMES_DIR, help="folder with game configs"
+    )
+    p.add_argument(
+        "--import-from",
+        metavar="GAME_ID",
+        help="game id whose save this game can import (default: the config's imports_from)",
     )
     p.add_argument("--stat", action="append", default=[], help="show only this stat (repeat)")
     p.add_argument("--all", action="store_true", help="also show text and true/false stats")

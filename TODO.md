@@ -27,7 +27,7 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v8
+* plan_version: v9
 * plan_status: active
 * project_status: done
 * planning_mode: single_session_plan
@@ -35,7 +35,7 @@ House style:
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
 * updated_on: 2026-12-01
 * source_docs: [README.md, docs/planning/stat-tool.md, docs/planning/rename.md]
-* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, and reachable caps from the stats tool.
+* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, and caps for sequels that import a save.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -103,6 +103,11 @@ House style:
 ### M11 — Reachable stat limits
 * outcome: The stats tool suggests limits a single playthrough can reach, not the sum of every change in every scene.
 * task_ids: [T38, T39]
+* notes: none
+
+### M12 — Limits for imported saves
+* outcome: The stats command suggests limits for a sequel that allow a save imported from the earlier game.
+* task_ids: [T40]
 * notes: none
 
 ## TASKS
@@ -652,6 +657,20 @@ House style:
 * verify: `./choice-saves stats <id>` config check for bloodmoney, wayhaven1, wayhaven2 and wayhaven3, and the live save values stay inside the new limits.
 * notes: The user chose reachable caps, with the previous book's cap carried into Books Two and Three; the stat-bumped live saves are now above them and can only be lowered. See docs/evidence/T39-reachable-limits.md.
 
+### T40 — Import chain in the stats command
+* milestone: M12
+* recommended_model: Claude Code / Opus
+* depends_on: [T39]
+* status: done
+* completed_on: 2026-12-01
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: Sequel caps must allow a save imported from the earlier book, and T39 worked them out with a one-off script.
+* deliverable: An optional imports_from config field and an --import-from flag, so that the stats command's suggestions, draft and config check include the earlier game's limits carried through this game's chapters.
+* done_when: `choice-saves stats wayhaven3` with imports_from set reports no limit differences for the stats T39 changed.
+* verify: `python3 -m pytest -q tests/test_statlimits.py tests/test_statcli.py tests/test_config.py -k import`
+* notes: Drafts also list stats only the import sets, such as Wayhaven adamr. The rule is in docs/planning/stat-tool.md (Imported saves).
+
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
 * status: done
@@ -664,7 +683,7 @@ House style:
 * T08 and T09 run before the editor because their results can change the editor design.
 * T22-T25 build the stats analysis bottom-up and T26 prints it; T29 checks real games before T30 documents the results.
 * T32-T35 rename code and docs first; T36 moves the backups only after main has the fallback, and T37 renames the repo folder last because it moves every checkout.
-* T38 changes the tool before T39 rechecks the configs against it.
+* T38 changes the tool before T39 rechecks the configs against it; T40 builds T39's import rule into the tool.
 
 ## DOC_GAPS
 * none

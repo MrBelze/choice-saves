@@ -169,6 +169,14 @@ The tool builds a tree from the indentation, then a graph with one node per exec
 - Effects, for each stat that the scene changes: add d, absolute c, range [a, b]. An expression makes the stat's result unknown, and the stat falls back to the sum.
 - The tool finds strongly connected components without recursion, because the scene can be thousands of lines long. A cycle that contains a positive add makes the high value unbounded, and a negative add makes the low value unbounded. Either case falls back to the sum and gets the `loop` mark. Inside a loop, steps that move the stat in the safe direction are left out, so the other bound can be one or more steps looser than the true value. Otherwise a max-plus pass and a min-plus pass in topological order give the high and low values, starting from the `*create` value.
 
+### Imported saves (T40)
+
+`suggest(game, imported, source)` takes each stat's (min, max) in a save the game can import. The stats command gets them from the earlier game's config (`imports_from` or `--import-from`), whose own suggestions follow its own `imports_from` first; a loop is an error.
+
+- The walk runs again over the walked scenes without `startup`, each imported stat starting at its imported min (low side) and max (high side). The suggestion is the wider of that and the normal walk, which covers a player who does not import.
+- Fairmath stats keep 0 to 100. A stat this game never changes gets kind `imported` with the imported range, unless that range is just its start value.
+- This is the rule T39 applied by hand; `games/wayhaven2.json` and `games/wayhaven3.json` match it.
+
 ## Limit rules (`statlimits.py`)
 
 Only numeric declared stats get suggestions. Ops come from played scenes.

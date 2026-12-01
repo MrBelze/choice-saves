@@ -257,3 +257,42 @@ def test_gosub_scene_into_a_walked_scene_is_summed_per_call():
     assert s.reasons[0].text == (
         "*gosub_scene ch1 commit is called from 2 places; its changes are summed once per call"
     )
+
+
+# --- imported saves (T40) ----------------------------------------------------------
+
+
+def import_game():
+    return parse_game(
+        {
+            "startup": (
+                "*scene_list\n\tstartup\n\tch1\n*create x 0\n*create kept 0\n*create fair 50\n"
+                "*choice\n\t#Recap\n\t\t*set x +10\n\t\t*finish\n\t#Import\n\t\t*finish\n"
+            ),
+            "ch1": "*set x +2\n*set fair %+10\n",
+        }
+    )
+
+
+def test_import_is_walked_through_the_chapters_without_startup():
+    s = suggest(import_game(), {"x": (1, 20)}, "book1")["x"]
+    # without import: 10 after the recap + 2; with import: 20 + 2, startup's +10 left out
+    assert summary(s) == (COUNTER, 0, 22, ())
+    assert s.basis == (
+        "max 12 = start 0, startup +10, ch1 +2; min 0 = start 0; "
+        "with an import from book1: max 22 = imported 20, ch1 +2; min 1 = imported 1"
+    )
+
+
+def test_import_of_a_stat_this_game_does_not_change():
+    s = suggest(import_game(), {"kept": (0, 9)}, "book1")["kept"]
+    assert (s.kind, s.min, s.max) == ("imported", 0, 9)
+    assert s.basis == "not changed by this game's scenes; imported from book1: 0 to 9"
+    same = suggest(import_game(), {"kept": (0, 0)}, "book1")["kept"]
+    assert same.kind == CONSTANT
+
+
+def test_import_leaves_fairmath_and_unknown_stats_alone():
+    result = suggest(import_game(), {"fair": (0, 100), "nosuch": (0, 5)}, "book1")
+    assert summary(result["fair"]) == (FAIRMATH_KIND, 0, 100, ())
+    assert "nosuch" not in result

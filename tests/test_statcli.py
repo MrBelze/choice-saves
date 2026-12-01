@@ -445,3 +445,51 @@ def test_save_values_outside_the_suggestions(game, tmp_path, capsys):
         ["bonus_points", "suggested", "state -3 and statetemp -3 are outside the suggested 0 to 4"],
     ]
     assert table_rows(out)["rival"][2] == '"many"'
+
+
+# --- imported saves (T40) ------------------------------------------------------------
+
+
+def write_book(games_dir, tmp_path, game_id, chapter, imports_from=None):
+    """A configured game whose scenes are a plain folder: favor starts at 0, then `chapter`."""
+    scenes = tmp_path / game_id / "scenes"
+    scenes.mkdir(parents=True)
+    (scenes / "startup.txt").write_text("*scene_list\n\tstartup\n\tch1\n*create favor 0\n*finish\n")
+    (scenes / "ch1.txt").write_text(chapter)
+    cfg = {
+        "name": game_id,
+        "save_dir": str(tmp_path / game_id / "saves"),
+        "file_prefix": f"storePS{game_id}PS",
+        "executable": str(tmp_path / game_id / "Game"),
+        "main_save": "state",
+        "edit_saves": ["state"],
+        "stats": [{"name": "favor", "min": 0, "max": 1}],
+    }
+    if imports_from:
+        cfg["imports_from"] = imports_from
+    (games_dir / f"{game_id}.json").write_text(json.dumps(cfg))
+
+
+def test_import_from_a_chain_of_games(game, tmp_path, capsys):
+    write_book(game.games_dir, tmp_path, "book0", "*set favor +7\n")
+    write_book(game.games_dir, tmp_path, "book1", "*set favor +20\n", imports_from="book0")
+    before = folders(game)
+    code, out, _ = run(capsys, "testgame", "--games-dir", game.games_dir, "--import-from", "book1")
+    assert code == 0
+    assert "Imports:    a save from book1; limits allow its values" in out
+    # book0 0..7, book1 7 + 20 = 27, testgame's 1-intro adds 5 on the best path
+    assert table_rows(out)["favor"][3] == "-1 to 32"
+    assert folders(game) == before
+
+
+def test_import_loop_is_an_error(game, tmp_path, capsys):
+    write_book(game.games_dir, tmp_path, "book1", "*set favor +1\n", imports_from="testgame")
+    code, _, err = run(capsys, "testgame", "--games-dir", game.games_dir, "--import-from", "book1")
+    assert code == 1
+    assert "imports form a loop: testgame -> book1 -> testgame" in err
+
+
+def test_import_from_an_unknown_game(game, capsys):
+    code, _, err = run(capsys, "testgame", "--games-dir", game.games_dir, "--import-from", "nosuch")
+    assert code == 1
+    assert "--import-from: no config" in err

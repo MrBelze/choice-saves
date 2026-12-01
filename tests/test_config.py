@@ -91,6 +91,7 @@ def test_wayhaven_config_loads(fake_home):
 
 def test_wayhaven2_config_loads(fake_home):
     g = bundled("wayhaven2")
+    assert g.imports_from == "wayhaven1"
     assert g.name == "Wayhaven Chronicles: Book Two"
     assert g.save_dir == fake_home / ".local/share/Steam/userdata/<account id>/1233950/remote"
     assert g.executable.name == "WayhavenChroniclesBookTwo"
@@ -132,6 +133,7 @@ def test_wayhaven2_config_loads(fake_home):
 
 def test_wayhaven3_config_loads(fake_home):
     g = bundled("wayhaven3")
+    assert g.imports_from == "wayhaven2"
     assert g.name == "Wayhaven Chronicles: Book Three"
     assert g.save_dir == fake_home / ".local/share/Steam/userdata/<account id>/2120320/remote"
     assert g.executable.name == "WayhavenChronicles3"
@@ -176,6 +178,13 @@ def test_valid_config_expands_home(tmp_path, fake_home):
     assert g.id == "testgame"
     assert g.save_dir == fake_home / "saves/remote"
     assert g.chapter_stat == "chapter"
+
+
+def test_imports_from_optional(tmp_path):
+    data = valid()
+    assert load_game(write(tmp_path, data)).imports_from is None
+    data["imports_from"] = "book1"
+    assert load_game(write(tmp_path, data)).imports_from == "book1"
 
 
 def test_chapter_stat_optional(tmp_path):
@@ -242,6 +251,9 @@ def split_group_by_ungrouped(d):
         (lambda d: d["stats"][0].update(group=""), "'group' must be a non-empty string"),
         (lambda d: d["stats"][0].update(group=" "), "'group' must be a non-empty string"),
         (lambda d: d["stats"][0].update(group=None), "'group' must be a non-empty string"),
+        (lambda d: d.update(imports_from="Book One"), "'imports_from' must be a game id"),
+        (lambda d: d.update(imports_from=""), "'imports_from' must be a game id"),
+        (lambda d: d.update(imports_from="testgame"), "cannot name the game itself"),
         (split_group, r"stats\[2\]: stats in group 'One' must be listed together"),
         (split_group_by_ungrouped, r"stats\[2\]: stats in group 'One' must be listed together"),
     ],

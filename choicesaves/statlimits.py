@@ -46,6 +46,7 @@ FAIRMATH_KIND = "fairmath"
 COUNTER = "counter"
 CONSTANT = "constant"
 UNKNOWN = "unknown"
+IMPORTED = "imported"  # not changed by this game, but its value comes from an imported save
 
 
 @dataclass(frozen=True)
@@ -57,7 +58,7 @@ class Reason:
 @dataclass(frozen=True)
 class Suggestion:
     stat: str
-    kind: str  # fairmath, counter, constant or unknown
+    kind: str  # fairmath, counter, constant, unknown or imported
     min: int | float
     max: int | float
     start: int | float  # the *create value
@@ -73,8 +74,17 @@ class Suggestion:
         return tuple(dict.fromkeys(r.code for r in self.reasons))
 
 
-def suggest(game: Game) -> dict[str, Suggestion]:
-    """A suggestion for every numeric declared stat, in *create order."""
+def suggest(
+    game: Game,
+    imported: dict[str, tuple[int | float, int | float]] | None = None,
+    source: str = "",
+) -> dict[str, Suggestion]:
+    """A suggestion for every numeric declared stat, in *create order.
+
+    `imported` gives the (min, max) of each stat in a save this game can import, from
+    the game `source`. An import replaces startup.txt, so those values are walked
+    through the other scenes, and the suggestion covers both a new and an imported start.
+    """
     ops: dict[str, list[SetOp]] = defaultdict(list)
     for op in game.ops:
         ops[op.stat].append(op)
@@ -82,11 +92,52 @@ def suggest(game: Game) -> dict[str, Suggestion]:
     for shadow in game.shadows:
         shadows[shadow.stat].append(shadow)
     walks = _walk(game, ops)
-    return {
+    result = {
         name: _suggest(declared, ops[name], walks.get(name), shadows[name])
         for name, declared in game.declared.items()
         if declared.kind == "number"
     }
+    if imported:
+        starts = {name: imported[name] for name in result if name in imported}
+        after = _walk(game, ops, starts, skip_startup=True)
+        for name, (low, high) in starts.items():
+            result[name] = _with_import(result[name], low, high, after.get(name), source)
+    return result
+
+
+def _with_import(
+    s: Suggestion,
+    low: int | float,
+    high: int | float,
+    walk: _Walk | None,
+    source: str,
+) -> Suggestion:
+    """Widen a suggestion to cover a save imported with values low..high."""
+    if s.kind == FAIRMATH_KIND:
+        return s  # fairmath keeps any start in 0-100
+    top, bottom = (walk.top, walk.bottom) if walk else (high, low)
+    high_parts = [f"imported {fmt(high)}", *(walk.high_parts if walk else [])]
+    low_parts = [f"imported {fmt(low)}", *(walk.low_parts if walk else [])]
+    basis = (
+        f"{s.basis}; with an import from {source}: max {fmt(top)} = {', '.join(high_parts)}; "
+        f"min {fmt(bottom)} = {', '.join(low_parts)}"
+    )
+    reasons = list(s.reasons)
+    for reason in walk.reasons if walk else []:
+        if reason not in reasons:
+            reasons.append(reason)
+    kind = s.kind
+    if kind == CONSTANT and (bottom, top) != (s.min, s.max):
+        kind = IMPORTED
+        basis = f"not changed by this game's scenes; imported from {source}: {span(low, high)}"
+    return replace(
+        s,
+        kind=kind,
+        min=_tidy(min(s.min, bottom)),
+        max=_tidy(max(s.max, top)),
+        basis=basis,
+        reasons=tuple(reasons),
+    )
 
 
 def chain_scenes(game: Game) -> list[str]:
@@ -122,13 +173,23 @@ class _Walk:
     reasons: list[Reason]
 
 
-def _walk(game: Game, ops: dict[str, list[SetOp]]) -> dict[str, _Walk]:
-    """Walk the played scenes in order, following the best path through each."""
-    walks = {
-        name: _Walk(d.value, d.value, d.value, d.value, [], [], set(), [])
-        for name, d in game.declared.items()
-        if d.kind == "number" and ops[name]
-    }
+def _walk(
+    game: Game,
+    ops: dict[str, list[SetOp]],
+    starts: dict[str, tuple[int | float, int | float]] | None = None,
+    skip_startup: bool = False,
+) -> dict[str, _Walk]:
+    """Walk the played scenes in order, following the best path through each.
+
+    Each stat starts at its *create value, or at (low, high) from `starts`; with
+    `starts`, only those stats are walked.
+    """
+    walks = {}
+    for name, d in game.declared.items():
+        if d.kind != "number" or not ops[name] or (starts is not None and name not in starts):
+            continue
+        low, high = starts[name] if starts is not None else (d.value, d.value)
+        walks[name] = _Walk(high, low, high, low, [], [], set(), [])
     by_scene: dict[str, dict[str, list[SetOp]]] = defaultdict(lambda: defaultdict(list))
     for name in walks:
         for op in ops[name]:
@@ -137,7 +198,7 @@ def _walk(game: Game, ops: dict[str, list[SetOp]]) -> dict[str, _Walk]:
 
     for scene in chain_scenes(game):
         touched = by_scene.get(scene)
-        if not touched:
+        if not touched or (skip_startup and scene == STARTUP):
             continue
         if jump and scene != STARTUP:
             ranges: dict[str, PathRange] = {}

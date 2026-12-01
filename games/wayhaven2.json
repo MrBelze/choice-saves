@@ -6,6 +6,7 @@
   "main_save": "state",
   "edit_saves": ["state", "statetemp"],
   "chapter_stat": "sceneName",
+  "imports_from": "wayhaven1",
   "stats": [
     {"name": "adamr", "label": "Ava du Mortain Flirt", "group": "Flirt", "min": 0, "max": 11},
     {"name": "felixr", "label": "Farah Hauville Flirt", "group": "Flirt", "min": 0, "max": 9},

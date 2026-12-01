@@ -102,7 +102,7 @@ This prints only a JSON `stats` list, one stat per line, ready to paste into `ga
 
 ### How limits are suggested
 
-Limits come from this game's own scenes. Save import from an earlier book is not followed, so a stat that only an imported save sets keeps its start value. This is why the tool gives lower caps than `games/wayhaven2.json` and `games/wayhaven3.json`, which allow imported values: their caps are the previous book's cap plus the most the book's chapters can add on one path (see [docs/evidence/T39-reachable-limits.md](docs/evidence/T39-reachable-limits.md)).
+Limits come from this game's own scenes. The game's own `*restore_game` import is not followed, so without `imports_from` a stat that only an imported save sets keeps its start value. For a sequel, set `imports_from` (see [Sequels that import a save](#sequels-that-import-a-save)) so the limits also allow an imported save.
 
 - Only played scenes count: those in `*scene_list` and those they reach by `*goto_scene`, `*gosub_scene` or `*redirect_scene`.
 - **Fairmath stats**: 0 to 100. The game keeps fairmath results between 1 and 99 and stops with an error if fairmath meets a value outside 0 to 100, so never allow more than 100.
@@ -110,6 +110,21 @@ Limits come from this game's own scenes. Save import from an earlier book is not
 - **Never changed**: the start value for both limits.
 
 The full rules and the parsing details are in [docs/planning/stat-tool.md](docs/planning/stat-tool.md). [docs/evidence/T29-stats-tool-real-games.md](docs/evidence/T29-stats-tool-real-games.md) compares the suggestions with the four configs.
+
+### Sequels that import a save
+
+A sequel can start from a save imported from the earlier game. Set `"imports_from": "<earlier game id>"` in its config, or pass `--import-from <earlier game id>`:
+
+```bash
+~/Projects/games/choice-saves/choice-saves stats wayhaven3
+~/Projects/games/choice-saves/choice-saves stats --game-dir "<install folder>" --import-from wayhaven2
+```
+
+- The earlier game needs a config, because the tool reads its scenes to find its limits. If that config has `imports_from` too, the chain is followed, so Book Three carries Books One and Two.
+- An import replaces `startup.txt`, so the earlier game's limits are walked through this game's other scenes, without `startup.txt`. The suggestion covers both that and a new start without an import.
+- A stat that only the import sets, such as Wayhaven `adamr` in Books Two and Three, gets the kind `imported` and is included in `--draft`.
+- The report says `Imports: a save from <id>` under the save line, and each stat's basis ends with `with an import from <id>: …`.
+- Stat names must match between the games. A stat the earlier game names differently is not carried.
 
 ### Uncertainty marks
 
@@ -152,12 +167,13 @@ Each game is one JSON file in `games/`. The file name without `.json` is the gam
 | `main_save` | yes | The slot the game loads on start (`state` for ChoiceScript). The editor shows its values, and the backup list reads the chapter from it. |
 | `edit_saves` | yes | Slots the editor writes changed stats to. Must include `main_save`. Other files, such as the restart point and chapter checkpoints, are copied unchanged. |
 | `chapter_stat` | no | Stat shown in the Chapter column, e.g. `chapter`, or `sceneName` (the current scene) for games without a chapter stat. |
+| `imports_from` | no | Game id of the earlier game whose save this one can import, e.g. `"wayhaven1"` in `wayhaven2.json`. Only the stats report uses it; see [Sequels that import a save](#sequels-that-import-a-save). |
 | `stats` | yes | Editable stats, in display order, each `{"name": ..., "min": ..., "max": ...}` with whole-number limits. An optional `"label"` sets the name shown in the editor, e.g. `"Team Unity"` for `teamunity`; without it the editor shows the stat name capitalized. An optional `"group"`, e.g. `"Skills"`, puts a heading above the stats of that group; stats in one group must be listed together. |
 
 To add a game:
 
 1. Find its save folder and check the file format. Line 1 must be the storage key (a suffix of the file name), line 2 compact JSON with a `stats` object, and there must be no trailing newline.
-2. Add `games/<id>.json` with the fields above. For the `stats` list, run the stats report with `--draft` (see [Draft a config's stats list](#draft-a-configs-stats-list)), then keep, rename and group the stats you want.
+2. Add `games/<id>.json` with the fields above. For a sequel, set `imports_from` first. For the `stats` list, run the stats report with `--draft` (see [Draft a config's stats list](#draft-a-configs-stats-list)), then keep, rename and group the stats you want.
 3. Start the app and pick the game. The editor refuses any save file whose JSON would not re-serialize to exactly the same bytes, so an unknown format can't be changed by accident.
 
 ## Project layout
