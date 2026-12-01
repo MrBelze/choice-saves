@@ -154,6 +154,7 @@ def test_wayhaven3_config_loads(fake_home):
         ("Relations", "mayor", 0, 17),
         ("Relations", "motherr", 0, 10),
         ("Relations", "mothernewr", 0, 100),
+        ("Relations", "sin", 0, 7),
         ("Relations", "verdar", 0, 13),
         ("Skills", "combat", 0, 100),
         ("Skills", "deduction", 0, 100),

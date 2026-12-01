@@ -21,6 +21,7 @@
     {"name": "mayor", "group": "Relations", "min": 0, "max": 17},
     {"name": "motherr", "label": "Mother", "group": "Relations", "min": 0, "max": 10},
     {"name": "mothernewr", "label": "Mother (Current)", "group": "Relations", "min": 0, "max": 100},
+    {"name": "sin", "group": "Relations", "min": 0, "max": 7},
     {"name": "verdar", "label": "Verda", "group": "Relations", "min": 0, "max": 13},
     {"name": "combat", "label": "Combat/Physical", "group": "Skills", "min": 0, "max": 100},
     {"name": "deduction", "label": "Deduction/Know", "group": "Skills", "min": 0, "max": 100},
