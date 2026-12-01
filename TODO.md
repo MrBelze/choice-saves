@@ -450,15 +450,15 @@ House style:
 * milestone: M09
 * recommended_model: Claude Code / Opus
 * depends_on: [T25]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: The user wants a game's stats, save values and suggested limits, for a configured game or for one with only an install folder and a save folder.
 * deliverable: A `cog-saves stats` command that prints each declared numeric stat's start, state and statetemp values, stats screen label and bar, suggested limits and uncertainty marks.
 * done_when: `cog-saves stats <game id>` and `cog-saves stats --game-dir <dir> --save-dir <dir>` print the report for the synthetic game, and its game, save and games folders are unchanged.
 * verify: `python3 -m pytest -q tests/test_statcli.py`, then `./cog-saves stats bloodmoney` from another folder.
-* notes: A CLI, not a GUI button: the report is read, copied and redirected, and it must work without a config.
+* notes: A CLI, not a GUI button: the report is read, copied and redirected, and it must work without a config. --stat also prints how each stat's limits were found.
 
 ### T27 — Draft a config stats list
 * milestone: M09

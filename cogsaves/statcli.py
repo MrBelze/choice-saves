@@ -1,0 +1,380 @@
+"""`cog-saves stats`: a ChoiceScript game's stats, save values and suggested limits.
+
+Reads the game's scenes and a save; never writes a file. Works with a game
+config (games/<id>.json) or with only an install folder and a save folder.
+The rules behind the suggestions are in docs/planning/stat-tool.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import textwrap
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import config as config_mod
+from .choicescript import STARTUP, ChartRow, ChoiceScriptError, Game, parse_game
+from .config import ConfigError, GameConfig, load_game
+from .gamefiles import GameFilesError, GameSource, load_scenes
+from .savefile import SaveFormatError, numeric_value, read_stats
+from .statlimits import CONSTANT, Suggestion, fmt, suggest
+
+MAIN_SLOT = "state"
+OTHER_SLOT = "statetemp"
+LABEL_WIDTH = 34
+WIDTH = 100
+
+
+class StatsError(Exception):
+    """The report cannot be made from the given arguments."""
+
+
+@dataclass(frozen=True)
+class Inputs:
+    title: str
+    install: Path
+    save_dir: Path | None
+    prefix: str | None
+    main_slot: str
+    other_slot: str | None
+    config: GameConfig | None
+    config_path: Path | None
+
+
+@dataclass
+class Report:
+    inputs: Inputs
+    source: GameSource
+    game: Game
+    suggestions: dict[str, Suggestion]
+    saves: dict[str, dict] = field(default_factory=dict)  # slot -> stats object
+    save_problems: list[str] = field(default_factory=list)
+
+    @property
+    def chart(self) -> dict[str, ChartRow]:
+        return {row.stat: row for row in self.game.chart}
+
+    def rows(self) -> list[str]:
+        """Numeric stats for the table: stats screen order, then changed or configured A-Z."""
+        configured = {s.name for s in self.inputs.config.stats} if self.inputs.config else set()
+        screen = [r.stat for r in self.game.chart if r.stat in self.suggestions]
+        rest = sorted(
+            name
+            for name, s in self.suggestions.items()
+            if name not in screen and (s.kind != CONSTANT or name in configured)
+        )
+        return screen + rest
+
+    def unchanged(self) -> list[str]:
+        """Numeric stats no played scene changes that are not in the table."""
+        shown = set(self.rows())
+        return [n for n, s in self.suggestions.items() if s.kind == CONSTANT and n not in shown]
+
+
+# --- inputs ------------------------------------------------------------------
+
+
+def _path(value: Path | None) -> Path | None:
+    return Path(os.path.expanduser(value)) if value is not None else None
+
+
+def resolve(args: argparse.Namespace) -> Inputs:
+    if args.game_id:
+        config_path = Path(args.games_dir) / f"{args.game_id}.json"
+        if not config_path.is_file():
+            known = sorted(p.stem for p in Path(args.games_dir).glob("*.json"))
+            raise StatsError(
+                f"no config '{config_path}'; known game ids: {', '.join(known) or 'none'}"
+            )
+        cfg = load_game(config_path)
+        others = [s for s in cfg.edit_saves if s != cfg.main_save]
+        return Inputs(
+            title=f"{cfg.name} ({cfg.id})",
+            install=_path(args.game_dir) or cfg.executable.parent,
+            save_dir=_path(args.save_dir) or cfg.save_dir,
+            prefix=args.prefix or cfg.file_prefix,
+            main_slot=cfg.main_save,
+            other_slot=others[0] if others else None,
+            config=cfg,
+            config_path=config_path,
+        )
+    if args.game_dir is None:
+        raise StatsError("give a game id, or --game-dir for a game without a config")
+    install = _path(args.game_dir)
+    save_dir = _path(args.save_dir)
+    prefix = args.prefix
+    if save_dir is not None and prefix is None:
+        prefix = find_prefix(save_dir)
+    return Inputs(
+        title=install.name,
+        install=install,
+        save_dir=save_dir,
+        prefix=prefix,
+        main_slot=MAIN_SLOT,
+        other_slot=OTHER_SLOT,
+        config=None,
+        config_path=None,
+    )
+
+
+def find_prefix(save_dir: Path) -> str:
+    """File prefix of the one '<prefix>state' save whose key line matches its name."""
+    if not save_dir.is_dir():
+        raise StatsError(f"{save_dir}: save folder not found")
+    found: list[str] = []
+    for path in sorted(save_dir.iterdir()):
+        if not path.name.endswith(MAIN_SLOT) or not path.is_file():
+            continue
+        with open(path, "rb") as f:
+            key = f.readline().rstrip(b"\n").decode("utf-8", "replace")
+        if key and path.name.endswith(key):
+            found.append(path.name[: -len(MAIN_SLOT)])
+    if len(found) != 1:
+        which = ", ".join(f"{p}{MAIN_SLOT}" for p in found) or "none"
+        raise StatsError(
+            f"{save_dir}: cannot tell which save to read (found: {which}); give --prefix"
+        )
+    return found[0]
+
+
+def build_report(inputs: Inputs) -> Report:
+    source = load_scenes(inputs.install)
+    game = parse_game(source.scenes)
+    report = Report(inputs, source, game, suggest(game))
+    if inputs.save_dir is None:
+        return report
+    if not inputs.save_dir.is_dir():
+        report.save_problems.append(f"{inputs.save_dir}: save folder not found")
+        return report
+    for slot in (inputs.main_slot, inputs.other_slot):
+        if slot is None:
+            continue
+        name = f"{inputs.prefix}{slot}"
+        path = inputs.save_dir / name
+        if not path.is_file():
+            report.save_problems.append(f"{name}: not found")
+            continue
+        try:
+            report.saves[slot] = read_stats(path.read_bytes(), name)
+        except (OSError, SaveFormatError) as e:
+            message = str(e)
+            report.save_problems.append(
+                message if message.startswith(name) else f"{name}: {message}"
+            )
+    return report
+
+
+# --- formatting ----------------------------------------------------------------
+
+
+def short(path: Path | str) -> str:
+    home = str(Path.home())
+    text = str(path)
+    return "~" + text[len(home) :] if text == home or text.startswith(home + os.sep) else text
+
+
+def span(low: int | float, high: int | float) -> str:
+    return f"{fmt(low)} to {fmt(high)}"
+
+
+def _cut(text: str, width: int = LABEL_WIDTH) -> str:
+    return text if len(text) <= width else text[: width - 1] + "…"
+
+
+def screen_text(row: ChartRow | None) -> str:
+    if row is None:
+        return "-"
+    if row.bar in ("condition", "expression"):
+        return f"({row.bar})"
+    bar = "pair" if row.bar == "opposed_pair" else row.bar
+    label = row.label if row.opposed_label is None else f"{row.label} / {row.opposed_label}"
+    extra = ", conditional" if row.conditional else ""
+    return f"{_cut(label or row.stat)} ({bar}{extra})"
+
+
+def value_text(stats: dict | None, name: str) -> str:
+    if stats is None or name not in stats:
+        return "-"
+    value = stats[name]
+    try:
+        return fmt(numeric_value(value))
+    except SaveFormatError:
+        return json.dumps(value, ensure_ascii=False)
+
+
+def table(headers: list[str], rows: list[list[str]], right: set[int]) -> list[str]:
+    widths = [max(len(h), *(len(r[i]) for r in rows)) for i, h in enumerate(headers)]
+
+    def line(cells: list[str]) -> str:
+        parts = [
+            c.rjust(w) if i in right else c.ljust(w)
+            for i, (c, w) in enumerate(zip(cells, widths, strict=True))
+        ]
+        return "  ".join(parts).rstrip()
+
+    return [line(headers)] + [line(r) for r in rows]
+
+
+def _wrapped(label: str, names: list[str]) -> list[str]:
+    text = f"{label} {', '.join(names) if names else 'none'}"
+    return textwrap.wrap(text, WIDTH, subsequent_indent="  ", break_on_hyphens=False)
+
+
+def format_report(report: Report, stats: list[str] | None = None, show_all: bool = False) -> str:
+    inputs, game = report.inputs, report.game
+    declared = game.declared
+    kinds = [d.kind for d in declared.values()]
+    out: list[str] = [inputs.title]
+    played = len(game.played)
+    out.append(
+        f"Game files: {short(report.source.description)} "
+        f"({len(report.source.scenes)} scenes, {played} played)"
+    )
+    if inputs.save_dir is None:
+        out.append("Save:       none given (--save-dir)")
+    else:
+        slots = ", ".join(s for s in (inputs.main_slot, inputs.other_slot) if s)
+        out.append(f"Save:       {short(inputs.save_dir)} ({inputs.prefix}: {slots})")
+    for problem in report.save_problems:
+        out.append(f"            {problem}")
+    counts = [
+        f"{kinds.count('number')} numeric",
+        f"{kinds.count('text')} text",
+        f"{kinds.count('boolean')} true/false",
+    ]
+    if kinds.count("unknown"):
+        counts.append(f"{kinds.count('unknown')} unknown")
+    note = "" if show_all else " (--all shows text and true/false)"
+    out.append(f"Declared:   {len(declared)} stats: {', '.join(counts)}{note}")
+    out.append("")
+
+    rows = report.rows()
+    missing: list[str] = []
+    if stats:
+        wanted = [s.lower() for s in stats]
+        missing = [s for s in wanted if s not in declared]
+        rows = [n for n in wanted if n in report.suggestions]
+    main = report.saves.get(inputs.main_slot)
+    other = report.saves.get(inputs.other_slot) if inputs.other_slot else None
+    chart = report.chart
+    configured = {s.name: s for s in inputs.config.stats} if inputs.config else {}
+    body: list[list[str]] = []
+    for name in rows:
+        s = report.suggestions[name]
+        state = value_text(main, name)
+        temp = value_text(other, name) if other is not None else "-"
+        spec = configured.get(name)
+        body.append(
+            [
+                name,
+                screen_text(chart.get(name)),
+                fmt(s.start),
+                state,
+                "" if temp == state else temp,
+                span(s.min, s.max),
+                span(spec.min, spec.max) if spec else "-",
+                ",".join(s.codes),
+            ]
+        )
+    headers = ["Stat", "Screen", "Start", "State", "Temp", "Suggested", "Config", "Marks"]
+    if body:
+        out.extend(table(headers, body, right={2, 3, 4}))
+    else:
+        out.append("No numeric stats to show.")
+    for name in missing:
+        out.append(f"Not declared by the game: {name}")
+    if not stats:
+        unchanged = report.unchanged()
+        if unchanged:
+            out.extend(_wrapped("Not changed by played scenes:", unchanged))
+
+    if show_all:
+        out.extend(_other_stats(report))
+
+    uncertain = [(n, r) for n in rows for r in report.suggestions[n].reasons]
+    if uncertain:
+        width = max(len(n) for n, _ in uncertain)
+        code_width = max(len(r.code) for _, r in uncertain)
+        out += ["", "Uncertain suggestions"]
+        out += [f"  {n:<{width}}  {r.code:<{code_width}}  {r.text}" for n, r in uncertain]
+
+    if stats:
+        out += ["", "How the limits were found"]
+        out += [f"  {n}: {report.suggestions[n].kind}; {report.suggestions[n].basis}" for n in rows]
+
+    if game.notes:
+        out += ["", "Warnings"] + [f"  {note}" for note in game.notes]
+
+    out.append("")
+    others = [s for s in game.played if s != STARTUP]
+    out.extend(_wrapped("Scenes used for limits: startup (best path);", others))
+    if others:
+        out[-1] += " (sum)"
+    out.extend(_wrapped("Not used:", list(game.unplayed)))
+    out.extend(_wrapped("Stats screen:", list(game.stats_screen)))
+    if report.source.compiled:
+        out.extend(_wrapped("Read from .txt.json:", list(report.source.compiled)))
+    return "\n".join(out)
+
+
+def _other_stats(report: Report) -> list[str]:
+    inputs, game = report.inputs, report.game
+    main = report.saves.get(inputs.main_slot)
+    other = report.saves.get(inputs.other_slot) if inputs.other_slot else None
+    body = []
+    for name, declared in game.declared.items():
+        if declared.kind == "number":
+            continue
+        state = value_text(main, name)
+        temp = value_text(other, name) if other is not None else "-"
+        start = json.dumps(declared.value, ensure_ascii=False)
+        body.append([name, declared.kind, start, state, "" if temp == state else temp])
+    out = ["", "Text and true/false stats"]
+    if body:
+        out += table(["Stat", "Kind", "Start", "State", "Temp"], body, right=set())
+    else:
+        out.append("  none")
+    if main is not None:
+        extra = [k for k in main if k not in game.declared]
+        out.extend(_wrapped("In the save but not declared:", extra))
+    return out
+
+
+# --- command -------------------------------------------------------------------
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="cog-saves stats",
+        description=(
+            "Show a ChoiceScript game's stats, save values and suggested limits. Reads files only."
+        ),
+    )
+    p.add_argument("game_id", nargs="?", help="game id from games/<id>.json")
+    p.add_argument("--game-dir", type=Path, help="install folder (default: the config's)")
+    p.add_argument("--save-dir", type=Path, help="save folder (default: the config's)")
+    p.add_argument("--prefix", help="save file prefix, e.g. storePSbloodmoneyPS")
+    p.add_argument(
+        "--games-dir", type=Path, default=config_mod.GAMES_DIR, help="folder with game configs"
+    )
+    p.add_argument("--stat", action="append", default=[], help="show only this stat (repeat)")
+    p.add_argument("--all", action="store_true", help="also show text and true/false stats")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        report = build_report(resolve(args))
+    except (StatsError, ConfigError, GameFilesError, ChoiceScriptError) as e:
+        print(f"cog-saves stats: {e}", file=sys.stderr)
+        return 1
+    try:
+        print(format_report(report, stats=args.stat, show_all=args.all))
+        sys.stdout.flush()
+    except BrokenPipeError:  # e.g. piped into `head`
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    return 0

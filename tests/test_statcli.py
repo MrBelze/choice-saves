@@ -1,0 +1,266 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from conftest import make_asar, tree_snapshot
+
+from cogsaves import cli
+from cogsaves.statcli import screen_text, short
+
+FIXTURE = Path(__file__).parent / "fixtures/testgame_scenes"
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture
+def game(env, tmp_path):
+    """The synthetic save and config from `env`, with the fixture scenes in an app.asar."""
+    install = env.exe.parent
+    make_asar(
+        install / "resources/app.asar",
+        {f"deploy/scenes/{p.name}": p.read_bytes() for p in sorted(FIXTURE.iterdir())},
+    )
+    return SimpleNamespace(env=env, install=install, games_dir=tmp_path / "games")
+
+
+def run(capsys, *argv):
+    code = cli.main(["stats", *map(str, argv)])
+    out, err = capsys.readouterr()
+    return code, out, err
+
+
+def folders(game):
+    return [
+        tree_snapshot(game.install),
+        tree_snapshot(game.env.save_dir.parent),
+        tree_snapshot(game.games_dir),
+    ]
+
+
+def table_rows(out: str) -> dict[str, list[str]]:
+    """Table lines keyed by stat name, split on runs of two or more spaces."""
+    lines = out.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("Stat "))
+    rows = {}
+    for line in lines[start + 1 :]:
+        if not line or line.startswith(("Not ", "Uncertain", "Warnings", "How ")):
+            break
+        cells = [c for c in line.split("  ") if c]
+        rows[cells[0].strip()] = [c.strip() for c in cells[1:]]
+    return rows
+
+
+def test_report_for_a_configured_game(game, capsys):
+    before = folders(game)
+    code, out, err = run(capsys, "testgame", "--games-dir", game.games_dir)
+    assert folders(game) == before
+    assert (code, err) == (0, "")
+
+    lines = out.splitlines()
+    assert lines[0] == "Test Game (testgame)"
+    assert lines[1] == (
+        "Game files: ~/games/TestGame/resources/app.asar (deploy/scenes/) (8 scenes, 5 played)"
+    )
+    assert lines[2] == (
+        "Save:       ~/steam/userdata/1/999/remote (storePStestgamePS: state, statetemp)"
+    )
+    assert lines[3] == (
+        "Declared:   17 stats: 14 numeric, 1 text, 2 true/false (--all shows text and true/false)"
+    )
+    rows = table_rows(out)
+    assert list(rows) == [
+        "chapter",
+        "forceful",
+        "devious",
+        "mystical",
+        "mood",
+        "health",
+        "otavia",
+        "trust",
+        "favor",
+        "rival",
+        "gold",
+        "legacy",
+        "bonus_points",
+        "level",
+    ]
+    assert rows["chapter"] == ["Chapter (text)", "0", "2", "0 to 3", "-"]
+    assert rows["mystical"] == [
+        "Mystical / Mundane (pair)",
+        "20",
+        "35",
+        "41",
+        "0 to 100",
+        "0 to 100",
+    ]
+    assert rows["health"] == ["health / Sickly (pair)", "60", "54", "0 to 100", "0 to 100", "mixed"]
+    assert rows["trust"] == ["Trust (text, conditional)", "0", "-", "-1 to 11", "-"]
+    assert rows["favor"] == [
+        "(condition)",
+        "0",
+        "-",
+        "-1 to 5",
+        "-",
+        "amount,subroutine,unguarded",
+    ]
+    assert rows["bonus_points"] == ["-", "0", "-", "0 to 4", "-", "subroutine"]
+
+    assert "\nUncertain suggestions\n" in out
+    assert (
+        '  rival         unguarded   1 decrease with no "rival > n" guard (first at 1-intro:23)'
+        in out
+    )
+    assert "\nWarnings\n  2-test:15: *goto_scene with a computed target\n" in out
+    assert "Scenes used for limits: startup (best path); 1-intro, 2-test, 3-end, bonus (sum)" in out
+    assert "Not used: choicescript_stats, screenshots, stats_more" in out
+    assert "Stats screen: choicescript_stats, stats_more" in out
+
+
+def test_report_without_a_config(game, capsys):
+    before = folders(game)
+    code, out, _ = run(capsys, "--game-dir", game.install, "--save-dir", game.env.save_dir)
+    assert folders(game) == before
+    assert code == 0
+    assert out.splitlines()[0] == "TestGame"
+    assert "(storePStestgamePS: state, statetemp)" in out
+    rows = table_rows(out)
+    assert rows["forceful"] == ["Forceful (percent)", "20", "20", "0 to 100", "-"]
+
+
+def test_report_without_a_save(game, capsys):
+    code, out, _ = run(capsys, "--game-dir", game.install)
+    assert code == 0
+    assert "Save:       none given (--save-dir)" in out
+    assert table_rows(out)["mystical"] == ["Mystical / Mundane (pair)", "20", "-", "0 to 100", "-"]
+
+
+def test_install_folder_can_be_the_scenes_folder(capsys):
+    code, out, _ = run(capsys, "--game-dir", FIXTURE)
+    assert code == 0
+    assert out.splitlines()[0] == "testgame_scenes"
+
+
+def test_save_folder_with_several_saves_needs_a_prefix(game, tmp_path, capsys):
+    saves = tmp_path / "saves"
+    saves.mkdir()
+    for prefix in ("storePSaPS", "storePSbPS"):
+        (saves / f"{prefix}state").write_bytes(f"PS{prefix[7:]}state\n".encode() + b'{"stats":{}}')
+    code, out, err = run(capsys, "--game-dir", game.install, "--save-dir", saves)
+    assert (code, out) == (1, "")
+    assert "found: storePSaPSstate, storePSbPSstate); give --prefix" in err
+    code, out, _ = run(
+        capsys, "--game-dir", game.install, "--save-dir", saves, "--prefix", "storePSaPS"
+    )
+    assert code == 0
+    assert "storePSbPS" not in out
+
+
+def test_unreadable_save_is_reported(game, tmp_path, capsys):
+    saves = tmp_path / "saves"
+    saves.mkdir()
+    (saves / "xPSstate").write_bytes(b"PSstate\nnot json")
+    code, out, _ = run(capsys, "--game-dir", game.install, "--save-dir", saves, "--prefix", "xPS")
+    assert code == 0
+    assert "            xPSstate: payload is not JSON" in out
+    assert "            xPSstatetemp: not found" in out
+    assert table_rows(out)["chapter"][2] == "-"
+
+
+def test_stat_filter(game, capsys):
+    code, out, _ = run(
+        capsys, "testgame", "--games-dir", game.games_dir, "--stat", "Trust", "--stat", "nosuch"
+    )
+    assert code == 0
+    assert list(table_rows(out)) == ["trust"]
+    assert "Not declared by the game: nosuch" in out
+    assert "\nHow the limits were found\n" in out
+    assert "  trust: counter; max 11 = set to 10 + increases 1; min -1 = guard floor -1" in out
+    assert "Not changed by played scenes" not in out
+
+
+def test_all_adds_text_and_true_false_stats(game, capsys):
+    code, out, _ = run(capsys, "testgame", "--games-dir", game.games_dir, "--all")
+    assert code == 0
+    assert "--all shows" not in out
+    section = out.split("\nText and true/false stats\n")[1].split("\n\n")[0].splitlines()
+    assert section[0].split() == ["Stat", "Kind", "Start", "State", "Temp"]
+    assert section[1].split() == ["seen_intro", "boolean", "false", "true"]
+    assert section[2].split() == ["met_otavia", "boolean", "false", "false"]
+    assert section[3].split() == ["name", "text", '"unknown"', '"Ana', 'Ló"']
+    assert section[4] == "In the save but not declared: choice_title, sceneName"
+
+
+def test_input_errors(game, tmp_path, capsys):
+    code, _, err = run(capsys, "nosuch", "--games-dir", game.games_dir)
+    assert code == 1
+    assert "known game ids: testgame" in err
+    code, _, err = run(capsys)
+    assert (code, err) == (
+        1,
+        "cog-saves stats: give a game id, or --game-dir for a game without a config\n",
+    )
+    code, _, err = run(capsys, "--game-dir", tmp_path / "nowhere")
+    assert code == 1
+    assert "folder not found" in err
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    code, _, err = run(capsys, "--game-dir", empty)
+    assert code == 1
+    assert "no ChoiceScript scenes found" in err
+
+
+def test_screen_text():
+    from cogsaves.choicescript import ChartRow
+
+    long = ChartRow("x", "text", "A very long label that goes on and on", None, False, "s", 1)
+    assert screen_text(long) == "A very long label that goes on an… (text)"
+    assert screen_text(None) == "-"
+    assert screen_text(ChartRow("x", "expression", None, None, False, "s", 1)) == "(expression)"
+
+
+def test_short_paths(fake_home):
+    assert short(fake_home / "a/b") == "~/a/b"
+    assert short(fake_home) == "~"
+    assert short(Path("/opt/game")) == "/opt/game"
+    assert short(Path(f"{fake_home}x/y")) == f"{fake_home}x/y"
+
+
+def test_window_is_the_default(monkeypatch):
+    import cogsaves.gui
+
+    seen = []
+    monkeypatch.setattr(cogsaves.gui, "main", lambda argv: seen.append(argv) or 7)
+    assert cli.main(["--games-dir", "x"]) == 7
+    assert seen == [["--games-dir", "x"]]
+
+
+def test_launcher_from_another_folder_without_tkinter(game, tmp_path):
+    env = {k: v for k, v in os.environ.items() if k != "DISPLAY"}
+    env["HOME"] = str(game.env.save_dir.parents[4])
+    args = ["stats", "--game-dir", str(game.install), "--save-dir", str(game.env.save_dir)]
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "cog-saves"), *args],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "Uncertain suggestions" in result.stdout
+    check = (
+        "import sys; from cogsaves.cli import main; "
+        f"main({args!r}); print('tkinter' in sys.modules)"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", check],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.rstrip().endswith("False")
