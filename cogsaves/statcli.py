@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import sys
 import textwrap
@@ -21,7 +20,17 @@ from .choicescript import ADD, FAIRMATH, STARTUP, ChartRow, ChoiceScriptError, G
 from .config import ConfigError, GameConfig, load_game
 from .gamefiles import GameFilesError, GameSource, load_scenes
 from .savefile import SaveFormatError, numeric_value, read_stats
-from .statlimits import CONSTANT, Suggestion, fmt, suggest
+from .statlimits import (
+    CONSTANT,
+    Finding,
+    Suggestion,
+    compare_config,
+    fmt,
+    outside_suggested,
+    rounded,
+    span,
+    suggest,
+)
 
 MAIN_SLOT = "state"
 OTHER_SLOT = "statetemp"
@@ -177,10 +186,6 @@ def short(path: Path | str) -> str:
     return "~" + text[len(home) :] if text == home or text.startswith(home + os.sep) else text
 
 
-def span(low: int | float, high: int | float) -> str:
-    return f"{fmt(low)} to {fmt(high)}"
-
-
 def _cut(text: str, width: int = LABEL_WIDTH) -> str:
     return text if len(text) <= width else text[: width - 1] + "…"
 
@@ -295,6 +300,15 @@ def format_report(report: Report, stats: list[str] | None = None, show_all: bool
     if show_all:
         out.extend(_other_stats(report))
 
+    out.extend(_config_check(report, rows if stats else None))
+    order = {name: i for i, name in enumerate(rows)}
+    outside = sorted(
+        (f for f in outside_suggested(report.suggestions, report.saves) if f.stat in order),
+        key=lambda f: order[f.stat],
+    )
+    if outside:
+        out += ["", "Save values outside the suggested limits"] + _findings(outside)
+
     uncertain = [(n, r) for n in rows for r in report.suggestions[n].reasons]
     if uncertain:
         width = max(len(n) for n, _ in uncertain)
@@ -319,6 +333,43 @@ def format_report(report: Report, stats: list[str] | None = None, show_all: bool
     if report.source.compiled:
         out.extend(_wrapped("Read from .txt.json:", list(report.source.compiled)))
     return "\n".join(out)
+
+
+def _findings(findings: list[Finding]) -> list[str]:
+    stat_width = max(len(f.stat) for f in findings)
+    kind_width = max(len(f.kind) for f in findings)
+    return [f"  {f.stat:<{stat_width}}  {f.kind:<{kind_width}}  {f.text}" for f in findings]
+
+
+def _config_check(report: Report, only: list[str] | None) -> list[str]:
+    """The config check section; `only` limits it to the stats shown with --stat."""
+    inputs = report.inputs
+    if inputs.config is None:
+        return []
+    specs = [s for s in inputs.config.stats if only is None or s.name in only]
+    findings = compare_config(specs, report.game.declared, report.suggestions, report.saves)
+    out = ["", f"Config check ({short(inputs.config_path)})"]
+    if findings:
+        out += _findings(findings)
+    elif report.saves:
+        out.append("  Limits and save values match the config.")
+    else:
+        out.append("  Limits match the config.")
+    if only is None:
+        configured = {s.name for s in inputs.config.stats}
+        unconfigured = [
+            r.stat
+            for r in report.game.chart
+            if r.stat in report.suggestions
+            and r.stat not in configured
+            and r.bar not in ("condition", "expression")
+        ]
+        if unconfigured:
+            out.extend(
+                "  " + line
+                for line in _wrapped("On the stats screen but not configured:", unconfigured)
+            )
+    return out
 
 
 def _other_stats(report: Report) -> list[str]:
@@ -379,8 +430,7 @@ def draft(report: Report, stats: list[str] | None = None) -> tuple[str, list[str
         label = _draft_label(chart.get(name), name)
         if label is not None:
             entry["label"] = label
-        entry["min"] = math.floor(s.min)
-        entry["max"] = math.ceil(s.max)
+        entry["min"], entry["max"] = rounded(s)
         entries.append("  " + json.dumps(entry, ensure_ascii=False))
         if s.uncertain:
             uncertain.append(name)

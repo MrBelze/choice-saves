@@ -170,3 +170,21 @@ def test_unknown_stats():
 def test_float_values_stay_numbers():
     s = limits("*create x 0.5\n", "*set x +1.5\n")["x"]
     assert (s.min, s.max) == (0.5, 2)
+
+
+def test_compare_config_directly():
+    from cogsaves.config import StatSpec
+    from cogsaves.statlimits import Finding, compare_config
+
+    game = parse_game(
+        {
+            "startup": "*scene_list\n\tstartup\n\tch1\n*create x 0\n*create y 0\n",
+            "ch1": "*set x +2\n",
+        }
+    )
+    s = suggest(game)
+    matching = [StatSpec("x", 0, 2), StatSpec("y", 0, 0)]
+    assert compare_config(matching, game.declared, s, {"state": {"x": 1, "y": "0"}}) == []
+    assert compare_config(matching, game.declared, s, {"state": {"x": "abc", "y": 0}}) == [
+        Finding("x", "save", 'state value "abc" is not a number')
+    ]

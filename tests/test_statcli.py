@@ -335,3 +335,109 @@ def test_empty_draft(tmp_path, capsys):
     (scenes / "startup.txt").write_text('*create name "a"\n')
     code, out, err = run(capsys, "--game-dir", tmp_path, "--draft")
     assert (code, out, err) == (0, "[]\n", "0 stats in the draft\n")
+
+
+# --- config check --------------------------------------------------------------
+
+
+def section(out: str, title: str) -> list[str]:
+    """Lines of a report section, from its title to the next blank line."""
+    return out.split(f"\n{title}\n")[1].split("\n\n")[0].splitlines()
+
+
+def write_config(games_dir, stats):
+    cfg = {
+        "name": "Custom",
+        "save_dir": "~/steam/userdata/1/999/remote",
+        "file_prefix": "storePStestgamePS",
+        "executable": "~/games/TestGame/TestGame",
+        "main_save": "state",
+        "edit_saves": ["state", "statetemp"],
+        "stats": stats,
+    }
+    (games_dir / "custom.json").write_text(json.dumps(cfg))
+
+
+def test_config_check_for_a_matching_config(game, capsys):
+    code, out, _ = run(capsys, "testgame", "--games-dir", game.games_dir)
+    assert code == 0
+    title = f"Config check ({short(game.games_dir / 'testgame.json')})"
+    assert section(out, title) == [
+        "  Limits and save values match the config.",
+        "  On the stats screen but not configured: chapter, mood, trust, gold",
+    ]
+    assert "Save values outside the suggested limits" not in out
+
+
+def test_config_check_finds_each_kind(game, capsys):
+    write_config(
+        game.games_dir,
+        [
+            {"name": "nosuch", "min": 0, "max": 10},
+            {"name": "name", "min": 0, "max": 10},
+            {"name": "trust", "min": 0, "max": 5},
+            {"name": "mystical", "min": 0, "max": 38},
+            {"name": "chapter", "min": 0, "max": 1},
+            {"name": "level", "min": 0, "max": 9},
+            {"name": "bonus_points", "min": 0, "max": 4},
+            {"name": "forceful", "min": 0, "max": 100},
+        ],
+    )
+    before = folders(game)
+    code, out, _ = run(capsys, "custom", "--games-dir", game.games_dir)
+    assert folders(game) == before
+    assert code == 0
+    title = f"Config check ({short(game.games_dir / 'custom.json')})"
+    lines = section(out, title)
+    cells = [[c for c in line.split("  ") if c] for line in lines[:-1]]
+    assert [[c.strip() for c in row] for row in cells] == [
+        ["nosuch", "undeclared", "not declared by the game"],
+        ["name", "not numeric", "declared as text, not a number"],
+        ["trust", "limits", "config 0 to 5, suggested -1 to 11"],
+        ["trust", "not in save", "not in state or statetemp"],
+        ["mystical", "limits", "config 0 to 38, suggested 0 to 100"],
+        ["mystical", "save", "statetemp 41 is outside the configured 0 to 38"],
+        ["chapter", "limits", "config 0 to 1, suggested 0 to 3"],
+        ["chapter", "save", "state 2 and statetemp 2 are outside the configured 0 to 1"],
+        ["level", "limits", "config 0 to 9, suggested 1 to 1; uncertain: expr"],
+        ["level", "not in save", "not in state or statetemp"],
+        ["bonus_points", "not in save", "not in state or statetemp"],
+    ]
+    assert lines[-1] == (
+        "  On the stats screen but not configured: devious, mood, health, otavia, gold"
+    )
+
+
+def test_config_check_follows_the_stat_filter(game, capsys):
+    write_config(
+        game.games_dir,
+        [{"name": "mystical", "min": 0, "max": 38}, {"name": "x", "min": 0, "max": 1}],
+    )
+    _, out, _ = run(capsys, "custom", "--games-dir", game.games_dir, "--stat", "mystical")
+    lines = section(out, f"Config check ({short(game.games_dir / 'custom.json')})")
+    assert [line.split()[:2] for line in lines] == [["mystical", "limits"], ["mystical", "save"]]
+
+
+def test_config_check_without_saves(game, tmp_path, capsys):
+    _, out, _ = run(
+        capsys, "testgame", "--games-dir", game.games_dir, "--save-dir", tmp_path / "nowhere"
+    )
+    title = f"Config check ({short(game.games_dir / 'testgame.json')})"
+    assert section(out, title)[0] == "  Limits match the config."
+
+
+def test_save_values_outside_the_suggestions(game, tmp_path, capsys):
+    saves = tmp_path / "saves"
+    saves.mkdir()
+    for slot, trust in (("state", 50), ("statetemp", 4)):
+        stats = {"trust": trust, "bonus_points": -3, "chapter": "2", "rival": "many"}
+        (saves / f"storePStgPS{slot}").write_text(f"PStgPS{slot}\n" + json.dumps({"stats": stats}))
+    code, out, _ = run(capsys, "--game-dir", game.install, "--save-dir", saves)
+    assert code == 0
+    assert "Config check" not in out
+    lines = section(out, "Save values outside the suggested limits")
+    assert [[c.strip() for c in line.split("  ") if c] for line in lines] == [
+        ["trust", "suggested", "state 50 is outside the suggested -1 to 11"],
+        ["bonus_points", "suggested", "state -3 and statetemp -3 are outside the suggested 0 to 4"],
+    ]
+    assert table_rows(out)["rival"][2] == '"many"'

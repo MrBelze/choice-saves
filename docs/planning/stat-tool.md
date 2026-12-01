@@ -46,7 +46,7 @@ New, all under `cogsaves/`:
 | `gamefiles.py` | T22 | `load_scenes(install_dir) -> GameSource(description, scenes)`, where `scenes` maps a scene name without `.txt` to its text. See "Finding scenes". |
 | `choicescript.py` | T23 | Line parser and `parse_game(scenes) -> Game`: declared stats, `scene_list`, played and unplayed scenes, one `SetOp` per `*set` on a declared stat, `ChartRow` records and game-level warnings. `classify_set()` is shared with `flow.py`. |
 | `flow.py` | T24 | Control flow of one scene. `start_ranges(game, scene="startup") -> dict[stat, PathRange(high, low, code, detail)]`. `high` or `low` is `None` when the path analysis cannot bound it; `code` says why (`loop`, `flow`, `expr`, `fairmath`) and the caller falls back to the sum. |
-| `statlimits.py` | T25, T28 | `suggest(game, start=None) -> dict[stat, Suggestion(stat, kind, min, max, start, basis, reasons)]`, where each reason is `Reason(code, text)`, and in T28 `compare_config(config, suggestions, save_values) -> list[Finding]`. |
+| `statlimits.py` | T25, T28 | `suggest(game, start=None) -> dict[stat, Suggestion(stat, kind, min, max, start, basis, reasons)]`, where each reason is `Reason(code, text)`, and in T28 `compare_config(specs, declared, suggestions, saves) -> list[Finding(stat, kind, text)]` and `outside_suggested(suggestions, saves) -> list[Finding]`. |
 | `statcli.py` | T26-T28 | Arguments, game and save lookup, the report table, `--draft` and the config check section. |
 | `cli.py` | T26 | If `argv[0] == "stats"`, runs `statcli.main(argv[1:])`, otherwise `gui.main(argv)`. Imports `gui` lazily, so `stats` needs no display. |
 
@@ -83,7 +83,9 @@ cog-saves stats --game-dir DIR [--save-dir DIR] [--prefix PREFIX] [--stat NAME].
 - The table shows every numeric declared stat. Stats-screen rows come first, in screen order, then stats that played scenes change or the config lists, A to Z. Other stats that no played scene changes go in one short list below the table. The Temp column is filled only where `statetemp` differs from `state`. `--all` adds text and true/false stats and the save keys that are not declared, such as `choice_*` and `sceneName`.
 - `--stat NAME` limits the report to the named stats and adds a "How the limits were found" section with each stat's kind and basis.
 - `--draft` prints only JSON on stdout, one stat per line as in `games/*.json`. A note on stderr gives the number of entries and names the uncertain ones. With `--stat`, the draft holds exactly the named numeric stats, even ones the default rule leaves out.
-- After the table come "Uncertain suggestions" (one line per reason), "Warnings" (the game-level notes) and the lists of scenes used, not used and read for the stats screen. A save that is missing or cannot be read is reported under the Save line, and its columns show `-`.
+- With a config, a "Config check" section follows the table. It lists configured stats the game does not declare or declares as text, limits that differ from the suggestions (rounded outward, as in the draft), save values the configured limits do not allow, and stats missing from a save. A config that matches says so in one line. An extra line names the numeric stats on the stats screen that the config leaves out. With `--stat`, the check covers only the named stats.
+- "Save values outside the suggested limits" lists every numeric stat whose `state` or `statetemp` value is outside its suggestion, with or without a config. Such a value was either reached by the game, which means the suggestion is too low, or set by an edit.
+- Then come "Uncertain suggestions" (one line per reason), "Warnings" (the game-level notes) and the lists of scenes used, not used and read for the stats screen. A save that is missing or cannot be read is reported under the Save line, and its columns show `-`.
 - The exit code is 0 when the report is printed and 1 on input errors, such as no scenes found or an unknown game id.
 
 ## Parsing rules
@@ -235,11 +237,11 @@ chapter           -                                      0     11        0 to 11
 … more rows
 Not changed by played scenes (start = save value unless shown): accounts_save, addicthealth_save, …
 
-Config check (games/bloodmoney.json)
-  Limits: all 19 configured stats match the suggestions.
-  Save values: state and statetemp are inside the configured limits for all 19.
-  On the stats screen but not configured: hotheaded, cutthroat, delgados, faces, election_ferro, chaos,
-    ghosts_angry, ghosts_contained, and 26 text rows on the cheats page.
+Config check (~/Projects/games/choice-of-games/games/bloodmoney.json)
+  Limits and save values match the config.
+  On the stats screen but not configured: hotheaded, cutthroat, delgados, faces, election_ferro,
+    chaos, ghosts_angry, ghosts_contained, addicthealth, attacksuccess, drinkblood, ch3cardgame,
+    …
 
 Uncertain suggestions
   boardroom     mixed      fairmath plus 1 plain step (+5 at 5-border:1186); 0 to 100 assumed
@@ -271,5 +273,7 @@ Known before the tool exists, to be confirmed in T29 (Real-game check of the sta
 - Book One adamr: the sum of `+1` steps is 27 and the config cap is 26.
 - Book One captainr: `startup.txt` has one `*choice` whose options give +2, +2 or +1 (lines 396, 406, 413). T19 added all three (+5); the best path gives +2. With the chapters' +3, the tool's max is 5 and the config's is 8. The live save's 6 does not contradict 5: the T17 check edited captainr from 2 to 4 (backup `2026-11-29_145206_2`), and play raised it from there.
 - Book Two and Three Friend counters: the best path through `startup.txt` gives adamf at most 7 in Book Two and 12 in Book Three, against +159 and +54 when every recap path is summed.
+- Save values above the configured caps in Book One (adamf, natef, felixf, masonf), Book Two (eight counters, captainr 24 among them) and Book Three come from the user's own edits that set stats to their caps, followed by play: backups `wayhaven1/2026-11-29_212824` ("stat bump"), `wayhaven2/2026-11-30_131414` ("stat bump") and `wayhaven3/2026-12-01_153352` ("stat pump"). The game did not reach them alone.
+- Book Three stats the config leaves out, with save values above the suggestion: `scombat` (100, suggested 0 to 2) and `falk` (13, suggested 0 to 10).
 - First run of `suggest()` (T25): Blood Money matches all 19 configured limits. Book One matches 13 of 15; captainr (0 to 5) and adamr (0 to 27) differ. In Book Two and Three every configured counter comes out lower, and adamr, felixr, masonr, verdar and teamunity (plus nater in Book Two) are constant at 0.
 - Book Two adamr, nater, felixr, masonr, verdar and teamunity: the suggestion is the `*create` value, because only an imported save changes them.

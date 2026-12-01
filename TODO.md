@@ -478,15 +478,15 @@ House style:
 * milestone: M09
 * recommended_model: Claude Code / Opus
 * depends_on: [T26]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: Config limits can differ from what the game reaches, as with Wayhaven captainr in T19, and nothing reports it.
 * deliverable: A config check section in the stats report listing undeclared configured stats, limits that differ from the suggestions, and save values outside the configured or suggested range.
 * done_when: Tests with a synthetic config show each kind of finding, and a config that matches the suggestions reports none.
 * verify: `python3 -m pytest -q tests/test_statcli.py -k config`
-* notes: none
+* notes: Save values outside the suggested limits are listed for every numeric stat, with or without a config, because T29 needs them.
 
 ### T29 — Real-game check of the stats tool
 * milestone: M09

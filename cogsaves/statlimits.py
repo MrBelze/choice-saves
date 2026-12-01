@@ -13,7 +13,10 @@ Rules (details in docs/planning/stat-tool.md):
 
 from __future__ import annotations
 
+import json
+import math
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .choicescript import (
@@ -30,8 +33,10 @@ from .choicescript import (
     SetOp,
     Shadow,
 )
+from .config import StatSpec
 from .flow import EXPR as FLOW_EXPR
 from .flow import PathRange, start_ranges
+from .savefile import SaveFormatError, numeric_value
 
 FAIRMATH_KIND = "fairmath"
 COUNTER = "counter"
@@ -83,6 +88,15 @@ def suggest(game: Game, start: dict[str, PathRange] | None = None) -> dict[str, 
 
 def fmt(value: int | float) -> str:
     return str(int(value)) if float(value).is_integer() else str(value)
+
+
+def span(low: int | float, high: int | float) -> str:
+    return f"{fmt(low)} to {fmt(high)}"
+
+
+def rounded(s: Suggestion) -> tuple[int, int]:
+    """Limits as whole numbers, as configs need: min rounded down, max up."""
+    return math.floor(s.min), math.ceil(s.max)
 
 
 def _where(op: SetOp) -> str:
@@ -257,3 +271,91 @@ def _startup_part(create: int | float, value: int | float) -> str:
 
 def _tidy(value: int | float) -> int | float:
     return int(value) if float(value).is_integer() else value
+
+
+# --- config check ----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Finding:
+    stat: str
+    kind: str  # undeclared, not numeric, limits, save, not in save, suggested
+    text: str
+
+
+def _outside(
+    name: str,
+    low: int | float,
+    high: int | float,
+    saves: dict[str, dict],
+    kind: str,
+    what: str,
+) -> list[Finding]:
+    """Save values of one stat outside low..high, one finding for all slots."""
+    findings: list[Finding] = []
+    parts: list[str] = []
+    for slot, stats in saves.items():
+        if name not in stats:
+            continue
+        try:
+            value = numeric_value(stats[name])
+        except SaveFormatError:
+            shown = json.dumps(stats[name], ensure_ascii=False)
+            findings.append(Finding(name, "save", f"{slot} value {shown} is not a number"))
+            continue
+        if not low <= value <= high:
+            parts.append(f"{slot} {fmt(value)}")
+    if parts:
+        verb = "is" if len(parts) == 1 else "are"
+        text = f"{' and '.join(parts)} {verb} outside the {what} {span(low, high)}"
+        findings.append(Finding(name, kind, text))
+    return findings
+
+
+def compare_config(
+    specs: Iterable[StatSpec],
+    declared: dict[str, Declared],
+    suggestions: dict[str, Suggestion],
+    saves: dict[str, dict],
+) -> list[Finding]:
+    """Differences between a config's stats and the game: stats the game does not declare
+    as numbers, limits that differ from the suggestions, and save values the config's
+    limits do not allow. A config that matches gives no findings."""
+    findings: list[Finding] = []
+    for spec in specs:
+        name = spec.name
+        if name not in declared:
+            findings.append(Finding(name, "undeclared", "not declared by the game"))
+            continue
+        if name not in suggestions:
+            kind = declared[name].kind
+            findings.append(Finding(name, "not numeric", f"declared as {kind}, not a number"))
+            continue
+        s = suggestions[name]
+        low, high = rounded(s)
+        if (spec.min, spec.max) != (low, high):
+            note = ""
+            if s.kind == CONSTANT:
+                note = "; not changed by this game's scenes"
+            elif s.uncertain:
+                note = f"; uncertain: {', '.join(s.codes)}"
+            text = f"config {span(spec.min, spec.max)}, suggested {span(low, high)}{note}"
+            findings.append(Finding(name, "limits", text))
+        findings += _outside(name, spec.min, spec.max, saves, "save", "configured")
+        missing = [slot for slot, stats in saves.items() if name not in stats]
+        if missing:
+            findings.append(Finding(name, "not in save", f"not in {' or '.join(missing)}"))
+    return findings
+
+
+def outside_suggested(suggestions: dict[str, Suggestion], saves: dict[str, dict]) -> list[Finding]:
+    """Save values outside the suggested limits: the game reached them, or the save was edited."""
+    findings: list[Finding] = []
+    for name, s in suggestions.items():
+        low, high = rounded(s)
+        findings += [
+            f
+            for f in _outside(name, low, high, saves, "suggested", "suggested")
+            if f.kind != "save"
+        ]
+    return findings
