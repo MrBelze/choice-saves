@@ -172,7 +172,7 @@ Only numeric declared stats get suggestions. Ops come from played scenes. `flow.
 
 | Kind | When | Suggested min and max |
 |---|---|---|
-| fairmath | any `%+` or `%-` op | 0 and 100. Marked `mixed` if the stat also has plain add or subtract steps, a literal set or range outside 0-100, or a start value outside 0-100. A literal set inside 0-100 is not a mark. |
+| fairmath | any `%+` or `%-` op | 0 and 100. The game's `fairAdd` and `fairSubtract` keep results within 1 to 99, and fairmath on a value outside 0 to 100 stops the game with an error, so a fairmath stat's max must not go above 100. Marked `mixed` if the stat also has plain add or subtract steps, a literal set or range outside 0-100, or a start value outside 0-100. A literal set inside 0-100 is not a mark. |
 | counter | add, subtract, absolute or range ops, and no fairmath | max = the higher of the start high value and the absolute and range highs in other scenes, plus all increases in other scenes (each counted per call site). min = the lower of the start low value and the absolute and range lows in other scenes, then the lowest guard floor. If any subtract is unguarded, min = that value minus all decreases in other scenes (guarded ones too), marked `unguarded`. When the best path through `startup.txt` gives no high or low value, that side starts from the `*create` value and sums the startup changes with the others, marked with the path's reason. |
 | constant | no op in any played scene | the start value for both, with the note "not changed by this game's scenes (may come from an imported save)" |
 | unknown | only expression, other or text ops | the start value for both, marked `expr`, `other` or `type` |
@@ -208,6 +208,7 @@ Game-level warnings cover computed `*set` and `*goto_scene` targets and missing 
 - Numbers declared as quoted strings count as text.
 - Only Electron `app.asar` files, plain scene folders and `.txt.json` files are read. NW.js `package.nw`, single-file compiled HTML (`allScenes`) and encrypted builds are not.
 - On the stats screen, `${}` in labels is shown as written, definitions are ignored, and stats shown in other ways (plain text, pages chosen by `*if`) appear only when they are `*stat_chart` rows or conditions.
+- The best path through `startup.txt` ignores guards, so a guarded decrease there can give a min below its floor (Book Two adamf: −1 instead of 0). T31 fixes this.
 - Guards are found only as `and` parts of a condition with a literal number. A decrement in the `*else` branch of `*if stat <= 0`, or in an `*elseif` after `*if stat <= 0`, counts as unguarded.
 - Each subtract under a guard gets the guard's floor on its own. Two subtracts under one `*if stat > 0` can together go one step lower than the floor shown.
 
@@ -266,14 +267,6 @@ Not used: choicescript_description, choicescript_stats, choicescript_upgrade, sa
 
 The draft includes numeric stats with at least one fairmath, add or subtract op, in stats-screen order and then A to Z. It writes `label` only when the label differs from `name.capitalize()`, and it has no groups. Limits are rounded outward to whole numbers (min down, max up), because configs need integers. Stats that only an imported save changes, such as Book Two adamr, are left out; name them with `--stat` to include them.
 
-## Expected differences for T29
+## Real-game check (T29)
 
-Known before the tool exists, to be confirmed in T29 (Real-game check of the stats tool):
-
-- Book One adamr: the sum of `+1` steps is 27 and the config cap is 26.
-- Book One captainr: `startup.txt` has one `*choice` whose options give +2, +2 or +1 (lines 396, 406, 413). T19 added all three (+5); the best path gives +2. With the chapters' +3, the tool's max is 5 and the config's is 8. The live save's 6 does not contradict 5: the T17 check edited captainr from 2 to 4 (backup `2026-11-29_145206_2`), and play raised it from there.
-- Book Two and Three Friend counters: the best path through `startup.txt` gives adamf at most 7 in Book Two and 12 in Book Three, against +159 and +54 when every recap path is summed.
-- Save values above the configured caps in Book One (adamf, natef, felixf, masonf), Book Two (eight counters, captainr 24 among them) and Book Three come from the user's own edits that set stats to their caps, followed by play: backups `wayhaven1/2026-11-29_212824` ("stat bump"), `wayhaven2/2026-11-30_131414` ("stat bump") and `wayhaven3/2026-12-01_153352` ("stat pump"). The game did not reach them alone.
-- Book Three stats the config leaves out, with save values above the suggestion: `scombat` (100, suggested 0 to 2) and `falk` (13, suggested 0 to 10).
-- First run of `suggest()` (T25): Blood Money matches all 19 configured limits. Book One matches 13 of 15; captainr (0 to 5) and adamr (0 to 27) differ. In Book Two and Three every configured counter comes out lower, and adamr, felixr, masonr, verdar and teamunity (plus nater in Book Two) are constant at 0.
-- Book Two adamr, nater, felixr, masonr, verdar and teamunity: the suggestion is the `*create` value, because only an imported save changes them.
+The differences between the tool and `games/*.json` for the four games, each with a verdict and the scene lines behind it, are in `docs/evidence/T29-stats-tool-real-games.md`. In short: the tool is right for every difference except Book Two adamf's min, which led to T31 (Guard floors in the startup best path).

@@ -92,7 +92,7 @@ House style:
 
 ### M09 — Stats tool
 * outcome: The user can list any ChoiceScript game's stats with save values and suggested limits, draft a config stats list and check a config, without any file being written.
-* task_ids: [T22, T23, T24, T25, T26, T27, T28, T29, T30]
+* task_ids: [T22, T23, T24, T25, T26, T27, T28, T29, T30, T31]
 * notes: Rules, parsing details and known gaps are in docs/planning/stat-tool.md.
 
 ## TASKS
@@ -492,20 +492,20 @@ House style:
 * milestone: M09
 * recommended_model: Claude Code / Opus
 * depends_on: [T27, T28]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: The suggestions have only been tested on synthetic games and must be checked against the four real games and their hand-made configs.
 * deliverable: docs/evidence/T29-stats-tool-real-games.md, listing every difference between the tool's output and games/*.json for Blood Money and Wayhaven Books One to Three, each with a verdict.
 * done_when: Every difference has a verdict, config right or tool right, backed by the scene lines that decide it.
 * verify: Hash and mtime snapshots of the four save folders, the four install folders and games/ are identical before and after the runs.
-* notes: Configs are not changed; Book Two and Three caps may come out lower because save import is not followed. Tool errors found here become new tasks.
+* notes: Configs are not changed; one tool error was found (startup guards) and became T31. See docs/evidence/T29-stats-tool-real-games.md.
 
 ### T30 — README for the stats tool
 * milestone: M09
 * recommended_model: Claude Code / Opus
-* depends_on: [T29]
+* depends_on: [T29, T31]
 * status: pending
 * completed_on: none
 * blocked_reason: none
@@ -515,6 +515,20 @@ House style:
 * done_when: The README covers the command, rules, marks and gaps, and each example command runs as written.
 * verify: Run each README example command from a new terminal.
 * notes: none
+
+### T31 — Guard floors in the startup best path
+* milestone: M09
+* recommended_model: Claude Code / Opus
+* depends_on: [T29]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The best path through startup.txt ignores guards, so Book Two adamf gets a min of -1 although its only startup decrease is under *if (adamf > 0).
+* deliverable: cogsaves/flow.py applies a decrease's guard floor on the path, so a guarded decrease in startup.txt cannot take the low value below its floor.
+* done_when: `./cog-saves stats wayhaven2 --stat adamf` suggests a min of 0, and a test shows a guarded decrease in startup.txt stopping at its floor.
+* verify: `python3 -m pytest -q tests/test_flow.py tests/test_statlimits.py`, then `./cog-saves stats wayhaven2 --stat adamf --stat captainr`.
+* notes: Found in T29; captainr's min stays -1 because Book Two's chapter guards allow it. See docs/evidence/T29-stats-tool-real-games.md.
 
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
