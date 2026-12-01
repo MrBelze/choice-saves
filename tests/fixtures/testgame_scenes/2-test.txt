@@ -1,0 +1,16 @@
+*set chapter 2
+*set mystical %+10
+*set health %-20
+*set level (level * 2)
+*set legacy "high"
+*set gold *2
+*set favor +(chapter)
+*set mood %+(chapter)
+*input_number trust 0 10
+*rand rival 1 6
+*setref "trust" 3
+*set {name} 3
+*gosub_scene bonus
+*gosub_scene bonus extra
+*goto_scene {next_scene}
+*finish

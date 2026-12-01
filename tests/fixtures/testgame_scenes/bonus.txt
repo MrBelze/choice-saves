@@ -1,0 +1,4 @@
+*set bonus_points +1
+*label extra
+*set bonus_points +1
+*return

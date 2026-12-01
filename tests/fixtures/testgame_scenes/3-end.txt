@@ -1,0 +1,3 @@
+*set chapter 3
+*goto_scene missing_scene
+*ending

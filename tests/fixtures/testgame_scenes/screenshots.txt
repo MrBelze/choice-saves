@@ -1,0 +1,2 @@
+*set trust 99
+*set forceful 100

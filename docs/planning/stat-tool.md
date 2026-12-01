@@ -55,7 +55,7 @@ Changed:
 - `cog-saves` and `cogsaves/__main__.py` call `cogsaves.cli.main`. `cog-saves` and `cog-saves --games-dir X` keep working as before.
 - `savefile.py` gets a public `read_stats(raw, file_name) -> dict`, a wrapper over `_load`. It does not run the byte-exact check; the editor still does.
 - `tests/conftest.py` gets `make_asar(path, files, unpacked=())`, which builds a small asar in `tmp_path`.
-- `tests/fixtures/testgame/scenes/*.txt`: hand-written synthetic scenes. They declare the stats in the existing synthetic save (chapter, forceful, devious, mystical, health, otavia and others) plus counters that cover each rule below. In that save, mystical is 35 in `state` and 41 in `statetemp`, which tests the Temp column.
+- `tests/fixtures/testgame_scenes/*.txt`: hand-written synthetic scenes. They are not in `tests/fixtures/testgame/`, because `tests/test_restore.py` reads every entry next to the save folder as a file. They declare the stats in the existing synthetic save (chapter, forceful, devious, mystical, health, otavia and others) plus counters that cover each rule below. In that save, mystical is 35 in `state` and 41 in `statetemp`, which tests the Temp column.
 
 Unchanged: `config.py`, `backups.py`, `restore.py`, `editor.py`, `gui.py`, `fsutil.py`, `gamecheck.py` and `games/*.json`. The install folder of a configured game is `executable.parent`, so configs need no new field.
 
@@ -126,7 +126,7 @@ ChoiceScript has no token for a negative number, so `*set x -1` subtracts 1. An 
 
 3. `*input_number var a b` and `*rand var a b` with literal bounds are a range set [a, b]. With other bounds they are an expression.
 4. If a scene declares `*temp` with a stat's name, sets in that scene change the temp. The op is skipped and the stat gets the `shadow` mark.
-5. **Guard.** For a subtract, walk up the enclosing lines with less indent: `*if`, `*elseif`, and option conditions in `*if (c) #…` and `*selectable_if (c) #…`. Split each condition on top-level `and` and strip parentheses. Look for `stat > k`, `stat >= k`, `k < stat` or `k <= stat`, where `k` is an integer. The floor after subtracting `d` is `k+1-d` for `>` and `k-d` for `>=`. The highest floor wins. A top-level `or`, an `*else` branch or no match means the subtract is unguarded.
+5. **Guard.** For a subtract, walk up the enclosing lines with less indent: `*if`, `*elseif`, and option conditions in `*if (c) #…` and `*selectable_if (c) #…`. Split each condition on top-level `and` and strip parentheses. Look for `stat > k`, `stat >= k`, `stat = k`, `k < stat` or `k <= stat`, where `k` is an integer. The floor after subtracting `d` is `k+1-d` for `>` and `k-d` for `>=` and `=`. The highest floor wins. An `or` part, an `*else` branch or no match gives no floor; with no floor from any enclosing line, the subtract is unguarded.
 6. **Subroutines.** An op in the label section of a `*gosub` target counts once per static `*gosub` call site of that label. The label section runs from `*label L` to the next label at the same or lower indent and must contain a `*return`. An op in a scene reached only by `*gosub_scene` counts once per call site. Both get the `subroutine` mark.
 
 ### `*stat_chart`
@@ -146,6 +146,8 @@ Read from `choicescript_stats` and from any unplayed scene it reaches by `*goto_
 - `[b]` and `[i]` tags are removed from labels. `${…}` is kept as written.
 - A row inside an `*if` block is marked conditional. If a stat has several rows, the first one counts.
 - A declared stat that appears on the stats screen only in an `*if` or `*elseif` condition gets bar `condition` and no label. Example: Book Two shows adamf only through `*if (adamf <= 3)`.
+- A declared stat that appears only inside a row's parenthesized expression, such as `percent (forceful + legacy) Total`, gets bar `expression` and no label.
+- Rows for variables that are not declared stats, such as `choice_purchased_cheats`, are dropped.
 
 ### Best path through `startup.txt` (`flow.py`)
 
@@ -202,7 +204,8 @@ Game-level warnings cover computed `*set` and `*goto_scene` targets and missing 
 - Numbers declared as quoted strings count as text.
 - Only Electron `app.asar` files, plain scene folders and `.txt.json` files are read. NW.js `package.nw`, single-file compiled HTML (`allScenes`) and encrypted builds are not.
 - On the stats screen, `${}` in labels is shown as written, definitions are ignored, and stats shown in other ways (plain text, pages chosen by `*if`) appear only when they are `*stat_chart` rows or conditions.
-- Guards are found only as `and` parts of a condition with a literal number. A decrement in the `*else` branch of `*if stat <= 0` counts as unguarded.
+- Guards are found only as `and` parts of a condition with a literal number. A decrement in the `*else` branch of `*if stat <= 0`, or in an `*elseif` after `*if stat <= 0`, counts as unguarded.
+- Each subtract under a guard gets the guard's floor on its own. Two subtracts under one `*if stat > 0` can together go one step lower than the floor shown.
 
 ## Sample output
 

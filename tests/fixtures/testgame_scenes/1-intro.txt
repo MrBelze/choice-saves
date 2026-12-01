@@ -1,0 +1,37 @@
+*set chapter 1
+*set seen_intro true
+*temp gold 0
+*set gold +5
+You arrive.
+*choice
+	#Push through.
+		*set forceful %+20
+		*set trust +1
+		*goto next
+	*selectable_if (trust >= 1) #Ask Otavia.
+		*set otavia %+15
+		*set trust -1
+		*goto next
+	*disable_reuse *if (rival > 0) #Mock the rival.
+		*set rival -1
+		*goto next
+
+*label next
+*if (trust > 0) and (chapter = 1)
+	*set trust -2
+*if (trust > 0) or (rival > 0)
+	*set rival -1
+*if trust >= 2
+	*set devious %-10
+*else
+	*set favor -1
+*set favor+3
+*set Mood %+ 5
+*set health -10
+*gosub reward
+*gosub reward
+*goto_scene 2-test
+
+*label reward
+*set favor +1
+*return

@@ -1,0 +1,55 @@
+*title Test Game
+*author Test Author
+*scene_list
+	startup
+	1-intro
+	$ 2-test
+	3-end
+
+*comment Stats that match the synthetic save in tests/fixtures/testgame.
+*create chapter 0
+*create forceful 20
+*create devious 20
+*create mystical 20
+*create health 60
+*create otavia 20
+*create seen_intro false
+*create met_otavia false
+*create name "unknown"
+*comment Counters and other stats that cover the parsing rules.
+*create trust 0
+*create rival 2
+*create favor 0
+*create gold 10
+*create mood 50
+*create legacy 0
+*create level 1
+*create bonus_points 0
+
+*label menu
+*choice
+	#Full recap.
+		*goto recap_full
+	#Short recap.
+		*goto recap_short
+	#Import a saved game.
+		*restore_game cancel=menu
+		*goto menu
+
+*label recap_full
+*set trust +2
+*choice
+	#I trusted Otavia.
+		*set trust +3
+		*goto recap_done
+	#I did not.
+		*set trust -1
+		*goto recap_done
+
+*label recap_short
+*set trust +4
+*goto recap_done
+
+*label recap_done
+*set otavia %+10
+*finish

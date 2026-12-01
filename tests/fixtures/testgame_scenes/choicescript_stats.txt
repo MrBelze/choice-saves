@@ -1,0 +1,29 @@
+*label stats
+*stat_chart
+	text chapter Chapter
+	percent Forceful
+	percent devious [b]Devious[/b]
+		How sneaky you are.
+	opposed_pair mystical
+		Mystical
+		Mundane
+	opposed_pair mood
+		Happy
+			Feeling good.
+		Sad
+			Feeling bad.
+	opposed_pair health
+		Sickly
+	percent (otavia) Otavia's Regard
+	text name
+
+*if met_otavia
+	*stat_chart
+		text trust Trust
+*if favor > 3
+	You are well liked.
+*if (rival > 0) and (name != "level")
+	You have a rival.
+*comment Cheats: not part of a playthrough.
+*set forceful 100
+*goto_scene stats_more

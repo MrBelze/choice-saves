@@ -1,0 +1,4 @@
+*stat_chart
+  text gold Gold
+  percent (forceful + legacy) Total Might
+  percent	Forceful

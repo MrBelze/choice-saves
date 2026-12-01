@@ -408,15 +408,15 @@ House style:
 * milestone: M09
 * recommended_model: Claude Code / Opus
 * depends_on: [T22]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: Finding a game's stats and how its scenes change them means reading scene files by hand.
 * deliverable: cogsaves/choicescript.py, which lists declared stats with start values, the played scenes, each *set on a declared stat with its kind, guard and subroutine count, and the stats screen rows.
 * done_when: Tests on synthetic scenes give the expected records for every *create, *scene_list, *set and *stat_chart rule in docs/planning/stat-tool.md.
 * verify: `python3 -m pytest -q tests/test_choicescript.py`
-* notes: none
+* notes: The synthetic scenes are in tests/fixtures/testgame_scenes/, not tests/fixtures/testgame/scenes/, because test_restore.py reads every entry next to the save folder as a file.
 
 ### T24 — Best path through startup.txt
 * milestone: M09
