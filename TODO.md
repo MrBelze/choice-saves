@@ -422,15 +422,15 @@ House style:
 * milestone: M09
 * recommended_model: Claude Code / Opus
 * depends_on: [T23]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: startup.txt holds alternative recap and premade paths or a whole chapter, so summing its increases overstates start values.
 * deliverable: cogsaves/flow.py, which follows *goto, *gosub, *choice, *if and *finish through one scene and gives each stat's highest and lowest value along a single path.
 * done_when: Tests show two alternative recap paths give the larger path's value, not their sum, and a loop that changes a stat falls back to the sum with a reason.
 * verify: `python3 -m pytest -q tests/test_flow.py`
-* notes: none
+* notes: *gosub_scene continues the path instead of ending it as first planned, because it returns to the next line.
 
 ### T25 — Suggested limits
 * milestone: M09

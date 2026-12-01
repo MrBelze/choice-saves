@@ -1,0 +1,474 @@
+"""Best single path through one scene, for start values from startup.txt.
+
+startup.txt can hold alternative recap and premade paths, so summing every
+change in it overstates start values. This module builds the scene's control
+flow (*goto, *gosub, *choice, *if, *finish and friends) and finds, for each
+numeric stat the scene changes, the highest and lowest value one path through
+the scene can leave it at. Conditions are ignored, so every branch counts as
+possible. Rules and gaps are in docs/planning/stat-tool.md.
+
+A stat's result is None (with a reason) when the path analysis cannot bound
+it; the caller then falls back to summing the scene's changes.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from .choicescript import (
+    ADD,
+    FAIRMATH,
+    RANGE,
+    SET,
+    STARTUP,
+    Game,
+    Line,
+    first_word,
+    is_option,
+    unwrap,
+)
+
+EXIT = -1  # the scene ends: *finish, *goto_scene, end of file and so on
+RETURN = -2  # a *return
+
+_ENDS = (
+    "finish",
+    "goto_scene",
+    "ending",
+    "restart",
+    "redirect_scene",
+    "restore_game",
+    "restore_checkpoint",
+    "end_trial",
+    "abort",
+)
+_BRANCHES = ("elseif", "else")
+
+# Reason codes
+LOOP = "loop"  # a cycle changes the stat, so a path can repeat it without limit
+FLOW = "flow"  # the scene's flow is unclear (computed or missing *goto targets, recursion)
+EXPR = "expr"  # the scene sets the stat from an expression or with a computed amount
+FAIR = "fairmath"  # fairmath stats are 0-100 whatever the path
+
+
+@dataclass(frozen=True)
+class PathRange:
+    high: int | float | None  # highest value at the scene's end; None when unbounded
+    low: int | float | None  # lowest value at the scene's end; None when unbounded
+    code: str | None = None  # why high or low is None
+    detail: str = ""  # where, for the report
+
+
+# Effect of one line on one stat: ("add", d) or ("set", low, high)
+_Effect = tuple
+
+
+@dataclass
+class _Graph:
+    lines: list[Line]
+    succ: dict[int, list[int]] = field(default_factory=dict)
+    labels: dict[str, int] = field(default_factory=dict)
+    gosubs: dict[int, int] = field(default_factory=dict)  # *gosub node -> label node
+    exit_calls: dict[int, int] = field(default_factory=dict)  # gosubs whose label can end the scene
+    entry: int = EXIT
+    unclear: str = ""  # first reason the flow is unclear
+
+
+@dataclass
+class _Node:
+    index: int
+    children: list[_Node]
+
+
+class _Unbounded(Exception):
+    def __init__(self, line: int):
+        self.line = line
+
+
+class _Unclear(Exception):
+    pass
+
+
+def start_ranges(game: Game, scene: str = STARTUP) -> dict[str, PathRange]:
+    """Highest and lowest value along one path, per numeric stat the scene changes."""
+    lines = game.lines[scene]
+    graph = _build(lines)
+    by_line: dict[int, list] = {}
+    for op in game.ops:
+        if op.scene == scene and game.declared[op.stat].kind == "number":
+            by_line.setdefault(op.line, []).append(op)
+    reachable = _reach(graph, graph.entry)
+
+    effects: dict[str, dict[int, _Effect]] = {}
+    unknown: dict[str, tuple[str, str]] = {}
+    for index, line in enumerate(lines):
+        for op in by_line.get(line.number, []):
+            stats = effects.setdefault(op.stat, {})
+            if op.kind == ADD and op.amount is not None:
+                stats[index] = ("add", op.amount)
+            elif op.kind == SET:
+                stats[index] = ("set", op.amount, op.amount)
+            elif op.kind == RANGE:
+                stats[index] = ("set", op.low, op.high)
+            elif index in reachable and op.stat not in unknown:
+                code = FAIR if op.kind == FAIRMATH else EXPR
+                unknown[op.stat] = (code, f"{scene}:{line.number}")
+
+    analysis = _Analysis(graph, _sccs(graph))
+    results: dict[str, PathRange] = {}
+    for stat in effects:
+        if stat in unknown:
+            code, where = unknown[stat]
+            results[stat] = PathRange(None, None, code, where)
+        elif graph.unclear:
+            results[stat] = PathRange(None, None, FLOW, f"{scene}:{graph.unclear}")
+        else:
+            start = game.declared[stat].value
+            results[stat] = analysis.path_range(stat, effects[stat], start, scene)
+    return results
+
+
+# --- building the graph -----------------------------------------------------
+
+
+def _tree(lines: list[Line]) -> list[_Node]:
+    root: list[_Node] = []
+    stack: list[tuple[int, list[_Node]]] = [(-1, root)]
+    for index, line in enumerate(lines):
+        while len(stack) > 1 and stack[-1][0] >= line.indent:
+            stack.pop()
+        node = _Node(index, [])
+        stack[-1][1].append(node)
+        stack.append((line.indent, node.children))
+    return root
+
+
+def _build(lines: list[Line]) -> _Graph:
+    graph = _Graph(lines)
+    for index, line in enumerate(lines):
+        if line.command == "label":
+            graph.labels.setdefault(first_word(line.args).lower(), index)
+    graph.entry = _wire_seq(graph, _tree(lines), EXIT)
+    for node, label in graph.gosubs.items():
+        if EXIT in _reach(graph, label, with_calls=False):
+            graph.exit_calls[node] = label
+    return graph
+
+
+def _unclear(graph: _Graph, line: Line, message: str) -> None:
+    if not graph.unclear:
+        graph.unclear = f"{line.number}: {message}"
+
+
+def _is_chain(line: Line, command: str) -> bool:
+    return unwrap(line)[0] == command and not is_option(line)
+
+
+def _wire_seq(graph: _Graph, nodes: list[_Node], cont: int) -> int:
+    """Wire a list of sibling lines that continue at `cont`; return the first line's node."""
+    statements: list[list[_Node]] = []
+    for node in nodes:
+        line = graph.lines[node.index]
+        if statements and line.command in _BRANCHES and _is_chain(line, line.command):
+            head = graph.lines[statements[-1][0].index]
+            if _is_chain(head, "if") and graph.lines[statements[-1][-1].index].command != "else":
+                statements[-1].append(node)
+                continue
+        statements.append([node])
+    nxt = cont
+    for statement in reversed(statements):
+        nxt = _wire_statement(graph, statement, nxt)
+    return nxt
+
+
+def _wire_statement(graph: _Graph, statement: list[_Node], after: int) -> int:
+    node = statement[0]
+    line = graph.lines[node.index]
+    command, args = unwrap(line)
+    succ: list[int]
+
+    if command == "if" and not is_option(line):
+        # *if / *elseif / *else chain: each test can go to its body or the next test
+        nxt = after
+        for branch in reversed(statement):
+            body = _wire_seq(graph, branch.children, after)
+            branch_line = graph.lines[branch.index]
+            graph.succ[branch.index] = [body] if branch_line.command == "else" else [body, nxt]
+            nxt = branch.index
+        return node.index
+
+    if command in ("choice", "fake_choice"):
+        options = _options(graph, node.children)
+        succ = [_wire_seq(graph, option.children, after) for option in options] or [after]
+    elif command == "goto":
+        target = first_word(args).lower()
+        if target in graph.labels:
+            succ = [graph.labels[target]]
+        else:
+            _unclear(graph, line, f"*goto to an unknown or computed label '{target}'")
+            succ = [EXIT]
+    elif command == "gotoref":
+        _unclear(graph, line, "*gotoref has a computed label")
+        succ = [EXIT]
+    elif command == "gosub":
+        target = first_word(args).lower()
+        if target in graph.labels:
+            graph.gosubs[node.index] = graph.labels[target]
+        else:
+            _unclear(graph, line, f"*gosub to an unknown or computed label '{target}'")
+        succ = [after]
+    elif command == "return":
+        succ = [RETURN]
+    elif command in _ENDS:
+        succ = [EXIT]
+    else:
+        succ = [after]  # includes *gosub_scene, which comes back to the next line
+    graph.succ[node.index] = succ
+    return node.index
+
+
+def _options(graph: _Graph, nodes: list[_Node]) -> list[_Node]:
+    """Options of a *choice, including options inside *if/*elseif/*else blocks."""
+    found: list[_Node] = []
+    for node in nodes:
+        line = graph.lines[node.index]
+        if is_option(line):
+            found.append(node)
+        elif unwrap(line)[0] in ("if", "elseif", "else"):
+            found.extend(_options(graph, node.children))
+    return found
+
+
+def _successors(graph: _Graph, node: int) -> list[int]:
+    """Next nodes. A *gosub also leads into its subroutine when that can end the scene."""
+    out = list(graph.succ.get(node, []))
+    if node in graph.exit_calls:
+        out.append(graph.exit_calls[node])
+    return out
+
+
+def _reach(graph: _Graph, start: int, with_calls: bool = True) -> set[int]:
+    """Nodes reachable from `start`, into every called subroutine when `with_calls`."""
+    seen = {start}
+    stack = [start]
+    while stack:
+        node = stack.pop()
+        nxt_nodes = list(graph.succ.get(node, []))
+        if with_calls and node in graph.gosubs:
+            nxt_nodes.append(graph.gosubs[node])
+        for nxt in nxt_nodes:
+            if nxt not in seen:
+                seen.add(nxt)
+                stack.append(nxt)
+    return seen
+
+
+# --- strongly connected components -------------------------------------------
+
+
+@dataclass
+class _Sccs:
+    of: dict[int, int]  # node -> component id
+    members: list[list[int]]
+    cyclic: list[bool]
+    order: list[int]  # component ids in topological order
+
+
+def _sccs(graph: _Graph) -> _Sccs:
+    """Tarjan's algorithm without recursion; scenes can have thousands of lines."""
+    nodes = sorted(set(graph.succ) | {EXIT, RETURN} | set(graph.gosubs.values()))
+    index: dict[int, int] = {}
+    low: dict[int, int] = {}
+    on_stack: set[int] = set()
+    stack: list[int] = []
+    of: dict[int, int] = {}
+    members: list[list[int]] = []
+    counter = 0
+    for root in nodes:
+        if root in index:
+            continue
+        work = [(root, iter(_successors(graph, root)))]
+        index[root] = low[root] = counter
+        counter += 1
+        stack.append(root)
+        on_stack.add(root)
+        while work:
+            node, children = work[-1]
+            advanced = False
+            for child in children:
+                if child not in index:
+                    index[child] = low[child] = counter
+                    counter += 1
+                    stack.append(child)
+                    on_stack.add(child)
+                    work.append((child, iter(_successors(graph, child))))
+                    advanced = True
+                    break
+                if child in on_stack:
+                    low[node] = min(low[node], index[child])
+            if advanced:
+                continue
+            work.pop()
+            if work:
+                parent = work[-1][0]
+                low[parent] = min(low[parent], low[node])
+            if low[node] == index[node]:
+                component: list[int] = []
+                while True:
+                    member = stack.pop()
+                    on_stack.discard(member)
+                    of[member] = len(members)
+                    component.append(member)
+                    if member == node:
+                        break
+                members.append(component)
+    cyclic = [
+        len(component) > 1 or component[0] in _successors(graph, component[0])
+        for component in members
+    ]
+    # Tarjan emits a component after everything it reaches: reverse for topological order
+    return _Sccs(of, members, cyclic, list(reversed(range(len(members)))))
+
+
+# --- best path ---------------------------------------------------------------
+
+# A state describes the stat's possible values at a point: start + a along paths
+# with no absolute set, or b along paths with one. For the high pass both are
+# maximums; for the low pass, minimums.
+
+
+@dataclass(frozen=True)
+class _Mode:
+    none: float  # the empty value: -inf for high, +inf for low
+    better: Callable[[float, float], float]  # max for high, min for low
+    grows: Callable[[float], bool]  # a step that moves the value the wrong way in a loop
+    pick: int  # index of the set effect's bound: 2 (high) for high, 1 (low) for low
+
+
+_HIGH = _Mode(-math.inf, max, lambda d: d > 0, 2)
+_LOW = _Mode(math.inf, min, lambda d: d < 0, 1)
+
+
+class _Analysis:
+    def __init__(self, graph: _Graph, sccs: _Sccs):
+        self.graph = graph
+        self.sccs = sccs
+
+    def path_range(
+        self, stat: str, effects: dict[int, _Effect], start: int | float, scene: str
+    ) -> PathRange:
+        results: list[int | float | None] = []
+        code, detail = None, ""
+        for mode in (_HIGH, _LOW):
+            try:
+                a, b = self._propagate(self.graph.entry, effects, mode, {EXIT, RETURN}, {})
+            except _Unbounded as e:
+                results.append(None)
+                code, detail = LOOP, f"{scene}:{self.graph.lines[e.line].number}"
+                continue
+            except _Unclear:
+                return PathRange(None, None, FLOW, f"{scene}: recursive *gosub")
+            value = mode.better(start + a, b)
+            results.append(None if math.isinf(value) else _tidy(value))
+            if results[-1] is None and code is None:
+                code, detail = FLOW, f"{scene}: no path reaches the end of the scene"
+        return PathRange(results[0], results[1], code, detail)
+
+    def _propagate(
+        self,
+        start: int,
+        effects: dict[int, _Effect],
+        mode: _Mode,
+        sinks: set[int],
+        memo: dict[int, tuple[float, float] | None],
+    ) -> tuple[float, float]:
+        """Combined state at `sinks` over all paths from `start` (a=0, no set yet)."""
+        sccs = self.sccs
+        states: dict[int, tuple[float, float]] = {sccs.of[start]: (0.0, mode.none)}
+        result = (mode.none, mode.none)
+        for component in sccs.order:
+            if component not in states:
+                continue
+            a, b = states[component]
+            members = sccs.members[component]
+            if sccs.cyclic[component]:
+                for node in members:
+                    effect = effects.get(node)
+                    if effect and effect[0] == "add" and mode.grows(effect[1]):
+                        raise _Unbounded(node)
+                    if effect and effect[0] == "set":
+                        b = mode.better(b, effect[mode.pick])
+                    if node in self.graph.gosubs:
+                        sub_a, sub_b = self._call(node, effects, mode, memo)
+                        if mode.grows(sub_a):
+                            raise _Unbounded(node)
+                        b = mode.better(b, sub_b)
+            else:
+                node = members[0]
+                a, b = self._apply(node, effects, mode, memo, a, b)
+            if any(node in sinks for node in members):
+                result = (mode.better(result[0], a), mode.better(result[1], b))
+            for node in members:
+                for nxt in _successors(self.graph, node):
+                    target = sccs.of[nxt]
+                    if target == component:
+                        continue
+                    # into a subroutine that can end the scene: the state before the call
+                    into_call = (
+                        not sccs.cyclic[component]
+                        and self.graph.exit_calls.get(node) == nxt
+                        and nxt not in self.graph.succ.get(node, [])
+                    )
+                    state = states[component] if into_call else (a, b)
+                    entry = states.get(target)
+                    states[target] = (
+                        state
+                        if entry is None
+                        else (mode.better(entry[0], state[0]), mode.better(entry[1], state[1]))
+                    )
+        return result
+
+    def _apply(
+        self,
+        node: int,
+        effects: dict[int, _Effect],
+        mode: _Mode,
+        memo: dict[int, tuple[float, float] | None],
+        a: float,
+        b: float,
+    ) -> tuple[float, float]:
+        effect = effects.get(node)
+        if effect is not None:
+            if effect[0] == "add":
+                a, b = a + effect[1], b + effect[1]
+            else:
+                a, b = mode.none, effect[mode.pick]
+        if node in self.graph.gosubs:
+            sub_a, sub_b = self._call(node, effects, mode, memo)
+            a, b = a + sub_a, mode.better(b + sub_a, sub_b)
+        return a, b
+
+    def _call(
+        self,
+        node: int,
+        effects: dict[int, _Effect],
+        mode: _Mode,
+        memo: dict[int, tuple[float, float] | None],
+    ) -> tuple[float, float]:
+        """(a, b) of the subroutine a *gosub calls, from its label to a *return."""
+        label = self.graph.gosubs[node]
+        if label in memo:
+            found = memo[label]
+            if found is None:
+                raise _Unclear()
+            return found
+        memo[label] = None
+        found = self._propagate(label, effects, mode, {RETURN}, memo)
+        memo[label] = found
+        return found
+
+
+def _tidy(value: float) -> int | float:
+    return int(value) if float(value).is_integer() else value

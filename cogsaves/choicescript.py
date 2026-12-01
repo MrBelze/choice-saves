@@ -194,6 +194,20 @@ def condition(line: Line) -> str | None:
     return args
 
 
+def is_option(line: Line) -> bool:
+    """A choice option: "#text", "*if (c) #text", "*selectable_if (c) #text", or a
+    *hide_reuse/*disable_reuse/*allow_reuse prefix on one of those."""
+    if line.text.startswith("#"):
+        return True
+    command, args = unwrap(line)
+    if command in _REUSE:
+        return args.startswith("#")
+    if command in ("if", "selectable_if") and args.startswith("("):
+        end = matching_paren(args, 0)
+        return end is not None and args[end + 1 :].lstrip().startswith("#")
+    return False
+
+
 # --- values and *set --------------------------------------------------------
 
 

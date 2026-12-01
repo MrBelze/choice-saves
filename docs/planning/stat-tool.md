@@ -45,7 +45,7 @@ New, all under `cogsaves/`:
 | `asar.py` | T22 | `read_index(path) -> dict[str, AsarEntry]` and `read_file(path, entry) -> bytes`. Checks that the header and every offset are inside the file. Refuses unpacked paths that leave `app.asar.unpacked/`. |
 | `gamefiles.py` | T22 | `load_scenes(install_dir) -> GameSource(description, scenes)`, where `scenes` maps a scene name without `.txt` to its text. See "Finding scenes". |
 | `choicescript.py` | T23 | Line parser and `parse_game(scenes) -> Game`: declared stats, `scene_list`, played and unplayed scenes, one `SetOp` per `*set` on a declared stat, `ChartRow` records and game-level warnings. `classify_set()` is shared with `flow.py`. |
-| `flow.py` | T24 | Control flow of one scene. `start_ranges(scene, game) -> dict[stat, PathRange(high, low, reasons)]`. |
+| `flow.py` | T24 | Control flow of one scene. `start_ranges(game, scene="startup") -> dict[stat, PathRange(high, low, code, detail)]`. `high` or `low` is `None` when the path analysis cannot bound it; `code` says why (`loop`, `flow`, `expr`, `fairmath`) and the caller falls back to the sum. |
 | `statlimits.py` | T25, T28 | `suggest(game, start) -> dict[stat, Suggestion(kind, min, max, basis, reasons)]`, and in T28 `compare_config(config, suggestions, save_values) -> list[Finding]`. |
 | `statcli.py` | T26-T28 | Arguments, game and save lookup, the report table, `--draft` and the config check section. |
 | `cli.py` | T26 | If `argv[0] == "stats"`, runs `statcli.main(argv[1:])`, otherwise `gui.main(argv)`. Imports `gui` lazily, so `stats` needs no display. |
@@ -157,10 +157,11 @@ The tool builds a tree from the indentation, then a graph with one node per exec
 - `*choice`, `*fake_choice`: an edge to each `#` option. An option can be wrapped in `*if (c) #…`, `*selectable_if (c) #…`, `*hide_reuse`, `*disable_reuse` or `*allow_reuse`, or sit inside an `*if` block within the choice. The end of an option body goes past the choice block. This also covers `implicit_control_flow`.
 - `*goto L`: an edge to `*label L`. A missing label, `*goto {…}` or `*gotoref` makes the flow unclear.
 - `*gosub L`: one node whose effect is the best path from L to a `*return`, worked out once per label. Recursion makes the flow unclear.
-- `*finish`, `*goto_scene`, `*gosub_scene`, `*ending`, `*restart`, `*redirect_scene` and `*restore_game` end the path. A scene called by `*gosub_scene` is counted with the other scenes.
+- `*finish`, `*goto_scene`, `*ending`, `*restart`, `*redirect_scene`, `*restore_game` and `*restore_checkpoint` end the path, and so does the end of the file. `*gosub_scene` returns to the next line, so the path goes on; the called scene's changes are counted with the other scenes.
+- A `*gosub` whose subroutine can end the scene also leads into the subroutine, so paths that end there count too.
 - Conditions are ignored, so every branch counts as possible. Lines the start of the scene cannot reach are ignored.
 - Effects, for each stat that `startup.txt` changes: add d, absolute c, range [a, b]. An expression makes the stat's result unknown, and the stat falls back to the sum.
-- The tool finds strongly connected components without recursion, because the scene can be thousands of lines long. A cycle that contains a positive add makes the high value unbounded, and a negative add makes the low value unbounded. Either case falls back to the sum and gets the `loop` mark. Otherwise a max-plus pass and a min-plus pass in topological order give the high and low values, starting from the `*create` value.
+- The tool finds strongly connected components without recursion, because the scene can be thousands of lines long. A cycle that contains a positive add makes the high value unbounded, and a negative add makes the low value unbounded. Either case falls back to the sum and gets the `loop` mark. Inside a loop, steps that move the stat in the safe direction are left out, so the other bound can be one or more steps looser than the true value. Otherwise a max-plus pass and a min-plus pass in topological order give the high and low values, starting from the `*create` value.
 
 ## Limit rules (`statlimits.py`)
 
@@ -198,6 +199,7 @@ Game-level warnings cover computed `*set` and `*goto_scene` targets and missing 
 - Conditions are ignored. The sum over other scenes adds up branches that exclude each other, so caps are upper bounds and can be high.
 - Expressions are not evaluated (`*set faces (100 - delgados)`).
 - `*gosub` and `*gosub_scene` are counted once per static call site. Calls inside loops are not counted more often.
+- In the best path through `startup.txt`, steps inside a loop that move a stat in the safe direction are left out, so the bound on that side can be loose.
 - Computed targets (`*setref`, `{…}`, array indexes), `*create_array`, `*temp_array`, `@{}` and `*params` are not followed.
 - Save import (`*restore_game` and the save scenes of earlier books) is not followed, by design.
 - Fairmath with a computed amount is assumed to stay in 0-100.
@@ -267,4 +269,6 @@ The draft includes numeric stats with at least one fairmath, add or subtract op,
 Known before the tool exists, to be confirmed in T29 (Real-game check of the stats tool):
 
 - Book One adamr: the sum of `+1` steps is 27 and the config cap is 26.
+- Book One captainr: `startup.txt` has one `*choice` whose options give +2, +2 or +1 (lines 396, 406, 413). T19 added all three (+5); the best path gives +2. With the chapters' +3, the tool's max is 5 and the config's is 8. The live save's 6 does not contradict 5: the T17 check edited captainr from 2 to 4 (backup `2026-11-29_145206_2`), and play raised it from there.
+- Book Two and Three Friend counters: the best path through `startup.txt` gives adamf at most 7 in Book Two and 12 in Book Three, against +159 and +54 when every recap path is summed.
 - Book Two adamr, nater, felixr, masonr, verdar and teamunity: the suggestion is the `*create` value, because only an imported save changes them.
