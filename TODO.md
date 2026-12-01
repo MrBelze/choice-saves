@@ -87,7 +87,7 @@ House style:
 
 ### M08 — Wayhaven Chronicles: Book Three
 * outcome: The user can back up, restore and edit Wayhaven Chronicles: Book Three saves.
-* task_ids: [T21]
+* task_ids: [T21, T41]
 * notes: none
 
 ### M09 — Stats tool
@@ -670,6 +670,20 @@ House style:
 * done_when: `choice-saves stats wayhaven3` with imports_from set reports no limit differences for the stats T39 changed.
 * verify: `python3 -m pytest -q tests/test_statlimits.py tests/test_statcli.py tests/test_config.py -k import`
 * notes: Drafts also list stats only the import sets, such as Wayhaven adamr. The rule is in docs/planning/stat-tool.md (Imported saves).
+
+### T41 — Book Three personality and romance stats
+* milestone: M08
+* recommended_model: Claude Code / Opus
+* depends_on: [T40]
+* status: done
+* completed_on: 2026-12-01
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The Book Three editor lacks the personality pairs and romance counters that the game changes.
+* deliverable: games/wayhaven3.json with Personality and Romance groups, Team Player under Team as in Book Two, and limits from the stats tool with the Book Two import.
+* done_when: `choice-saves stats wayhaven3` reports that limits and save values match the config.
+* verify: `python3 -m pytest -q tests/test_config.py -k wayhaven3`
+* notes: verdabranch (a Verda story branch) and the story counters stay out; bobrp is Bobby's 0-3 level, read with bobex (love, friend or nothing), and allows 4 with the import.
 
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
