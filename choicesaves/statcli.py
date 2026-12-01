@@ -1,4 +1,4 @@
-"""`cog-saves stats`: a ChoiceScript game's stats, save values and suggested limits.
+"""`choice-saves stats`: a ChoiceScript game's stats, save values and suggested limits.
 
 Reads the game's scenes and a save; never writes a file. Works with a game
 config (games/<id>.json) or with only an install folder and a save folder.
@@ -443,7 +443,7 @@ def draft(report: Report, stats: list[str] | None = None) -> tuple[str, list[str
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="cog-saves stats",
+        prog="choice-saves stats",
         description=(
             "Show a ChoiceScript game's stats, save values and suggested limits. Reads files only."
         ),
@@ -470,7 +470,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         report = build_report(resolve(args))
     except (StatsError, ConfigError, GameFilesError, ChoiceScriptError) as e:
-        print(f"cog-saves stats: {e}", file=sys.stderr)
+        print(f"choice-saves stats: {e}", file=sys.stderr)
         return 1
     if args.draft:
         text, uncertain = draft(report, args.stat)

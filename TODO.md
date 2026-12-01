@@ -553,8 +553,8 @@ House style:
 * milestone: M10
 * recommended_model: Claude Code / Opus
 * depends_on: [T32]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: The launcher, the command names in help and error text, and the window title still say cog-saves and CoG Saves.

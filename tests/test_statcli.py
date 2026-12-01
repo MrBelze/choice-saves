@@ -200,7 +200,7 @@ def test_input_errors(game, tmp_path, capsys):
     code, _, err = run(capsys)
     assert (code, err) == (
         1,
-        "cog-saves stats: give a game id, or --game-dir for a game without a config\n",
+        "choice-saves stats: give a game id, or --game-dir for a game without a config\n",
     )
     code, _, err = run(capsys, "--game-dir", tmp_path / "nowhere")
     assert code == 1
@@ -242,7 +242,7 @@ def test_launcher_from_another_folder_without_tkinter(game, tmp_path):
     env["HOME"] = str(game.env.save_dir.parents[4])
     args = ["stats", "--game-dir", str(game.install), "--save-dir", str(game.env.save_dir)]
     result = subprocess.run(
-        [sys.executable, str(ROOT / "cog-saves"), *args],
+        [sys.executable, str(ROOT / "choice-saves"), *args],
         cwd=tmp_path,
         env=env,
         capture_output=True,

@@ -1,4 +1,4 @@
-"""Entry point: `cog-saves` opens the window, `cog-saves stats ...` prints a stats report."""
+"""Entry point: `choice-saves` opens the window, `choice-saves stats ...` prints a stats report."""
 
 from __future__ import annotations
 

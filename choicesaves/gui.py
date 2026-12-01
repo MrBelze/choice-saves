@@ -36,7 +36,7 @@ class App:
         self.game_state = "unknown"  # running / stopped / unknown
         self._poll_id: str | None = None
 
-        root.title("CoG Saves")
+        root.title("Choice Saves")
         root.minsize(720, 380)
         self._build()
         self.select_game(0)
@@ -446,7 +446,7 @@ def _fmt(value: int | float) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="cog-saves", description=__doc__)
+    parser = argparse.ArgumentParser(prog="choice-saves", description=__doc__)
     parser.add_argument(
         "--games-dir", type=Path, default=config_mod.GAMES_DIR, help="folder with game configs"
     )
@@ -456,7 +456,7 @@ def main(argv: list[str] | None = None) -> int:
         games = load_games(args.games_dir)
     except ConfigError as e:
         root.withdraw()
-        messagebox.showerror("CoG Saves", f"Cannot load game configs:\n\n{e}")
+        messagebox.showerror("Choice Saves", f"Cannot load game configs:\n\n{e}")
         return 1
     App(root, games)
     root.mainloop()
