@@ -595,8 +595,8 @@ House style:
 * milestone: M10
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T34]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: With the fallback, backups stay in a folder named after the old project.
