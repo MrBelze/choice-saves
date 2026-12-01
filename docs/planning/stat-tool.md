@@ -163,6 +163,7 @@ The tool builds a tree from the indentation, then a graph with one node per exec
 - `*finish`, `*goto_scene`, `*ending`, `*restart`, `*redirect_scene`, `*restore_game` and `*restore_checkpoint` end the path, and so does the end of the file. `*gosub_scene` returns to the next line, so the path goes on; the called scene's changes are counted with the other scenes.
 - A `*gosub` whose subroutine can end the scene also leads into the subroutine, so paths that end there count too.
 - Conditions are ignored, so every branch counts as possible. Lines the start of the scene cannot reach are ignored.
+- Guards still count on the low side (T31). After a guarded decrease, the low value is the higher of the path's value and the guard floor, and a loop whose decreases are all guarded is bounded by those floors. Inside a `*gosub` subroutine the stat's value is not known, so guards there are left out, which can only make the low value lower.
 - Effects, for each stat that `startup.txt` changes: add d, absolute c, range [a, b]. An expression makes the stat's result unknown, and the stat falls back to the sum.
 - The tool finds strongly connected components without recursion, because the scene can be thousands of lines long. A cycle that contains a positive add makes the high value unbounded, and a negative add makes the low value unbounded. Either case falls back to the sum and gets the `loop` mark. Inside a loop, steps that move the stat in the safe direction are left out, so the other bound can be one or more steps looser than the true value. Otherwise a max-plus pass and a min-plus pass in topological order give the high and low values, starting from the `*create` value.
 
@@ -208,7 +209,7 @@ Game-level warnings cover computed `*set` and `*goto_scene` targets and missing 
 - Numbers declared as quoted strings count as text.
 - Only Electron `app.asar` files, plain scene folders and `.txt.json` files are read. NW.js `package.nw`, single-file compiled HTML (`allScenes`) and encrypted builds are not.
 - On the stats screen, `${}` in labels is shown as written, definitions are ignored, and stats shown in other ways (plain text, pages chosen by `*if`) appear only when they are `*stat_chart` rows or conditions.
-- The best path through `startup.txt` ignores guards, so a guarded decrease there can give a min below its floor (Book Two adamf: −1 instead of 0). T31 fixes this.
+- In the best path through `startup.txt`, guards inside `*gosub` subroutines are left out, so a guarded decrease there can give a min below its floor.
 - Guards are found only as `and` parts of a condition with a literal number. A decrement in the `*else` branch of `*if stat <= 0`, or in an `*elseif` after `*if stat <= 0`, counts as unguarded.
 - Each subtract under a guard gets the guard's floor on its own. Two subtracts under one `*if stat > 0` can together go one step lower than the floor shown.
 
@@ -269,4 +270,4 @@ The draft includes numeric stats with at least one fairmath, add or subtract op,
 
 ## Real-game check (T29)
 
-The differences between the tool and `games/*.json` for the four games, each with a verdict and the scene lines behind it, are in `docs/evidence/T29-stats-tool-real-games.md`. In short: the tool is right for every difference except Book Two adamf's min, which led to T31 (Guard floors in the startup best path).
+The differences between the tool and `games/*.json` for the four games, each with a verdict and the scene lines behind it, are in `docs/evidence/T29-stats-tool-real-games.md`. In short: the tool is right for every difference except Book Two adamf's min, which T31 (Guard floors in the startup best path) fixed.

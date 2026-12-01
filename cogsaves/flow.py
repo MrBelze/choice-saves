@@ -61,7 +61,8 @@ class PathRange:
     detail: str = ""  # where, for the report
 
 
-# Effect of one line on one stat: ("add", d) or ("set", low, high)
+# Effect of one line on one stat: ("add", d, floor) or ("set", low, high). The floor is
+# the lowest value after a guarded decrease (see choicescript.SetOp.guard), else None.
 _Effect = tuple
 
 
@@ -107,7 +108,7 @@ def start_ranges(game: Game, scene: str = STARTUP) -> dict[str, PathRange]:
         for op in by_line.get(line.number, []):
             stats = effects.setdefault(op.stat, {})
             if op.kind == ADD and op.amount is not None:
-                stats[index] = ("add", op.amount)
+                stats[index] = ("add", op.amount, op.guard)
             elif op.kind == SET:
                 stats[index] = ("set", op.amount, op.amount)
             elif op.kind == RANGE:
@@ -363,7 +364,7 @@ class _Analysis:
         code, detail = None, ""
         for mode in (_HIGH, _LOW):
             try:
-                a, b = self._propagate(self.graph.entry, effects, mode, {EXIT, RETURN}, {})
+                a, b = self._propagate(self.graph.entry, effects, mode, {EXIT, RETURN}, {}, start)
             except _Unbounded as e:
                 results.append(None)
                 code, detail = LOOP, f"{scene}:{self.graph.lines[e.line].number}"
@@ -378,15 +379,21 @@ class _Analysis:
 
     def _propagate(
         self,
-        start: int,
+        entry: int,
         effects: dict[int, _Effect],
         mode: _Mode,
         sinks: set[int],
         memo: dict[int, tuple[float, float] | None],
+        start: int | float | None = None,
     ) -> tuple[float, float]:
-        """Combined state at `sinks` over all paths from `start` (a=0, no set yet)."""
+        """Combined state at `sinks` over all paths from node `entry` (a=0, no set yet).
+
+        `start` is the stat's value at `entry` when it is known (the scene's own pass).
+        Guard floors need it; subroutine summaries run without it and ignore guards,
+        which can only make the low value lower, never wrong the other way.
+        """
         sccs = self.sccs
-        states: dict[int, tuple[float, float]] = {sccs.of[start]: (0.0, mode.none)}
+        states: dict[int, tuple[float, float]] = {sccs.of[entry]: (0.0, mode.none)}
         result = (mode.none, mode.none)
         for component in sccs.order:
             if component not in states:
@@ -397,7 +404,10 @@ class _Analysis:
                 for node in members:
                     effect = effects.get(node)
                     if effect and effect[0] == "add" and mode.grows(effect[1]):
-                        raise _Unbounded(node)
+                        floor = _floor(effect, mode, start)
+                        if floor is None:
+                            raise _Unbounded(node)
+                        b = mode.better(b, floor)  # a guarded decrease stops at its floor
                     if effect and effect[0] == "set":
                         b = mode.better(b, effect[mode.pick])
                     if node in self.graph.gosubs:
@@ -407,7 +417,7 @@ class _Analysis:
                         b = mode.better(b, sub_b)
             else:
                 node = members[0]
-                a, b = self._apply(node, effects, mode, memo, a, b)
+                a, b = self._apply(node, effects, mode, memo, a, b, start)
             if any(node in sinks for node in members):
                 result = (mode.better(result[0], a), mode.better(result[1], b))
             for node in members:
@@ -438,11 +448,17 @@ class _Analysis:
         memo: dict[int, tuple[float, float] | None],
         a: float,
         b: float,
+        start: int | float | None = None,
     ) -> tuple[float, float]:
         effect = effects.get(node)
         if effect is not None:
             if effect[0] == "add":
                 a, b = a + effect[1], b + effect[1]
+                floor = _floor(effect, mode, start)
+                if floor is not None:
+                    low = mode.better(start + a, b)
+                    if not math.isinf(low):
+                        a, b = mode.none, max(low, floor)  # now a known value: keep it in b
             else:
                 a, b = mode.none, effect[mode.pick]
         if node in self.graph.gosubs:
@@ -468,6 +484,13 @@ class _Analysis:
         found = self._propagate(label, effects, mode, {RETURN}, memo)
         memo[label] = found
         return found
+
+
+def _floor(effect: _Effect, mode: _Mode, start: int | float | None) -> int | float | None:
+    """The guard floor that bounds the low value after this step, when it applies."""
+    if mode is _LOW and start is not None and effect[0] == "add" and effect[2] is not None:
+        return effect[2]
+    return None
 
 
 def _tidy(value: float) -> int | float:

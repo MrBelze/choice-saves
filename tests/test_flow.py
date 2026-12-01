@@ -189,3 +189,37 @@ def test_long_scene_without_recursion_limits():
     began = time.perf_counter()
     assert x_range(body) == (steps, steps, None)
     assert time.perf_counter() - began < 5
+
+
+# --- guard floors (T31) -----------------------------------------------------------
+
+
+def test_guarded_decrease_stops_at_its_floor():
+    assert x_range("*if x > 0\n\t*set x -1\n") == (0, 0, None)
+    assert x_range("*if (x >= 0)\n\t*set x -1\n") == (0, -1, None)
+    # the Book Two adamf shape: +1 steps that a path can skip, then a guarded -1
+    body = "*if y\n\t*set x +1\n*if y\n\t*set x +1\n*if (x > 0)\n\t*set x -1\n"
+    assert ranges(body)["x"] == PathRange(2, 0)
+
+
+def test_unguarded_steps_before_and_after_a_guard():
+    body = "*set x -1\n*if x > 0\n\t*set x -1\n*if x > 0\n\t*set x -1\n"
+    assert x_range(body, start=2) == (1, 0, None)
+    assert x_range("*if x > 0\n\t*set x -1\n*set x -1\n") == (-1, -1, None)
+
+
+def test_guard_floor_below_a_literal_set():
+    body = "*if y\n\t*set x 5\n*if x > 3\n\t*set x -2\n"
+    assert x_range(body) == (5, 0, None)
+
+
+def test_loop_with_only_guarded_decreases_is_bounded():
+    body = "*label top\n*if x > 0\n\t*set x -1\n*if y\n\t*goto top\n"
+    assert x_range(body, start=3) == (3, 0, None)
+
+
+def test_guards_inside_subroutines_are_still_ignored():
+    # Known gap: a subroutine's summary does not know the stat's value, so its guard is
+    # left out and the low value can be lower than the game allows (here -1, not 0).
+    body = "*gosub dec\n*finish\n*label dec\n*if x > 0\n\t*set x -1\n*return\n"
+    assert x_range(body) == (0, -1, None)

@@ -520,15 +520,15 @@ House style:
 * milestone: M09
 * recommended_model: Claude Code / Opus
 * depends_on: [T29]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: The best path through startup.txt ignores guards, so Book Two adamf gets a min of -1 although its only startup decrease is under *if (adamf > 0).
 * deliverable: cogsaves/flow.py applies a decrease's guard floor on the path, so a guarded decrease in startup.txt cannot take the low value below its floor.
 * done_when: `./cog-saves stats wayhaven2 --stat adamf` suggests a min of 0, and a test shows a guarded decrease in startup.txt stopping at its floor.
 * verify: `python3 -m pytest -q tests/test_flow.py tests/test_statlimits.py`, then `./cog-saves stats wayhaven2 --stat adamf --stat captainr`.
-* notes: Found in T29; captainr's min stays -1 because Book Two's chapter guards allow it. See docs/evidence/T29-stats-tool-real-games.md.
+* notes: Found in T29; guards inside *gosub subroutines in startup.txt are still left out, which can only lower the min. Across the four games only Book Two adamf's suggestion changed.
 
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game

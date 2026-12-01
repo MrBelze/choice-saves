@@ -73,7 +73,7 @@ The premade paths set the Friend counters in one of four alternatives each, for 
 
 ### adamf min: config 0, tool −1. Verdict: config
 
-The full recap's only decrease of adamf, `startup:3213 *set adamf -1`, is inside `startup:3212 *if (adamf > 0)`. adamf therefore cannot go below 0 there. The tool's best path ignores conditions, guards included, so it lets the path skip every `+1` and still take the `-1`. That is a tool error, now task T31. The same applies to `startup:2280 *set captainr -1`, which has floor 0, but there the chapter guards still allow −1, so the result does not change.
+The full recap's only decrease of adamf, `startup:3213 *set adamf -1`, is inside `startup:3212 *if (adamf > 0)`. adamf therefore cannot go below 0 there. The tool's best path ignores conditions, guards included, so it lets the path skip every `+1` and still take the `-1`. That is a tool error. T31 (Guard floors in the startup best path) fixed it on 2026-12-01: the suggestion is now 0 to 81. The same applies to `startup:2280 *set captainr -1`, which has floor 0, but there the chapter guards still allow −1, so the result does not change.
 
 ### Not changed by any played scene: adamr, felixr, masonr, nater, verdar, teamunity. Verdict: tool
 
