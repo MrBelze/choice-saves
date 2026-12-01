@@ -27,15 +27,15 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v7
+* plan_version: v8
 * plan_status: active
-* project_status: done
+* project_status: in_progress
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
 * updated_on: 2026-12-01
 * source_docs: [README.md, docs/planning/stat-tool.md, docs/planning/rename.md]
-* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, and a rename to Choice Saves.
+* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, and reachable caps from the stats tool.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -99,6 +99,11 @@ House style:
 * outcome: The window, launcher, package, docs, backup folder and repo folder use the name Choice Saves, and existing backups are still listed.
 * task_ids: [T32, T33, T34, T35, T36, T37]
 * notes: Names, the backup folder rule and the repo folder steps are in docs/planning/rename.md.
+
+### M11 — Reachable stat limits
+* outcome: The stats tool suggests limits a single playthrough can reach, not the sum of every change in every scene.
+* task_ids: [T38, T39]
+* notes: none
 
 ## TASKS
 ### T01 — Project setup
@@ -619,6 +624,34 @@ House style:
 * verify: `git -C ~/Projects/games/choice-saves worktree list` shows only paths under the new folder.
 * notes: The user ran the steps in docs/planning/rename.md. Plain `git worktree repair` missed the worktree that moved inside the repo, so it was repaired by its new path, and the doc now gives that form.
 
+### T38 — Best path through every played scene
+* milestone: M11
+* recommended_model: Claude Code / Opus
+* depends_on: [none]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The stats tool sums changes in scenes after startup, so branches that exclude each other add up and caps run high, as with Wayhaven Book Three sin at 14 instead of 7.
+* deliverable: Suggested limits that take the best single path through each played scene, as startup.txt already does, and chain the scenes in scene-list order.
+* done_when: `choice-saves stats wayhaven3 --stat sin` suggests 0 to 7.
+* verify: `python3 -m pytest -q tests/test_flow.py tests/test_statlimits.py`, with a synthetic scene whose exclusive choices each add 1 giving 1, not their sum.
+* notes: The sum rule and its gap are in docs/planning/stat-tool.md (Suggested limits, Known gaps); the sin trace by hand is in commit 6e5ee0b.
+
+### T39 — Recheck configs against the new limits
+* milestone: M11
+* recommended_model: Claude Code / Opus
+* depends_on: [T38]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The config limits checked in T29 were judged against summed suggestions, so some caps may be higher than the games can reach.
+* deliverable: docs/evidence/T39-reachable-limits.md with a verdict for every config limit that now differs from the suggestion, and games/*.json updated where the tool is right.
+* done_when: Every difference between games/*.json and the new suggestions for the four games has a verdict backed by scene lines.
+* verify: `./choice-saves stats <id>` config check for bloodmoney, wayhaven1, wayhaven2 and wayhaven3, and the live save values stay inside the new limits.
+* notes: Lowering a cap below a save value would block editing that save, so check save values first.
+
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
 * status: done
@@ -631,6 +664,7 @@ House style:
 * T08 and T09 run before the editor because their results can change the editor design.
 * T22-T25 build the stats analysis bottom-up and T26 prints it; T29 checks real games before T30 documents the results.
 * T32-T35 rename code and docs first; T36 moves the backups only after main has the fallback, and T37 renames the repo folder last because it moves every checkout.
+* T38 changes the tool before T39 rechecks the configs against it.
 
 ## DOC_GAPS
 * none
