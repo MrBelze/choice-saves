@@ -581,8 +581,8 @@ House style:
 * milestone: M10
 * recommended_model: Claude Code / Opus
 * depends_on: [T33, T34]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: The README and the stats planning doc still call the project CoG Saves and give cog-saves commands and paths.

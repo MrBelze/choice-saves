@@ -2,7 +2,7 @@
 
 Design for M09 (Stats tool), tasks T22 to T30 in `TODO.md`. Status: decided on 2026-12-01, not yet built.
 
-`cog-saves stats` reads a ChoiceScript game's scene files and a save. It lists every declared stat with its values and suggests a min and max for each. It can also draft the `stats` list for a `games/<id>.json` config and compare an existing config with its suggestions. It works for any ChoiceScript game, with or without a config, and it never writes a file.
+`choice-saves stats` reads a ChoiceScript game's scene files and a save. It lists every declared stat with its values and suggests a min and max for each. It can also draft the `stats` list for a `games/<id>.json` config and compare an existing config with its suggestions. It works for any ChoiceScript game, with or without a config, and it never writes a file.
 
 ## Decisions
 
@@ -38,7 +38,7 @@ In the index, a folder is `{"files": {name: entry}}`. A file is `{"size": int, "
 
 ## Modules
 
-New, all under `cogsaves/`:
+New, all under `choicesaves/`:
 
 | Module | Task | Role |
 |---|---|---|
@@ -52,7 +52,7 @@ New, all under `cogsaves/`:
 
 Changed:
 
-- `cog-saves` and `cogsaves/__main__.py` call `cogsaves.cli.main`. `cog-saves` and `cog-saves --games-dir X` keep working as before.
+- `choice-saves` and `choicesaves/__main__.py` call `choicesaves.cli.main`. `choice-saves` and `choice-saves --games-dir X` keep working as before.
 - `savefile.py` gets a public `read_stats(raw, file_name) -> dict`, a wrapper over `_load`. It does not run the byte-exact check; the editor still does.
 - `tests/conftest.py` gets `make_asar(path, files, unpacked=())`, which builds a small asar in `tmp_path`.
 - `tests/fixtures/testgame_scenes/*.txt`: hand-written synthetic scenes. They are not in `tests/fixtures/testgame/`, because `tests/test_restore.py` reads every entry next to the save folder as a file. They declare the stats in the existing synthetic save (chapter, forceful, devious, mystical, health, otavia and others) plus counters that cover each rule below. In that save, mystical is 35 in `state` and 41 in `statetemp`, which tests the Temp column.
@@ -74,11 +74,11 @@ Scenes are found by listing, never by name, because scene names differ per game 
 ## CLI
 
 ```
-cog-saves stats GAME_ID [--save-dir DIR] [--game-dir DIR] [--stat NAME]... [--all] [--draft] [--games-dir DIR]
-cog-saves stats --game-dir DIR [--save-dir DIR] [--prefix PREFIX] [--stat NAME]... [--all] [--draft]
+choice-saves stats GAME_ID [--save-dir DIR] [--game-dir DIR] [--stat NAME]... [--all] [--draft] [--games-dir DIR]
+choice-saves stats --game-dir DIR [--save-dir DIR] [--prefix PREFIX] [--stat NAME]... [--all] [--draft]
 ```
 
-- With a game id, the install folder is the config's `executable.parent` and the save folder is its `save_dir`. Both can be overridden. For example, `--save-dir ~/.local/share/cog-saves/<id>/<backup>/remote` reads a backup.
+- With a game id, the install folder is the config's `executable.parent` and the save folder is its `save_dir`. Both can be overridden. For example, `--save-dir ~/.local/share/choice-saves/<id>/<backup>/remote` reads a backup.
 - Without a config, the file prefix comes from the one file in the save folder named `<prefix>state` whose key line matches its name. If there is more than one, the error lists them and asks for `--prefix`. `--save-dir` is optional; without it, the value columns are empty.
 - The table shows every numeric declared stat. Stats-screen rows come first, in screen order, then stats that played scenes change or the config lists, A to Z. Other stats that no played scene changes go in one short list below the table. The Temp column is filled only where `statetemp` differs from `state`. `--all` adds text and true/false stats and the save keys that are not declared, such as `choice_*` and `sceneName`.
 - `--stat NAME` limits the report to the named stats and adds a "How the limits were found" section with each stat's kind and basis.
@@ -218,7 +218,7 @@ Game-level warnings cover computed `*set` and `*goto_scene` targets and missing 
 Blood Money, shortened. The values come from a hand scan of the real files and save on 2026-12-01, not from the tool.
 
 ```
-$ cog-saves stats bloodmoney
+$ choice-saves stats bloodmoney
 Blood Money (bloodmoney)
 Game files: ~/.local/share/Steam/steamapps/common/Blood Money/resources/app.asar (17 scenes, 12 played)
 Save:       ~/.local/share/Steam/userdata/<account id>/886180/remote (storePSbloodmoneyPS: state, statetemp)
@@ -239,7 +239,7 @@ chapter           -                                      0     11        0 to 11
 … more rows
 Not changed by played scenes (start = save value unless shown): accounts_save, addicthealth_save, …
 
-Config check (~/Projects/games/choice-of-games/games/bloodmoney.json)
+Config check (~/Projects/games/choice-saves/games/bloodmoney.json)
   Limits and save values match the config.
   On the stats screen but not configured: hotheaded, cutthroat, delgados, faces, election_ferro,
     chaos, ghosts_angry, ghosts_contained, addicthealth, attacksuccess, drinkblood, ch3cardgame,
@@ -255,7 +255,7 @@ Scenes used for limits: startup (best path); 1-casimira … 11-aftermath (sum)
 Not used: choicescript_description, choicescript_stats, choicescript_upgrade, savegame, screenshots
 ```
 
-`cog-saves stats bloodmoney --draft` prints a list that starts:
+`choice-saves stats bloodmoney --draft` prints a list that starts:
 
 ```
 [

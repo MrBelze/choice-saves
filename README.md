@@ -1,6 +1,6 @@
-# CoG Saves
+# Choice Saves
 
-A small desktop tool to back up, restore and edit saves for Choice of Games titles on this PC. It supports Blood Money (Steam app 886180), Wayhaven Chronicles: Book One (Steam app 800600), Wayhaven Chronicles: Book Two (Steam app 1233950) and Wayhaven Chronicles: Book Three (Steam app 2120320), all native Linux builds. Each game is described by one config file in `games/`; no game-specific values are in the code.
+A small desktop tool to back up, restore and edit saves for ChoiceScript games on this PC. It supports Blood Money (Steam app 886180), Wayhaven Chronicles: Book One (Steam app 800600), Wayhaven Chronicles: Book Two (Steam app 1233950) and Wayhaven Chronicles: Book Three (Steam app 2120320), all native Linux builds. Each game is described by one config file in `games/`; no game-specific values are in the code.
 
 What it does:
 
@@ -9,7 +9,7 @@ What it does:
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
 - **Delete** removes a backup after you confirm.
 - **Open save file** opens the main save (`state`) in the real save folder with your default app, for hand edits that Edit stats doesn't cover. Quit the game before you save changes, then use **Back up now** if you want to keep the result.
-- **Stats report** (`cog-saves stats`, on the command line) lists a ChoiceScript game's stats with their save values and suggests a min and max for each. It can draft the `stats` list for a game config and check an existing config. It works for any ChoiceScript game, with or without a config. See [Stats report](#stats-report).
+- **Stats report** (`choice-saves stats`, on the command line) lists a ChoiceScript game's stats with their save values and suggests a min and max for each. It can draft the `stats` list for a game config and check an existing config. It works for any ChoiceScript game, with or without a config. See [Stats report](#stats-report).
 
 Safety rules the code follows:
 
@@ -27,10 +27,10 @@ Safety rules the code follows:
 ## How to run it
 
 ```bash
-~/Projects/games/choice-of-games/cog-saves
+~/Projects/games/choice-saves/choice-saves
 ```
 
-The launcher works from any folder. From the project folder, `python3 -m cogsaves` also works.
+The launcher works from any folder. From the project folder, `python3 -m choicesaves` also works.
 
 ### Restore a backup
 
@@ -61,24 +61,24 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 
 ## Stats report
 
-`cog-saves stats` reads a game's scene files and a save and prints a report. With a game id it uses that game's config:
+`choice-saves stats` reads a game's scene files and a save and prints a report. With a game id it uses that game's config:
 
 ```bash
-~/Projects/games/choice-of-games/cog-saves stats wayhaven1
+~/Projects/games/choice-saves/choice-saves stats wayhaven1
 ```
 
 For a game without a config, give its install folder and, for save values, its save folder:
 
 ```bash
-~/Projects/games/choice-of-games/cog-saves stats --game-dir "$HOME/.local/share/Steam/steamapps/common/Blood Money" --save-dir ~/.local/share/Steam/userdata/<account id>/886180/remote
+~/Projects/games/choice-saves/choice-saves stats --game-dir "$HOME/.local/share/Steam/steamapps/common/Blood Money" --save-dir ~/.local/share/Steam/userdata/<account id>/886180/remote
 ```
 
-The tool finds the scenes inside `resources/app.asar` (Electron builds) or in a `scenes` folder, and the save files by the one `<prefix>state` file in the save folder. If there is more than one such file, add `--prefix`, for example `--prefix storePSbloodmoneyPS`. With a config, `--game-dir` and `--save-dir` override its folders, so `--save-dir ~/.local/share/cog-saves/<game id>/<backup>/remote` reads a backup instead of the live save.
+The tool finds the scenes inside `resources/app.asar` (Electron builds) or in a `scenes` folder, and the save files by the one `<prefix>state` file in the save folder. If there is more than one such file, add `--prefix`, for example `--prefix storePSbloodmoneyPS`. With a config, `--game-dir` and `--save-dir` override its folders, so `--save-dir ~/.local/share/choice-saves/<game id>/<backup>/remote` reads a backup instead of the live save.
 
 To see a few stats and how their limits were found:
 
 ```bash
-~/Projects/games/choice-of-games/cog-saves stats wayhaven2 --stat adamf --stat captainr
+~/Projects/games/choice-saves/choice-saves stats wayhaven2 --stat adamf --stat captainr
 ```
 
 ### What the report shows
@@ -94,7 +94,7 @@ To see a few stats and how their limits were found:
 ### Draft a config's stats list
 
 ```bash
-~/Projects/games/choice-of-games/cog-saves stats bloodmoney --draft
+~/Projects/games/choice-saves/choice-saves stats bloodmoney --draft
 ```
 
 This prints only a JSON `stats` list, one stat per line, ready to paste into `games/<id>.json`. It holds the numeric stats the game changes by fairmath (`%+`, `%-`) or by adding or subtracting, in stats-screen order and then A to Z, with the suggested limits rounded to whole numbers. A `label` is added only when the stats screen's name differs from the capitalized stat name. A note on the terminal names the entries with uncertain limits. Add `--stat` to draft exactly the stats you name.
@@ -134,7 +134,9 @@ The full rules and the parsing details are in [docs/planning/stat-tool.md](docs/
 
 ## Configuration
 
-Backups are stored in `~/.local/share/cog-saves/<game id>/<YYYY-MM-DD_HHMMSS>/`. Each holds `remote/`, an exact copy of the save files, and `backup.json`, which records the label, kind, chapter, source and changes, and each file's size, SHA-256 and mode.
+Backups are stored in `~/.local/share/choice-saves/<game id>/<YYYY-MM-DD_HHMMSS>/`. Each holds `remote/`, an exact copy of the save files, and `backup.json`, which records the label, kind, chapter, source and changes, and each file's size, SHA-256 and mode.
+
+Before the rename to Choice Saves, backups were stored in `~/.local/share/cog-saves`. While `~/.local/share/choice-saves` does not exist, the app uses the old folder instead, for the list and for new backups. If both exist, it uses the new one. See [docs/planning/rename.md](docs/planning/rename.md).
 
 ### Game config files
 
@@ -161,26 +163,27 @@ To add a game:
 
 | Path | Contents |
 |---|---|
-| `cog-saves` | Launcher script. |
+| `choice-saves` | Launcher script. |
 | `games/` | One config file per game. |
-| `cogsaves/config.py` | Loads and checks game configs. |
-| `cogsaves/savefile.py` | Reads and rewrites save files; keeps each value's JSON type. |
-| `cogsaves/fsutil.py` | Atomic writes with read-back, hashes, flat folder reads. |
-| `cogsaves/backups.py` | Create, list, verify and delete backups. |
-| `cogsaves/gamecheck.py` | Running check by executable. |
-| `cogsaves/restore.py` | Restore. The only code that writes to a save folder. |
-| `cogsaves/editor.py` | Builds edited backups. |
-| `cogsaves/gui.py` | Tkinter window and Edit stats dialog. Calls the modules above. |
-| `cogsaves/cli.py` | Entry point: `stats` goes to the stats report, anything else opens the window. |
-| `cogsaves/statcli.py` | The `cog-saves stats` command: report, draft and config check. |
-| `cogsaves/asar.py` | Reads Electron `app.asar` archives. |
-| `cogsaves/gamefiles.py` | Finds and reads a game's scene files in its install folder. |
-| `cogsaves/choicescript.py` | Parses scenes: declared stats, played scenes, stat changes and the stats screen. |
-| `cogsaves/flow.py` | Best single path through `startup.txt`, for start values. |
-| `cogsaves/statlimits.py` | Suggested limits, uncertainty reasons and the config check. |
+| `choicesaves/config.py` | Loads and checks game configs. |
+| `choicesaves/savefile.py` | Reads and rewrites save files; keeps each value's JSON type. |
+| `choicesaves/fsutil.py` | Atomic writes with read-back, hashes, flat folder reads. |
+| `choicesaves/backups.py` | Create, list, verify and delete backups. |
+| `choicesaves/gamecheck.py` | Running check by executable. |
+| `choicesaves/restore.py` | Restore. The only code that writes to a save folder. |
+| `choicesaves/editor.py` | Builds edited backups. |
+| `choicesaves/gui.py` | Tkinter window and Edit stats dialog. Calls the modules above. |
+| `choicesaves/cli.py` | Entry point: `stats` goes to the stats report, anything else opens the window. |
+| `choicesaves/statcli.py` | The `choice-saves stats` command: report, draft and config check. |
+| `choicesaves/asar.py` | Reads Electron `app.asar` archives. |
+| `choicesaves/gamefiles.py` | Finds and reads a game's scene files in its install folder. |
+| `choicesaves/choicescript.py` | Parses scenes: declared stats, played scenes, stat changes and the stats screen. |
+| `choicesaves/flow.py` | Best single path through `startup.txt`, for start values. |
+| `choicesaves/statlimits.py` | Suggested limits, uncertainty reasons and the config check. |
 | `tests/` | pytest tests and small synthetic fixtures, including a made-up game in `tests/fixtures/testgame_scenes/`. |
 | `docs/evidence/` | Results of the in-game checks and of the stats report's check against the real games. |
 | `docs/planning/stat-tool.md` | Design of the stats report: parsing rules, limit rules and known gaps. |
+| `docs/planning/rename.md` | Old and new names from the rename to Choice Saves, and how old backups are found. |
 | `reference/` | Gitignored. Local copies of real saves and Steam files for comparison. Never commit it. |
 | `TODO.md` | Task plan and status. |
 
