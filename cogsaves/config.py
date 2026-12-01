@@ -174,8 +174,8 @@ def _load_stats(raw: object, where: str) -> tuple[StatSpec, ...]:
 
 
 def load_games(games_dir: Path = GAMES_DIR) -> list[GameConfig]:
-    """Load every games/*.json, sorted by display name. Any bad file raises."""
+    """Load every games/*.json, sorted by file name (game id). Any bad file raises."""
     paths = sorted(Path(games_dir).glob("*.json"))
     if not paths:
         raise ConfigError(f"{games_dir}: no game config files found")
-    return sorted((load_game(p) for p in paths), key=lambda g: g.name.lower())
+    return [load_game(p) for p in paths]

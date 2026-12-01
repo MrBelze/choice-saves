@@ -27,13 +27,13 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v4
+* plan_version: v5
 * plan_status: active
 * project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
-* updated_on: 2026-11-30
+* updated_on: 2026-12-01
 * source_docs: [README.md]
 * notes: Blood Money first, then more games, each as one config file.
 
@@ -83,6 +83,11 @@ House style:
 ### M07 — Wayhaven Chronicles: Book Two
 * outcome: The user can back up, restore and edit Wayhaven Chronicles: Book Two saves, with the editor's stats shown in named groups.
 * task_ids: [T20]
+* notes: none
+
+### M08 — Wayhaven Chronicles: Book Three
+* outcome: The user can back up, restore and edit Wayhaven Chronicles: Book Three saves.
+* task_ids: [T21]
 * notes: none
 
 ## TASKS
@@ -365,6 +370,20 @@ House style:
 * done_when: Loading the Book Two config gives the 21 stats in sorted groups, and Edit stats shows one heading above each group.
 * verify: `python3 -m pytest -q tests/test_config.py tests/test_gui.py`, then read the live Book Two state file against the config limits.
 * notes: Limits are the Book One cap plus Book Two's chapter increases; captainr's min is -1 because Book Two guards its -1 steps with >= 0. Steam Cloud is on for Book Two, so restores there are untested.
+
+### T21 — Wayhaven Book Three config
+* milestone: M08
+* recommended_model: Claude Code / Opus
+* depends_on: [T20]
+* status: done
+* completed_on: 2026-12-01
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The user wants to manage Wayhaven Chronicles: Book Three saves and edit the same grouped stats as Book Two, without Team Player.
+* deliverable: games/wayhaven3.json with 20 grouped, labelled stats whose limits fit Book Three's scenes, and the game list sorted by game id so the books stay in order.
+* done_when: Loading the Book Three config gives the 20 stats in sorted groups, and the live Book Three save values are inside its limits.
+* verify: `python3 -m pytest -q tests/test_config.py`, then read the live Book Three state and statetemp files against the config limits.
+* notes: Limits are the Book Two cap plus Book Three's chapter increases; the only -1 steps are guarded with >= 1. Team Player is left out because it is one side of an opposed pair, and Steam Cloud is on, so restores are untested.
 
 ## DEFERRED_ITEMS
 

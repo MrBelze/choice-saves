@@ -25,8 +25,14 @@ def valid():
     }
 
 
-def test_bundled_configs_load_sorted_by_name():
-    assert [g.id for g in load_games()] == ["bloodmoney", "wayhaven1", "wayhaven2"]
+def test_bundled_configs_load_sorted_by_id():
+    assert [g.id for g in load_games()] == ["bloodmoney", "wayhaven1", "wayhaven2", "wayhaven3"]
+
+
+def test_games_sorted_by_file_name_not_display_name(tmp_path):
+    write(tmp_path, {**valid(), "name": "Zebra"}, name="a.json")
+    write(tmp_path, {**valid(), "name": "Aardvark"}, name="b.json")
+    assert [g.id for g in load_games(tmp_path)] == ["a", "b"]
 
 
 def bundled(game_id):
@@ -118,6 +124,46 @@ def test_wayhaven2_config_loads(fake_home):
     assert g.stat("mothernewr").label == "Mother (Current)"
     assert g.stat("deduction").label == "Deduction/Know"
     assert g.stat("adamr").label == "Ava du Mortain Flirt"
+
+
+def test_wayhaven3_config_loads(fake_home):
+    g = bundled("wayhaven3")
+    assert g.name == "Wayhaven Chronicles: Book Three"
+    assert g.save_dir == fake_home / ".local/share/Steam/userdata/<account id>/2120320/remote"
+    assert g.executable.name == "WayhavenChronicles3"
+    assert g.file_name("state") == "storePSwayhaven3PSstate"
+    assert g.main_save == "state"
+    assert g.edit_saves == ("state", "statetemp")
+    assert g.chapter_stat == "sceneName"
+    assert [(s.group, s.name, s.min, s.max) for s in g.stats] == [
+        ("Flirt", "adamr", 0, 26),
+        ("Flirt", "felixr", 0, 19),
+        ("Flirt", "masonr", 0, 19),
+        ("Flirt", "nater", 0, 27),
+        ("Friend", "adamf", 0, 126),
+        ("Friend", "felixf", 0, 186),
+        ("Friend", "masonf", 0, 181),
+        ("Friend", "natef", 0, 181),
+        ("Relations", "agency", 0, 41),
+        ("Relations", "bobbynewr", 0, 30),
+        ("Relations", "captainr", -1, 26),
+        ("Relations", "mayor", 0, 17),
+        ("Relations", "motherr", 0, 10),
+        ("Relations", "mothernewr", 0, 100),
+        ("Relations", "verdar", 0, 13),
+        ("Skills", "combat", 0, 100),
+        ("Skills", "deduction", 0, 100),
+        ("Skills", "people", 0, 100),
+        ("Skills", "science", 0, 100),
+        ("Team", "teamunity", 0, 100),
+    ]
+    keys = [(s.group.lower(), s.label.lower()) for s in g.stats]
+    assert keys == sorted(keys)
+    assert g.stat("agency").label == "Agency"
+    assert g.stat("bobbynewr").label == "Bobby"
+    assert g.stat("mothernewr").label == "Mother (Current)"
+    assert g.stat("people").label == "People/Psychology"
+    assert g.stat("natef").label == "Natalie Sewell Friend"
 
 
 def test_valid_config_expands_home(tmp_path, fake_home):
