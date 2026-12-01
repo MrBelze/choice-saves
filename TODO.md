@@ -27,15 +27,15 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v6
+* plan_version: v7
 * plan_status: active
-* project_status: done
+* project_status: in_progress
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
 * updated_on: 2026-12-01
-* source_docs: [README.md, docs/planning/stat-tool.md]
-* notes: Blood Money first, then more games, each as one config file, then a read-only tool that finds a game's stats and limits.
+* source_docs: [README.md, docs/planning/stat-tool.md, docs/planning/rename.md]
+* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, and a rename to Choice Saves.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -94,6 +94,11 @@ House style:
 * outcome: The user can list any ChoiceScript game's stats with save values and suggested limits, draft a config stats list and check a config, without any file being written.
 * task_ids: [T22, T23, T24, T25, T26, T27, T28, T29, T30, T31]
 * notes: Rules, parsing details and known gaps are in docs/planning/stat-tool.md.
+
+### M10 — Rename to Choice Saves
+* outcome: The window, launcher, package, docs, backup folder and repo folder use the name Choice Saves, and existing backups are still listed.
+* task_ids: [T32, T33, T34, T35, T36, T37]
+* notes: Names, the backup folder rule and the repo folder steps are in docs/planning/rename.md.
 
 ## TASKS
 ### T01 — Project setup
@@ -530,17 +535,102 @@ House style:
 * verify: `python3 -m pytest -q tests/test_flow.py tests/test_statlimits.py`, then `./cog-saves stats wayhaven2 --stat adamf --stat captainr`.
 * notes: Found in T29; guards inside *gosub subroutines in startup.txt are still left out, which can only lower the min. Across the four games only Book Two adamf's suggestion changed.
 
+### T32 — Rename the Python package
+* milestone: M10
+* recommended_model: Claude Code / Opus
+* depends_on: [none]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The Python package is named cogsaves after a company, although the code reads any ChoiceScript game.
+* deliverable: The package is choicesaves/, the tests and the launcher import it by that name, and temp files start with .choicesaves-.
+* done_when: `python3 -m choicesaves stats bloodmoney` prints the Blood Money report and no Python file imports cogsaves.
+* verify: `grep -rn cogsaves --include='*.py' . cog-saves` prints nothing, and `python3 -m pytest -q tests/test_backups.py` checks the temp prefix.
+* notes: none
+
+### T33 — Rename the launcher and shown names
+* milestone: M10
+* recommended_model: Claude Code / Opus
+* depends_on: [T32]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The launcher, the command names in help and error text, and the window title still say cog-saves and CoG Saves.
+* deliverable: A choice-saves launcher, choice-saves and choice-saves stats in help and error text, and Choice Saves as the window and message box title.
+* done_when: `./choice-saves stats bloodmoney` prints the report from another folder, and `./choice-saves` opens a window titled Choice Saves.
+* verify: `python3 -m pytest -q tests/test_statcli.py tests/test_gui.py`, then `xwininfo -root -tree | grep "Choice Saves"` while the window is open.
+* notes: none
+
+### T34 — Backup folder with fallback to the old one
+* milestone: M10
+* recommended_model: Claude Code / Opus
+* depends_on: [T32]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The existing backups live in ~/.local/share/cog-saves and must still be listed, restored and edited after the rename.
+* deliverable: The backup root is ~/.local/share/choice-saves, or ~/.local/share/cog-saves while only that folder exists.
+* done_when: With only ~/.local/share/cog-saves present, the window lists the existing backups for all four games.
+* verify: `python3 -m pytest -q tests/test_config.py`, plus hash and mtime snapshots of the backup folder and the four save folders that are identical before and after.
+* notes: The rule is in docs/planning/rename.md.
+
+### T35 — Docs use the new name
+* milestone: M10
+* recommended_model: Claude Code / Opus
+* depends_on: [T33, T34]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The README and the stats planning doc still call the project CoG Saves and give cog-saves commands and paths.
+* deliverable: README.md and docs/planning/stat-tool.md use Choice Saves, choice-saves, choicesaves/, the new repo path and the backup folder rule.
+* done_when: A search for cog-saves, cogsaves and CoG Saves in README.md and docs/planning/stat-tool.md finds only lines about the old backup folder.
+* verify: Run each README example command, from the old repo folder until T37 is done.
+* notes: Evidence files and done tasks keep the old name because they record what was run then.
+
+### T36 — Move the backup folder
+* milestone: M10
+* recommended_model: Claude Code / Opus with the user
+* depends_on: [T34]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: With the fallback, backups stay in a folder named after the old project.
+* deliverable: ~/.local/share/cog-saves renamed to ~/.local/share/choice-saves, and docs/evidence/T36-backup-folder-move.md.
+* done_when: ~/.local/share/choice-saves holds every backup with unchanged hashes, and the window lists them.
+* verify: A size and SHA-256 list of every file before and after the move, and verify_backup on each backup.
+* notes: Only on the user's explicit yes, and only once main has T34, so the old launcher never runs against the moved folder. The fallback code stays.
+
+### T37 — Rename the repo folder
+* milestone: M10
+* recommended_model: Claude Code / Opus with the user
+* depends_on: [T35]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The repo folder ~/Projects/games/choice-of-games still names a company.
+* deliverable: The repo at ~/Projects/games/choice-saves, with its git worktrees and Claude Code project data moved along.
+* done_when: `~/Projects/games/choice-saves/choice-saves stats bloodmoney` prints the report and `git status` there is clean.
+* verify: `git -C ~/Projects/games/choice-saves worktree list` shows only paths under the new folder.
+* notes: The user runs the steps in docs/planning/rename.md with every Claude session in the repo closed, because moving the folder breaks a running session.
+
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
-* status: deferred
+* status: done
 * reason: The repo folder, cogsaves package, cog-saves launcher and README are named for Choice of Games although the project targets any ChoiceScript game, and the rename is kept apart from the stats tool.
 * revisit_after: M09 is done.
-* notes: Must cover how existing backups in ~/.local/share/cog-saves are found after the rename.
+* notes: Promoted to M10 (T32-T37); T34 keeps existing backups in ~/.local/share/cog-saves visible after the rename.
 
 ## ORDERING_NOTES
 * Backup and restore come first because the in-game checks need a working restore.
 * T08 and T09 run before the editor because their results can change the editor design.
 * T22-T25 build the stats analysis bottom-up and T26 prints it; T29 checks real games before T30 documents the results.
+* T32-T35 rename code and docs first; T36 moves the backups only after main has the fallback, and T37 renames the repo folder last because it moves every checkout.
 
 ## DOC_GAPS
 * none
