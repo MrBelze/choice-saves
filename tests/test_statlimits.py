@@ -1,0 +1,172 @@
+from pathlib import Path
+
+from cogsaves.choicescript import parse_game
+from cogsaves.gamefiles import load_scenes
+from cogsaves.statlimits import CONSTANT, COUNTER, FAIRMATH_KIND, UNKNOWN, suggest
+
+FIXTURE = Path(__file__).parent / "fixtures/testgame_scenes"
+
+
+def limits(startup: str, chapter: str = "", **scenes: str):
+    """Suggestions for a game: startup (with *create lines), then one played chapter."""
+    head = "*scene_list\n\tstartup\n\tch1\n"
+    return suggest(parse_game({"startup": head + startup, "ch1": chapter, **scenes}))
+
+
+def summary(s):
+    return (s.kind, s.min, s.max, s.codes)
+
+
+def test_fixture_game():
+    result = suggest(parse_game(load_scenes(FIXTURE).scenes))
+    assert {name: summary(s) for name, s in result.items()} == {
+        "chapter": (COUNTER, 0, 3, ()),
+        "forceful": (FAIRMATH_KIND, 0, 100, ()),  # the cheats page is not played
+        "devious": (FAIRMATH_KIND, 0, 100, ()),
+        "mystical": (FAIRMATH_KIND, 0, 100, ()),
+        "health": (FAIRMATH_KIND, 0, 100, ("mixed",)),
+        "otavia": (FAIRMATH_KIND, 0, 100, ()),
+        # startup best path 5, *input_number up to 10, +1 later; guards give -1
+        "trust": (COUNTER, -1, 11, ()),
+        "rival": (COUNTER, -1, 6, ("unguarded",)),
+        "favor": (COUNTER, -1, 5, ("amount", "subroutine", "unguarded")),
+        "gold": (UNKNOWN, 10, 10, ("other", "shadow")),
+        "mood": (FAIRMATH_KIND, 0, 100, ("amount",)),
+        "legacy": (UNKNOWN, 0, 0, ("type",)),
+        "level": (UNKNOWN, 1, 1, ("expr",)),
+        "bonus_points": (COUNTER, 0, 4, ("subroutine",)),
+    }
+    assert "seen_intro" not in result and "name" not in result  # not numeric
+    assert result["trust"].basis == "max 11 = set to 10 + increases 1; min -1 = guard floor -1"
+    assert result["favor"].basis == "max 5 = start 0 + increases 5; min -1 = start 0 - decreases 1"
+
+
+# --- fairmath -----------------------------------------------------------------
+
+
+def test_fairmath():
+    s = limits("*create x 20\n", "*set x %+10\n*set x %-30\n*set x 50\n")["x"]
+    assert summary(s) == (FAIRMATH_KIND, 0, 100, ())
+    assert s.basis == "fairmath"
+
+
+def test_fairmath_mixed_with_plain_steps_or_outside_values():
+    assert limits("*create x 20\n", "*set x %+10\n*set x +5\n")["x"].codes == ("mixed",)
+    assert limits("*create x 20\n", "*set x %+10\n*set x 150\n")["x"].codes == ("mixed",)
+    assert limits("*create x 20\n", "*set x %+10\n*rand x 0 200\n")["x"].codes == ("mixed",)
+    s = limits("*create x 120\n", "*set x %-10\n")["x"]
+    assert s.codes == ("mixed",)
+    assert s.reasons[0].text == "start value 120 is outside 0 to 100"
+
+
+def test_fairmath_reason_texts():
+    s = limits("*create x 20\n", "*set x %+10\n*set x +5\n")["x"]
+    assert s.reasons[0].text == (
+        'fairmath plus 1 plain step or set ("*set x +5" at ch1:2); 0 to 100 assumed'
+    )
+    s = limits("*create x 0\n", "*set x %+10\n*set x (100 - y)\n*create y 0\n")["x"]
+    assert s.codes == ("expr",)
+    assert s.reasons[0].text == 'set from an expression 1 time (first at ch1:2: "*set x (100 - y)")'
+
+
+# --- counters -------------------------------------------------------------------
+
+
+def test_increases_are_summed_in_chapters():
+    s = limits("*create x 2\n", "*choice\n\t#A\n\t\t*set x +1\n\t#B\n\t\t*set x +3\n")["x"]
+    assert summary(s) == (COUNTER, 2, 6, ())
+    assert s.basis == "max 6 = start 2 + increases 4; min 2 = start 2"
+
+
+def test_guarded_decreases():
+    chapter = "*set x +4\n*if x > 0\n\t*set x -1\n*if (x >= 0)\n\t*set x -1\n"
+    s = limits("*create x 0\n", chapter)["x"]
+    assert summary(s) == (COUNTER, -1, 4, ())
+    assert s.basis == "max 4 = start 0 + increases 4; min -1 = guard floor -1"
+    only_above_zero = limits("*create x 0\n", "*set x +2\n*if x > 0\n\t*set x -1\n")["x"]
+    assert summary(only_above_zero) == (COUNTER, 0, 2, ())
+
+
+def test_unguarded_decreases_subtract_everything():
+    chapter = "*set x +2\n*if x > 0\n\t*set x -1\n*if y\n\t*set x -2\n"
+    s = limits("*create x 3\n*create y 0\n", chapter)["x"]
+    assert summary(s) == (COUNTER, 0, 5, ("unguarded",))
+    assert s.basis == "max 5 = start 3 + increases 2; min 0 = start 3 - decreases 3"
+    assert s.reasons[0].text == (
+        '1 decrease with no "x > n" guard (first at ch1:5); min is the start minus all decreases'
+    )
+
+
+def test_literal_sets_and_ranges():
+    s = limits("*create x 1\n", "*set x 10\n*set x +1\n*set x 0\n")["x"]
+    assert summary(s) == (COUNTER, 0, 11, ())
+    assert s.basis == "max 11 = set to 10 + increases 1; min 0 = set to 0"
+    s = limits("*create x 5\n", "*input_number x 1 20\n")["x"]
+    assert summary(s) == (COUNTER, 1, 20, ())  # literal bounds are exact
+
+
+def test_fairmath_in_a_subroutine_is_not_marked():
+    s = limits("*create x 0\n", "*gosub f\n*gosub f\n*finish\n*label f\n*set x %+5\n*return\n")
+    assert summary(s["x"]) == (FAIRMATH_KIND, 0, 100, ())
+
+
+def test_subroutines_count_per_call_site():
+    chapter = "*gosub add\n*gosub add\n*gosub_scene sub\n*finish\n*label add\n*set x +2\n*return\n"
+    s = limits("*create x 0\n", chapter, sub="*set x +1\n*return\n")
+    assert summary(s["x"]) == (COUNTER, 0, 5, ("subroutine",))
+
+
+def test_start_comes_from_the_best_path_through_startup():
+    startup = (
+        "*create x 0\n*choice\n\t#Full recap\n\t\t*set x +3\n\t\t*finish\n"
+        "\t#Short recap\n\t\t*set x +5\n\t\t*finish\n\t#Premade\n\t\t*set x -1\n\t\t*finish\n"
+    )
+    s = limits(startup, "*set x +2\n")["x"]
+    assert summary(s) == (COUNTER, -1, 7, ())
+    assert s.basis == "max 7 = 5 after startup + increases 2; min -1 = -1 after startup"
+
+
+def test_startup_loop_falls_back_to_the_sum():
+    startup = (
+        "*create x 0\n*label menu\n*set x +1\n*choice\n\t#Again\n\t\t*goto menu\n"
+        "\t#Go\n\t\t*finish\n"
+    )
+    s = limits(startup, "*set x +2\n")["x"]
+    # high is unbounded on the path, so startup's +1 is summed; low keeps the path value
+    assert summary(s) == (COUNTER, 0, 3, ("loop",))
+    assert s.reasons[0].text == "startup (loop at startup:6): its changes are summed instead"
+    assert s.basis == "max 3 = start 0 + increases 3; min 0 = start 0"
+
+
+def test_startup_with_unclear_flow_falls_back_to_the_sum():
+    s = limits("*create x 0\n*set x +1\n*goto {where}\n", "*set x +2\n")["x"]
+    assert summary(s) == (COUNTER, 0, 3, ("flow",))
+
+
+def test_startup_expression_is_one_reason():
+    s = limits("*create x 0\n*create y 0\n*set x +1\n*set x (y)\n", "*set x +2\n")["x"]
+    assert summary(s) == (COUNTER, 0, 3, ("expr",))
+
+
+# --- constant and unknown ----------------------------------------------------------
+
+
+def test_constant_stats():
+    s = limits("*create x 7\n", "", screenshots="*set x 99\n")["x"]
+    assert summary(s) == (CONSTANT, 7, 7, ())
+    assert s.basis == "not changed by this game's scenes (may come from an imported save)"
+
+
+def test_unknown_stats():
+    assert summary(limits("*create x 7\n*create y 0\n", "*set x (y)\n")["x"]) == (
+        UNKNOWN,
+        7,
+        7,
+        ("expr",),
+    )
+    assert summary(limits("*create x 7\n", '*set x "high"\n')["x"]) == (UNKNOWN, 7, 7, ("type",))
+
+
+def test_float_values_stay_numbers():
+    s = limits("*create x 0.5\n", "*set x +1.5\n")["x"]
+    assert (s.min, s.max) == (0.5, 2)

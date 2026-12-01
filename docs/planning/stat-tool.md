@@ -46,7 +46,7 @@ New, all under `cogsaves/`:
 | `gamefiles.py` | T22 | `load_scenes(install_dir) -> GameSource(description, scenes)`, where `scenes` maps a scene name without `.txt` to its text. See "Finding scenes". |
 | `choicescript.py` | T23 | Line parser and `parse_game(scenes) -> Game`: declared stats, `scene_list`, played and unplayed scenes, one `SetOp` per `*set` on a declared stat, `ChartRow` records and game-level warnings. `classify_set()` is shared with `flow.py`. |
 | `flow.py` | T24 | Control flow of one scene. `start_ranges(game, scene="startup") -> dict[stat, PathRange(high, low, code, detail)]`. `high` or `low` is `None` when the path analysis cannot bound it; `code` says why (`loop`, `flow`, `expr`, `fairmath`) and the caller falls back to the sum. |
-| `statlimits.py` | T25, T28 | `suggest(game, start) -> dict[stat, Suggestion(kind, min, max, basis, reasons)]`, and in T28 `compare_config(config, suggestions, save_values) -> list[Finding]`. |
+| `statlimits.py` | T25, T28 | `suggest(game, start=None) -> dict[stat, Suggestion(stat, kind, min, max, start, basis, reasons)]`, where each reason is `Reason(code, text)`, and in T28 `compare_config(config, suggestions, save_values) -> list[Finding]`. |
 | `statcli.py` | T26-T28 | Arguments, game and save lookup, the report table, `--draft` and the config check section. |
 | `cli.py` | T26 | If `argv[0] == "stats"`, runs `statcli.main(argv[1:])`, otherwise `gui.main(argv)`. Imports `gui` lazily, so `stats` needs no display. |
 
@@ -169,12 +169,12 @@ Only numeric declared stats get suggestions. Ops come from played scenes. `flow.
 
 | Kind | When | Suggested min and max |
 |---|---|---|
-| fairmath | any `%+` or `%-` op | 0 and 100. Marked `mixed` if the stat also has add, subtract, absolute or expression ops, or if its start value is outside 0-100. |
-| counter | only add, subtract, absolute or range ops | max = the higher of the start high value and the absolute and range highs in other scenes, plus all increases in other scenes (each counted per call site). min = the lowest of the start low value, the absolute and range lows in other scenes, and the guard floors. If any subtract is unguarded, min = start low value minus all decreases in other scenes, marked `unguarded`. |
+| fairmath | any `%+` or `%-` op | 0 and 100. Marked `mixed` if the stat also has plain add or subtract steps, a literal set or range outside 0-100, or a start value outside 0-100. A literal set inside 0-100 is not a mark. |
+| counter | add, subtract, absolute or range ops, and no fairmath | max = the higher of the start high value and the absolute and range highs in other scenes, plus all increases in other scenes (each counted per call site). min = the lower of the start low value and the absolute and range lows in other scenes, then the lowest guard floor. If any subtract is unguarded, min = that value minus all decreases in other scenes (guarded ones too), marked `unguarded`. When the best path through `startup.txt` gives no high or low value, that side starts from the `*create` value and sums the startup changes with the others, marked with the path's reason. |
 | constant | no op in any played scene | the start value for both, with the note "not changed by this game's scenes (may come from an imported save)" |
-| unknown | only expression or other ops | the start value for both, marked `expr` |
+| unknown | only expression, other or text ops | the start value for both, marked `expr`, `other` or `type` |
 
-Each suggestion has a `basis` text such as `start 0 + recap 2 + chapters 13`.
+Each suggestion has a `basis` text such as `max 11 = set to 10 + increases 1; min -1 = guard floor -1` or `max 7 = 5 after startup + increases 2; min -1 = -1 after startup`.
 
 ## Uncertainty marks
 
@@ -185,12 +185,11 @@ Each suggestion has a `basis` text such as `start 0 + recap 2 + chapters 13`.
 | `other` | `*`, `/`, `^`, `&` or `modulo` |
 | `mixed` | fairmath plus plain steps or sets |
 | `unguarded` | a subtract without a guard |
-| `subroutine` | changed inside a `*gosub` or `*gosub_scene` subroutine, counted per call site |
+| `subroutine` | changed inside a `*gosub` or `*gosub_scene` subroutine, counted per call site (not shown for fairmath stats, where call counts do not change the limits) |
 | `loop` | a cycle in `startup.txt` changes the stat, so the sum is used |
 | `flow` | the flow of `startup.txt` is unclear, so the sum is used |
 | `shadow` | a `*temp` with the same name hides the stat in a scene |
 | `type` | a string or boolean is set on a numeric stat |
-| `range` | set by `*input_number` or `*rand` |
 
 Game-level warnings cover computed `*set` and `*goto_scene` targets and missing scenes.
 
@@ -271,4 +270,5 @@ Known before the tool exists, to be confirmed in T29 (Real-game check of the sta
 - Book One adamr: the sum of `+1` steps is 27 and the config cap is 26.
 - Book One captainr: `startup.txt` has one `*choice` whose options give +2, +2 or +1 (lines 396, 406, 413). T19 added all three (+5); the best path gives +2. With the chapters' +3, the tool's max is 5 and the config's is 8. The live save's 6 does not contradict 5: the T17 check edited captainr from 2 to 4 (backup `2026-11-29_145206_2`), and play raised it from there.
 - Book Two and Three Friend counters: the best path through `startup.txt` gives adamf at most 7 in Book Two and 12 in Book Three, against +159 and +54 when every recap path is summed.
+- First run of `suggest()` (T25): Blood Money matches all 19 configured limits. Book One matches 13 of 15; captainr (0 to 5) and adamr (0 to 27) differ. In Book Two and Three every configured counter comes out lower, and adamr, felixr, masonr, verdar and teamunity (plus nater in Book Two) are constant at 0.
 - Book Two adamr, nater, felixr, masonr, verdar and teamunity: the suggestion is the `*create` value, because only an imported save changes them.

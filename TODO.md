@@ -436,15 +436,15 @@ House style:
 * milestone: M09
 * recommended_model: Claude Code / Opus
 * depends_on: [T24]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: The editor's min and max come from rules applied by hand: fairmath 0-100, counters start plus increases, guarded decrements.
 * deliverable: cogsaves/statlimits.py, which gives each numeric stat a suggested min and max, the numbers behind them and the reasons a suggestion is uncertain.
 * done_when: Tests on a synthetic game give the expected limits and reasons for fairmath, counter, guarded, unguarded, mixed, expression, subroutine and never-changed stats.
 * verify: `python3 -m pytest -q tests/test_statlimits.py`
-* notes: none
+* notes: The planned range mark was dropped because *input_number and *rand with literal bounds are exact.
 
 ### T26 — Stats report command
 * milestone: M09
