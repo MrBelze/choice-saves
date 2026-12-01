@@ -9,6 +9,7 @@ What it does:
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
 - **Delete** removes a backup after you confirm.
 - **Open save file** opens the main save (`state`) in the real save folder with your default app, for hand edits that Edit stats doesn't cover. Quit the game before you save changes, then use **Back up now** if you want to keep the result.
+- **Stats report** (`cog-saves stats`, on the command line) lists a ChoiceScript game's stats with their save values and suggests a min and max for each. It can draft the `stats` list for a game config and check an existing config. It works for any ChoiceScript game, with or without a config. See [Stats report](#stats-report).
 
 Safety rules the code follows:
 
@@ -16,10 +17,11 @@ Safety rules the code follows:
 - Every write goes to a temp file first, then replaces the target. The result is read back and checked against the expected bytes or hashes.
 - Steam's `remotecache.vdf` next to the save folder is never written.
 - The running check matches the game's executable file (device and inode via `/proc/<pid>/exe`), not command-line text.
+- The stats report only reads game files, saves and configs. It never writes a file; a draft is printed for you to copy.
 
 ## Prerequisites
 
-- Linux with `/proc`, and Python 3.12 with Tkinter (`python3-tk`). The app uses the standard library only.
+- Linux with `/proc`, and Python 3.12 with Tkinter (`python3-tk`). The app uses the standard library only. The stats report does not need Tkinter or a display.
 - For tests: pytest (`apt install python3-pytest`). For linting: ruff.
 
 ## How to run it
@@ -57,6 +59,79 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
   - Steam Cloud is on for Wayhaven Book Two and Book Three. Their saves were uploaded on 2026-11-30 and 2026-12-01. Restores have not been tested with Cloud on. Turn it off for the game first (Steam → the game's Properties → General).
   - If you turn Cloud on again, Steam will do a full sync and may ask which copy to keep. Choose the local copy to keep your restored saves.
 
+## Stats report
+
+`cog-saves stats` reads a game's scene files and a save and prints a report. With a game id it uses that game's config:
+
+```bash
+~/Projects/games/choice-of-games/cog-saves stats wayhaven1
+```
+
+For a game without a config, give its install folder and, for save values, its save folder:
+
+```bash
+~/Projects/games/choice-of-games/cog-saves stats --game-dir "$HOME/.local/share/Steam/steamapps/common/Blood Money" --save-dir ~/.local/share/Steam/userdata/<account id>/886180/remote
+```
+
+The tool finds the scenes inside `resources/app.asar` (Electron builds) or in a `scenes` folder, and the save files by the one `<prefix>state` file in the save folder. If there is more than one such file, add `--prefix`, for example `--prefix storePSbloodmoneyPS`. With a config, `--game-dir` and `--save-dir` override its folders, so `--save-dir ~/.local/share/cog-saves/<game id>/<backup>/remote` reads a backup instead of the live save.
+
+To see a few stats and how their limits were found:
+
+```bash
+~/Projects/games/choice-of-games/cog-saves stats wayhaven2 --stat adamf --stat captainr
+```
+
+### What the report shows
+
+- A table of every numeric stat the game declares (`*create` in `startup.txt`), stats-screen stats first. Columns: the stats screen's label and bar type, the start value, the `state` value, the `statetemp` value when it differs, the suggested limits, the config's limits and the uncertainty marks.
+- **Config check** (with a game id): configured stats the game does not declare, limits that differ from the suggestions, save values outside the configured limits, and stats missing from the save.
+- **Save values outside the suggested limits**: either the game reached a value the tool did not expect, or the save was edited or imported.
+- **Uncertain suggestions**: one line per mark, with the scene line that caused it.
+- The scenes used for limits and those left out, such as `choicescript_stats` (which often has a cheats menu) and `screenshots`.
+
+`--all` adds the text and true/false stats. The command exits with 1 and a message when it cannot read the game, for example for an unknown game id or a folder without scenes.
+
+### Draft a config's stats list
+
+```bash
+~/Projects/games/choice-of-games/cog-saves stats bloodmoney --draft
+```
+
+This prints only a JSON `stats` list, one stat per line, ready to paste into `games/<id>.json`. It holds the numeric stats the game changes by fairmath (`%+`, `%-`) or by adding or subtracting, in stats-screen order and then A to Z, with the suggested limits rounded to whole numbers. A `label` is added only when the stats screen's name differs from the capitalized stat name. A note on the terminal names the entries with uncertain limits. Add `--stat` to draft exactly the stats you name.
+
+### How limits are suggested
+
+Limits come from this game's own scenes. Save import from an earlier book is not followed, so a stat that only an imported save sets keeps its start value. This is why the tool gives lower caps than `games/wayhaven2.json` and `games/wayhaven3.json`, which allow imported values.
+
+- Only played scenes count: those in `*scene_list` and those they reach by `*goto_scene`, `*gosub_scene` or `*redirect_scene`.
+- **Fairmath stats**: 0 to 100. The game keeps fairmath results between 1 and 99 and stops with an error if fairmath meets a value outside 0 to 100, so never allow more than 100.
+- **Counters**: the start is the highest (and lowest) value one path through `startup.txt` can reach. That covers recap questions and premade characters, where options are alternatives. The max adds every increase in the other played scenes. The min follows the guards: a decrease under `*if stat > 0` stops at 0, one under `*if stat >= 0` at −1. A decrease with no such guard makes the min the start minus all decreases.
+- **Never changed**: the start value for both limits.
+
+The full rules and the parsing details are in [docs/planning/stat-tool.md](docs/planning/stat-tool.md). [docs/evidence/T29-stats-tool-real-games.md](docs/evidence/T29-stats-tool-real-games.md) compares the suggestions with the four configs.
+
+### Uncertainty marks
+
+| Mark | Meaning |
+|---|---|
+| `expr` | Set from an expression or another variable, which the tool does not evaluate. |
+| `amount` | A step with a computed amount, such as `*set x +(y)`. |
+| `other` | Changed with `*`, `/`, `^`, `&` or `modulo`. |
+| `type` | Set to text or true/false although declared as a number. |
+| `mixed` | Fairmath plus plain steps, or values outside 0 to 100. |
+| `unguarded` | A decrease with no `stat > n` guard, so the min is the start minus all decreases. |
+| `subroutine` | Changed inside a `*gosub` or `*gosub_scene` subroutine, counted once per call site. |
+| `loop` | A loop in `startup.txt` changes the stat, so its changes there are summed. |
+| `flow` | The flow of `startup.txt` is unclear (a computed or missing `*goto` target), so its changes are summed. |
+| `shadow` | A `*temp` with the same name hides the stat in a scene. |
+
+### Known gaps
+
+- Conditions are not evaluated. Increases in branches that exclude each other are all added, so a cap can be higher than any real playthrough reaches.
+- Expressions, computed `*set` targets, arrays and `*params` are not followed. Computed targets are listed under **Warnings**.
+- Guards are only recognized as `stat > n`, `stat >= n` or `stat = n` with a literal number, joined by `and`. Inside `*gosub` subroutines in `startup.txt` they are left out.
+- Only Electron `app.asar` builds, plain scene folders and compiled `.txt.json` scenes can be read.
+
 ## Configuration
 
 Backups are stored in `~/.local/share/cog-saves/<game id>/<YYYY-MM-DD_HHMMSS>/`. Each holds `remote/`, an exact copy of the save files, and `backup.json`, which records the label, kind, chapter, source and changes, and each file's size, SHA-256 and mode.
@@ -79,7 +154,7 @@ Each game is one JSON file in `games/`. The file name without `.json` is the gam
 To add a game:
 
 1. Find its save folder and check the file format. Line 1 must be the storage key (a suffix of the file name), line 2 compact JSON with a `stats` object, and there must be no trailing newline.
-2. Add `games/<id>.json` with the fields above.
+2. Add `games/<id>.json` with the fields above. For the `stats` list, run the stats report with `--draft` (see [Draft a config's stats list](#draft-a-configs-stats-list)), then keep, rename and group the stats you want.
 3. Start the app and pick the game. The editor refuses any save file whose JSON would not re-serialize to exactly the same bytes, so an unknown format can't be changed by accident.
 
 ## Project layout
@@ -96,8 +171,16 @@ To add a game:
 | `cogsaves/restore.py` | Restore. The only code that writes to a save folder. |
 | `cogsaves/editor.py` | Builds edited backups. |
 | `cogsaves/gui.py` | Tkinter window and Edit stats dialog. Calls the modules above. |
-| `tests/` | pytest tests and small synthetic fixtures. |
-| `docs/evidence/` | Results of the in-game checks. |
+| `cogsaves/cli.py` | Entry point: `stats` goes to the stats report, anything else opens the window. |
+| `cogsaves/statcli.py` | The `cog-saves stats` command: report, draft and config check. |
+| `cogsaves/asar.py` | Reads Electron `app.asar` archives. |
+| `cogsaves/gamefiles.py` | Finds and reads a game's scene files in its install folder. |
+| `cogsaves/choicescript.py` | Parses scenes: declared stats, played scenes, stat changes and the stats screen. |
+| `cogsaves/flow.py` | Best single path through `startup.txt`, for start values. |
+| `cogsaves/statlimits.py` | Suggested limits, uncertainty reasons and the config check. |
+| `tests/` | pytest tests and small synthetic fixtures, including a made-up game in `tests/fixtures/testgame_scenes/`. |
+| `docs/evidence/` | Results of the in-game checks and of the stats report's check against the real games. |
+| `docs/planning/stat-tool.md` | Design of the stats report: parsing rules, limit rules and known gaps. |
 | `reference/` | Gitignored. Local copies of real saves and Steam files for comparison. Never commit it. |
 | `TODO.md` | Task plan and status. |
 
