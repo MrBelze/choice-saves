@@ -1,0 +1,267 @@
+# Stats tool: design
+
+Design for M09 (Stats tool), tasks T22 to T30 in `TODO.md`. Status: decided on 2026-12-01, not yet built.
+
+`cog-saves stats` reads a ChoiceScript game's scene files and a save. It lists every declared stat with its values and suggests a min and max for each. It can also draft the `stats` list for a `games/<id>.json` config and compare an existing config with its suggestions. It works for any ChoiceScript game, with or without a config, and it never writes a file.
+
+## Decisions
+
+- **Interface: a CLI subcommand.** The output is a report that the user reads, copies from (the draft JSON) and redirects to a file. It must work for games with no config, and the GUI only knows configured games. It needs no display or Tk. The analysis returns plain data, so a GUI button can call it later. The GUI does not change.
+- **Start values: the best single path through `startup.txt`.** `startup.txt` can hold alternative recap and premade paths (Wayhaven Books Two and Three) or a whole chapter (Book One), so summing its increases overstates start values. Other scenes use the sum rule from T18-T21.
+- **No save import.** `*restore_game` ends a path. Limits come from the game's own files only. This can give lower caps than `games/wayhaven2.json` and `games/wayhaven3.json`, which were based on imported saves. The tool reports those differences and does not change configs.
+- **Read only.** The new modules open files only for reading (`"rb"`, `read_bytes`) and print to stdout. Tests snapshot every input folder before and after a run.
+
+## Facts from the real games
+
+Read-only check of Blood Money and Wayhaven Books One to Three on 2026-12-01:
+
+- All four builds are Electron apps with `resources/app.asar`. Scenes are in `deploy/scenes/` as `.txt` files plus compiled `.txt.json` files (`{"crc", "lines", "labels"}`). Only `node_modules/steamworks.js` is unpacked.
+- Number of `.txt` scenes: Blood Money 17, Book One 26, Book Two 28, Book Three 36.
+- `deploy/scene.js` is the game's own interpreter. The `*create`, `*set` and `*stat_chart` rules below follow `Scene.prototype.create`, `Scene.prototype.set`, `Scene.prototype.parseStatChart` and `Scene.tokens` there.
+- Book Two's `startup.txt` (9,472 lines) offers five recap or premade paths and "Import character from Book One". Summing every `+N` in it gives adamf +159. Book One's `startup.txt` holds all of chapter one.
+- In Book Two, no scene changes adamr, nater, felixr, masonr, verdar or teamunity. Their values come only from an imported Book One save.
+- `choicescript_stats.txt` has a cheats menu with `*set` lines, and `screenshots.txt` sets stats to fixed values. Neither scene is reached from `*scene_list`.
+- Guards look like `*if (captainr >=0)` on the line above `*set captainr -1` (Book Two, `chapterone`). Many decrements depend only on other stats, for example Blood Money `security` at `7-loyalty:1747` under `*if mystical >=50`.
+
+## asar format
+
+| Bytes | Content |
+|---|---|
+| 0-3 | uint32 little-endian, always 4 |
+| 4-7 | uint32 `H`: size of the header pickle |
+| 8-11 | uint32: size of the header pickle payload |
+| 12-15 | uint32 `N`: length of the JSON index |
+| 16 to 16+N | JSON index, UTF-8 |
+| from 8+H | file data |
+
+In the index, a folder is `{"files": {name: entry}}`. A file is `{"size": int, "offset": "<decimal string>"}`, where the offset counts from the start of the file data. A file with `"unpacked": true` is stored at `app.asar.unpacked/<path>` next to the asar. Entries with `"link"` are symlinks and are skipped. Other keys, such as `"executable"` and `"integrity"`, are ignored.
+
+## Modules
+
+New, all under `cogsaves/`:
+
+| Module | Task | Role |
+|---|---|---|
+| `asar.py` | T22 | `read_index(path) -> dict[str, AsarEntry]` and `read_file(path, entry) -> bytes`. Checks that the header and every offset are inside the file. Refuses unpacked paths that leave `app.asar.unpacked/`. |
+| `gamefiles.py` | T22 | `load_scenes(install_dir) -> GameSource(description, scenes)`, where `scenes` maps a scene name without `.txt` to its text. See "Finding scenes". |
+| `choicescript.py` | T23 | Line parser and `parse_game(scenes) -> Game`: declared stats, `scene_list`, played and unplayed scenes, one `SetOp` per `*set` on a declared stat, `ChartRow` records and game-level warnings. `classify_set()` is shared with `flow.py`. |
+| `flow.py` | T24 | Control flow of one scene. `start_ranges(scene, game) -> dict[stat, PathRange(high, low, reasons)]`. |
+| `statlimits.py` | T25, T28 | `suggest(game, start) -> dict[stat, Suggestion(kind, min, max, basis, reasons)]`, and in T28 `compare_config(config, suggestions, save_values) -> list[Finding]`. |
+| `statcli.py` | T26-T28 | Arguments, game and save lookup, the report table, `--draft` and the config check section. |
+| `cli.py` | T26 | If `argv[0] == "stats"`, runs `statcli.main(argv[1:])`, otherwise `gui.main(argv)`. Imports `gui` lazily, so `stats` needs no display. |
+
+Changed:
+
+- `cog-saves` and `cogsaves/__main__.py` call `cogsaves.cli.main`. `cog-saves` and `cog-saves --games-dir X` keep working as before.
+- `savefile.py` gets a public `read_stats(raw, file_name) -> dict`, a wrapper over `_load`. It does not run the byte-exact check; the editor still does.
+- `tests/conftest.py` gets `make_asar(path, files, unpacked=())`, which builds a small asar in `tmp_path`.
+- `tests/fixtures/testgame/scenes/*.txt`: hand-written synthetic scenes. They declare the stats in the existing synthetic save (chapter, forceful, devious, mystical, health, otavia and others) plus counters that cover each rule below. In that save, mystical is 35 in `state` and 41 in `statetemp`, which tests the Temp column.
+
+Unchanged: `config.py`, `backups.py`, `restore.py`, `editor.py`, `gui.py`, `fsutil.py`, `gamecheck.py` and `games/*.json`. The install folder of a configured game is `executable.parent`, so configs need no new field.
+
+Tests never use real game files or saves. Local copies for comparison go in the gitignored `reference/` folder.
+
+## Finding scenes
+
+`load_scenes(install_dir)` tries these in order and uses the first that has a `startup` scene:
+
+1. `resources/app.asar`: every entry matching `*/scenes/*.txt`.
+2. A folder named `scenes` that holds `startup.txt`, anywhere under the install folder, at most 6 levels deep, without following symlinks.
+3. For each scene that has a `.txt.json` but no `.txt`, the `"lines"` list of the `.txt.json`.
+
+Scenes are found by listing, never by name, because scene names differ per game (`chapterfive.txt`, `1-casimira.txt`). If no `startup` scene is found, the error lists every place that was tried.
+
+## CLI
+
+```
+cog-saves stats GAME_ID [--save-dir DIR] [--game-dir DIR] [--stat NAME]... [--all] [--draft] [--games-dir DIR]
+cog-saves stats --game-dir DIR [--save-dir DIR] [--prefix PREFIX] [--stat NAME]... [--all] [--draft]
+```
+
+- With a game id, the install folder is the config's `executable.parent` and the save folder is its `save_dir`. Both can be overridden. For example, `--save-dir ~/.local/share/cog-saves/<id>/<backup>/remote` reads a backup.
+- Without a config, the file prefix comes from the one file in the save folder named `<prefix>state` whose key line matches its name. If there is more than one, the error lists them and asks for `--prefix`. `--save-dir` is optional; without it, the value columns are empty.
+- The table shows every numeric declared stat. Stats-screen rows come first, in screen order, then stats that played scenes change, A to Z. Stats that no played scene changes go in one short list below the table. `--all` adds text and true/false stats and the save keys that are not declared, such as `choice_*` and `sceneName`.
+- `--stat NAME` limits the report to the named stats.
+- `--draft` prints only JSON on stdout, one stat per line as in `games/*.json`. A note on stderr says how many entries are uncertain.
+- The exit code is 0 when the report is printed and 1 on input errors, such as no scenes found or an unknown game id.
+
+## Parsing rules
+
+### Lines
+
+Split the text on `\n`, strip `\r` and remove a leading BOM. The indent is the number of leading whitespace characters. A command matches `^\s*\*(\w+)\s*(.*)$` and is lowercased. Blank lines and `*comment` lines are skipped. Stat names are not case-sensitive and are stored in lowercase (`*set Charming 67` sets `charming`).
+
+### `*create`
+
+Only in `startup.txt`. The arguments match `^(\w+)\s*(.*)$`. The value is one token:
+
+- a number, with an optional `-`: kind number
+- a `"string"` with `\` escapes: kind text
+- `true` or `false`, any case: kind boolean
+
+Any other value gives kind unknown and a warning.
+
+### `*scene_list` and played scenes
+
+The scene list is the indented lines after `*scene_list`, each stripped of a leading `$` (purchase marker) and whitespace.
+
+Played scenes are the scene list plus every scene reached from a played scene by `*goto_scene`, `*gosub_scene` or `*redirect_scene` (the first word of the arguments), repeated until no new scene is found. A computed target (`{…}`) gives a game warning, and so does a target scene that does not exist. Only played scenes count for limits. The report lists the others as "not used for limits".
+
+### `*set`
+
+ChoiceScript has no token for a negative number, so `*set x -1` subtracts 1. An operator right after the target applies to the target's current value.
+
+1. The target is the first token, a `\w+` name, lowercased. `{…}` and `name[…]` targets and `*setref` are computed targets. They give one game warning ("any stat may change at …") and no per-stat op.
+2. The rest of the line, after optional whitespace (so `*set natef+1` also works):
+
+   | Rest of line | Op |
+   |---|---|
+   | `%+ N`, `%- N` | fairmath; with a non-literal amount, fairmath with a computed amount |
+   | `+ N`, `- N`, `N` a literal number | add or subtract N |
+   | `+` or `-` followed by anything else | add or subtract a computed amount |
+   | starts with `*`, `/`, `^`, `&` or `modulo` | other |
+   | a literal number | absolute N |
+   | a literal string, `true` or `false` | absolute non-number (a type change on a numeric stat) |
+   | anything else, such as a variable or `(100 - delgados)` | expression |
+
+3. `*input_number var a b` and `*rand var a b` with literal bounds are a range set [a, b]. With other bounds they are an expression.
+4. If a scene declares `*temp` with a stat's name, sets in that scene change the temp. The op is skipped and the stat gets the `shadow` mark.
+5. **Guard.** For a subtract, walk up the enclosing lines with less indent: `*if`, `*elseif`, and option conditions in `*if (c) #…` and `*selectable_if (c) #…`. Split each condition on top-level `and` and strip parentheses. Look for `stat > k`, `stat >= k`, `k < stat` or `k <= stat`, where `k` is an integer. The floor after subtracting `d` is `k+1-d` for `>` and `k-d` for `>=`. The highest floor wins. A top-level `or`, an `*else` branch or no match means the subtract is unguarded.
+6. **Subroutines.** An op in the label section of a `*gosub` target counts once per static `*gosub` call site of that label. The label section runs from `*label L` to the next label at the same or lower indent and must contain a `*return`. An op in a scene reached only by `*gosub_scene` counts once per call site. Both get the `subroutine` mark.
+
+### `*stat_chart`
+
+Read from `choicescript_stats` and from any unplayed scene it reaches by `*goto_scene` or `*gosub_scene`.
+
+- Rows are the lines at the first indent level below `*stat_chart` and match `^(text|percent|opposed_pair)\s+(.*)`.
+- `percent` and `text`:
+  - No space in the rest: the variable and the label are the same.
+  - The rest starts with `(`: the variable is the text up to the matching `)`. The label is what follows, or the variable when nothing follows.
+  - Otherwise: the first word is the variable and the rest is the label.
+  - A following line with more indent is a definition, not the label. `percent Faces` followed by an indented `Faces Strength` has the label "Faces".
+- `opposed_pair var`:
+  - One more-indented line: the left label is `var`, the right label is that line.
+  - Two lines at the same indent: left label, then right label.
+  - The second line indented deeper than the first: lines 1 and 3 are the labels, lines 2 and 4 their definitions.
+- `[b]` and `[i]` tags are removed from labels. `${…}` is kept as written.
+- A row inside an `*if` block is marked conditional. If a stat has several rows, the first one counts.
+- A declared stat that appears on the stats screen only in an `*if` or `*elseif` condition gets bar `condition` and no label. Example: Book Two shows adamf only through `*if (adamf <= 3)`.
+
+### Best path through `startup.txt` (`flow.py`)
+
+The tool builds a tree from the indentation, then a graph with one node per executable line.
+
+- `*if`, `*elseif`, `*else`: an edge to each branch. Without `*else`, also an edge past the chain. The end of a branch goes past the whole chain.
+- `*choice`, `*fake_choice`: an edge to each `#` option. An option can be wrapped in `*if (c) #…`, `*selectable_if (c) #…`, `*hide_reuse`, `*disable_reuse` or `*allow_reuse`, or sit inside an `*if` block within the choice. The end of an option body goes past the choice block. This also covers `implicit_control_flow`.
+- `*goto L`: an edge to `*label L`. A missing label, `*goto {…}` or `*gotoref` makes the flow unclear.
+- `*gosub L`: one node whose effect is the best path from L to a `*return`, worked out once per label. Recursion makes the flow unclear.
+- `*finish`, `*goto_scene`, `*gosub_scene`, `*ending`, `*restart`, `*redirect_scene` and `*restore_game` end the path. A scene called by `*gosub_scene` is counted with the other scenes.
+- Conditions are ignored, so every branch counts as possible. Lines the start of the scene cannot reach are ignored.
+- Effects, for each stat that `startup.txt` changes: add d, absolute c, range [a, b]. An expression makes the stat's result unknown, and the stat falls back to the sum.
+- The tool finds strongly connected components without recursion, because the scene can be thousands of lines long. A cycle that contains a positive add makes the high value unbounded, and a negative add makes the low value unbounded. Either case falls back to the sum and gets the `loop` mark. Otherwise a max-plus pass and a min-plus pass in topological order give the high and low values, starting from the `*create` value.
+
+## Limit rules (`statlimits.py`)
+
+Only numeric declared stats get suggestions. Ops come from played scenes. `flow.py` handles `startup.txt`, and all other played scenes are summed.
+
+| Kind | When | Suggested min and max |
+|---|---|---|
+| fairmath | any `%+` or `%-` op | 0 and 100. Marked `mixed` if the stat also has add, subtract, absolute or expression ops, or if its start value is outside 0-100. |
+| counter | only add, subtract, absolute or range ops | max = the higher of the start high value and the absolute and range highs in other scenes, plus all increases in other scenes (each counted per call site). min = the lowest of the start low value, the absolute and range lows in other scenes, and the guard floors. If any subtract is unguarded, min = start low value minus all decreases in other scenes, marked `unguarded`. |
+| constant | no op in any played scene | the start value for both, with the note "not changed by this game's scenes (may come from an imported save)" |
+| unknown | only expression or other ops | the start value for both, marked `expr` |
+
+Each suggestion has a `basis` text such as `start 0 + recap 2 + chapters 13`.
+
+## Uncertainty marks
+
+| Mark | Meaning |
+|---|---|
+| `expr` | set from an expression or another variable |
+| `amount` | fairmath, add or subtract with a computed amount |
+| `other` | `*`, `/`, `^`, `&` or `modulo` |
+| `mixed` | fairmath plus plain steps or sets |
+| `unguarded` | a subtract without a guard |
+| `subroutine` | changed inside a `*gosub` or `*gosub_scene` subroutine, counted per call site |
+| `loop` | a cycle in `startup.txt` changes the stat, so the sum is used |
+| `flow` | the flow of `startup.txt` is unclear, so the sum is used |
+| `shadow` | a `*temp` with the same name hides the stat in a scene |
+| `type` | a string or boolean is set on a numeric stat |
+| `range` | set by `*input_number` or `*rand` |
+
+Game-level warnings cover computed `*set` and `*goto_scene` targets and missing scenes.
+
+## Known gaps
+
+- Conditions are ignored. The sum over other scenes adds up branches that exclude each other, so caps are upper bounds and can be high.
+- Expressions are not evaluated (`*set faces (100 - delgados)`).
+- `*gosub` and `*gosub_scene` are counted once per static call site. Calls inside loops are not counted more often.
+- Computed targets (`*setref`, `{…}`, array indexes), `*create_array`, `*temp_array`, `@{}` and `*params` are not followed.
+- Save import (`*restore_game` and the save scenes of earlier books) is not followed, by design.
+- Fairmath with a computed amount is assumed to stay in 0-100.
+- Numbers declared as quoted strings count as text.
+- Only Electron `app.asar` files, plain scene folders and `.txt.json` files are read. NW.js `package.nw`, single-file compiled HTML (`allScenes`) and encrypted builds are not.
+- On the stats screen, `${}` in labels is shown as written, definitions are ignored, and stats shown in other ways (plain text, pages chosen by `*if`) appear only when they are `*stat_chart` rows or conditions.
+- Guards are found only as `and` parts of a condition with a literal number. A decrement in the `*else` branch of `*if stat <= 0` counts as unguarded.
+
+## Sample output
+
+Blood Money, shortened. The values come from a hand scan of the real files and save on 2026-12-01, not from the tool.
+
+```
+$ cog-saves stats bloodmoney
+Blood Money (bloodmoney)
+Game files: ~/.local/share/Steam/steamapps/common/Blood Money/resources/app.asar (17 scenes, 12 played)
+Save:       ~/.local/share/Steam/userdata/<account id>/886180/remote (storePSbloodmoneyPS: state, statetemp)
+Declared:   420 stats: 125 numeric, 113 text, 182 true/false (--all shows text and true/false)
+
+Stat              Screen                             Start  State  Temp  Suggested    Config     Marks
+hotheaded         Hot-Headed / Cold-Blooded (pair)      50     29        0 to 100     -
+cutthroat         Cutthroat / Principled (pair)         50     52        0 to 100     -
+forceful          Forceful (percent)                    20    100        0 to 100     0 to 100
+health            Health (percent)                      60     44        0 to 100     0 to 100
+boardroom         Boardroom (percent)                   20     90        0 to 100     0 to 100   mixed
+delgados          Delgados / Faces (pair)               70     81        0 to 100     -
+faces             Faces (percent, conditional)           0      0        0 to 100     -          expr
+inaciasupport     Inacia's Support (text)                0      4        0 to 74      -
+security          Prison Security (text)                 0     -3        -26 to 26    -          unguarded
+addicthealth      Addicts' Health (text)                 4      3        -13 to 4     -          unguarded
+chapter           -                                      0     11        0 to 11      -
+… more rows
+Not changed by played scenes (start = save value unless shown): accounts_save, addicthealth_save, …
+
+Config check (games/bloodmoney.json)
+  Limits: all 19 configured stats match the suggestions.
+  Save values: state and statetemp are inside the configured limits for all 19.
+  On the stats screen but not configured: hotheaded, cutthroat, delgados, faces, election_ferro, chaos,
+    ghosts_angry, ghosts_contained, and 26 text rows on the cheats page.
+
+Uncertain suggestions
+  boardroom     mixed      fairmath plus 1 plain step (+5 at 5-border:1186); 0 to 100 assumed
+  faces         expr       set from an expression at 9-election:34 "(100 - delgados)"; 0 to 100 from fairmath
+  security      unguarded  26 decrements with no "security > n" guard (first at 7-loyalty:1747)
+  addicthealth  unguarded  13 decrements (17 in total) with no guard (first at 5-border:2277)
+
+Scenes used for limits: startup (best path); 1-casimira … 11-aftermath (sum)
+Not used: choicescript_description, choicescript_stats, choicescript_upgrade, savegame, screenshots
+```
+
+`cog-saves stats bloodmoney --draft` prints a list that starts:
+
+```
+[
+  {"name": "hotheaded", "label": "Hot-Headed / Cold-Blooded", "min": 0, "max": 100},
+  {"name": "cutthroat", "label": "Cutthroat / Principled", "min": 0, "max": 100},
+  {"name": "forceful", "min": 0, "max": 100},
+  …
+]
+```
+
+The draft includes numeric stats with at least one fairmath, add or subtract op, in stats-screen order and then A to Z. It writes `label` only when the label differs from `name.capitalize()`, and it has no groups.
+
+## Expected differences for T29
+
+Known before the tool exists, to be confirmed in T29 (Real-game check of the stats tool):
+
+- Book One adamr: the sum of `+1` steps is 27 and the config cap is 26.
+- Book Two adamr, nater, felixr, masonr, verdar and teamunity: the suggestion is the `*create` value, because only an imported save changes them.

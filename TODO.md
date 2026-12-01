@@ -27,15 +27,15 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v5
+* plan_version: v6
 * plan_status: active
-* project_status: done
+* project_status: in_progress
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
 * updated_on: 2026-12-01
-* source_docs: [README.md]
-* notes: Blood Money first, then more games, each as one config file.
+* source_docs: [README.md, docs/planning/stat-tool.md]
+* notes: Blood Money first, then more games, each as one config file, then a read-only tool that finds a game's stats and limits.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -89,6 +89,11 @@ House style:
 * outcome: The user can back up, restore and edit Wayhaven Chronicles: Book Three saves.
 * task_ids: [T21]
 * notes: none
+
+### M09 — Stats tool
+* outcome: The user can list any ChoiceScript game's stats with save values and suggested limits, draft a config stats list and check a config, without any file being written.
+* task_ids: [T22, T23, T24, T25, T26, T27, T28, T29, T30]
+* notes: Rules, parsing details and known gaps are in docs/planning/stat-tool.md.
 
 ## TASKS
 ### T01 — Project setup
@@ -385,11 +390,143 @@ House style:
 * verify: `python3 -m pytest -q tests/test_config.py`, then read the live Book Three state and statetemp files against the config limits.
 * notes: Limits are the Book Two cap plus Book Three's chapter increases; the only -1 steps are guarded with >= 1. Team Player is left out because it is one side of an opposed pair, and Steam Cloud is on, so restores are untested.
 
+### T22 — Read scenes from a game folder
+* milestone: M09
+* recommended_model: Claude Code / Opus
+* depends_on: [none]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: ChoiceScript source sits in each game's install folder in different layouts, most often packed in an Electron app.asar.
+* deliverable: cogsaves/asar.py and cogsaves/gamefiles.py, which return every scene's text for an install folder from app.asar, a plain scenes folder or .txt.json files, reading only.
+* done_when: Tests read the same scenes from a hand-made asar with one unpacked file, a plain folder and .txt.json files, and every source folder is unchanged afterwards.
+* verify: `python3 -m pytest -q tests/test_asar.py tests/test_gamefiles.py`, plus a one-off read of the four real installs that lists 17, 26, 28 and 36 scenes.
+* notes: The asar layout is in docs/planning/stat-tool.md.
+
+### T23 — Parse stats, sets and the stats screen
+* milestone: M09
+* recommended_model: Claude Code / Opus
+* depends_on: [T22]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: Finding a game's stats and how its scenes change them means reading scene files by hand.
+* deliverable: cogsaves/choicescript.py, which lists declared stats with start values, the played scenes, each *set on a declared stat with its kind, guard and subroutine count, and the stats screen rows.
+* done_when: Tests on synthetic scenes give the expected records for every *create, *scene_list, *set and *stat_chart rule in docs/planning/stat-tool.md.
+* verify: `python3 -m pytest -q tests/test_choicescript.py`
+* notes: none
+
+### T24 — Best path through startup.txt
+* milestone: M09
+* recommended_model: Claude Code / Opus
+* depends_on: [T23]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: startup.txt holds alternative recap and premade paths or a whole chapter, so summing its increases overstates start values.
+* deliverable: cogsaves/flow.py, which follows *goto, *gosub, *choice, *if and *finish through one scene and gives each stat's highest and lowest value along a single path.
+* done_when: Tests show two alternative recap paths give the larger path's value, not their sum, and a loop that changes a stat falls back to the sum with a reason.
+* verify: `python3 -m pytest -q tests/test_flow.py`
+* notes: none
+
+### T25 — Suggested limits
+* milestone: M09
+* recommended_model: Claude Code / Opus
+* depends_on: [T24]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The editor's min and max come from rules applied by hand: fairmath 0-100, counters start plus increases, guarded decrements.
+* deliverable: cogsaves/statlimits.py, which gives each numeric stat a suggested min and max, the numbers behind them and the reasons a suggestion is uncertain.
+* done_when: Tests on a synthetic game give the expected limits and reasons for fairmath, counter, guarded, unguarded, mixed, expression, subroutine and never-changed stats.
+* verify: `python3 -m pytest -q tests/test_statlimits.py`
+* notes: none
+
+### T26 — Stats report command
+* milestone: M09
+* recommended_model: Claude Code / Opus
+* depends_on: [T25]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The user wants a game's stats, save values and suggested limits, for a configured game or for one with only an install folder and a save folder.
+* deliverable: A `cog-saves stats` command that prints each declared numeric stat's start, state and statetemp values, stats screen label and bar, suggested limits and uncertainty marks.
+* done_when: `cog-saves stats <game id>` and `cog-saves stats --game-dir <dir> --save-dir <dir>` print the report for the synthetic game, and its game, save and games folders are unchanged.
+* verify: `python3 -m pytest -q tests/test_statcli.py`, then `./cog-saves stats bloodmoney` from another folder.
+* notes: A CLI, not a GUI button: the report is read, copied and redirected, and it must work without a config.
+
+### T27 — Draft a config stats list
+* milestone: M09
+* recommended_model: Claude Code / Opus
+* depends_on: [T26]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: Writing a new config's stats list means copying names, labels and limits by hand.
+* deliverable: `cog-saves stats --draft`, which prints a "stats" JSON list for review with changed numeric stats, screen labels and suggested limits in stats screen order.
+* done_when: The draft for the synthetic game passes the config loader's stat checks and lists the expected stats, labels and limits.
+* verify: `python3 -m pytest -q tests/test_statcli.py -k draft`
+* notes: none
+
+### T28 — Compare a config with the suggestions
+* milestone: M09
+* recommended_model: Claude Code / Opus
+* depends_on: [T26]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: Config limits can differ from what the game reaches, as with Wayhaven captainr in T19, and nothing reports it.
+* deliverable: A config check section in the stats report listing undeclared configured stats, limits that differ from the suggestions, and save values outside the configured or suggested range.
+* done_when: Tests with a synthetic config show each kind of finding, and a config that matches the suggestions reports none.
+* verify: `python3 -m pytest -q tests/test_statcli.py -k config`
+* notes: none
+
+### T29 — Real-game check of the stats tool
+* milestone: M09
+* recommended_model: Claude Code / Opus
+* depends_on: [T27, T28]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The suggestions have only been tested on synthetic games and must be checked against the four real games and their hand-made configs.
+* deliverable: docs/evidence/T29-stats-tool-real-games.md, listing every difference between the tool's output and games/*.json for Blood Money and Wayhaven Books One to Three, each with a verdict.
+* done_when: Every difference has a verdict, config right or tool right, backed by the scene lines that decide it.
+* verify: Hash and mtime snapshots of the four save folders, the four install folders and games/ are identical before and after the runs.
+* notes: Configs are not changed; Book Two and Three caps may come out lower because save import is not followed. Tool errors found here become new tasks.
+
+### T30 — README for the stats tool
+* milestone: M09
+* recommended_model: Claude Code / Opus
+* depends_on: [T29]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-01
+* goal: The user needs to know how to run the stats command, its rules and where it can be wrong.
+* deliverable: A README section on `cog-saves stats` (report, --draft, config check, use without a config), the limit rules, uncertainty marks and known gaps, plus project layout rows for the new modules.
+* done_when: The README covers the command, rules, marks and gaps, and each example command runs as written.
+* verify: Run each README example command from a new terminal.
+* notes: none
+
 ## DEFERRED_ITEMS
+### D01 — Rename the project for any ChoiceScript game
+* status: deferred
+* reason: The repo folder, cogsaves package, cog-saves launcher and README are named for Choice of Games although the project targets any ChoiceScript game, and the rename is kept apart from the stats tool.
+* revisit_after: M09 is done.
+* notes: Must cover how existing backups in ~/.local/share/cog-saves are found after the rename.
 
 ## ORDERING_NOTES
 * Backup and restore come first because the in-game checks need a working restore.
 * T08 and T09 run before the editor because their results can change the editor design.
+* T22-T25 build the stats analysis bottom-up and T26 prints it; T29 checks real games before T30 documents the results.
 
 ## DOC_GAPS
 * none
