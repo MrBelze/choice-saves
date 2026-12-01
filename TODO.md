@@ -628,15 +628,15 @@ House style:
 * milestone: M11
 * recommended_model: Claude Code / Opus
 * depends_on: [none]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-01
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: The stats tool sums changes in scenes after startup, so branches that exclude each other add up and caps run high, as with Wayhaven Book Three sin at 14 instead of 7.
 * deliverable: Suggested limits that take the best single path through each played scene, as startup.txt already does, and chain the scenes in scene-list order.
 * done_when: `choice-saves stats wayhaven3 --stat sin` suggests 0 to 7.
 * verify: `python3 -m pytest -q tests/test_flow.py tests/test_statlimits.py`, with a synthetic scene whose exclusive choices each add 1 giving 1, not their sum.
-* notes: The sum rule and its gap are in docs/planning/stat-tool.md (Suggested limits, Known gaps); the sin trace by hand is in commit 6e5ee0b.
+* notes: Limits are the extremes at any point of the walk, not end values, and *gosub_scene calls into walked scenes (Blood Money 1-casimira) are summed per call. Rules are in docs/planning/stat-tool.md (Walking the scenes).
 
 ### T39 — Recheck configs against the new limits
 * milestone: M11

@@ -24,6 +24,8 @@ from .statlimits import (
     CONSTANT,
     Finding,
     Suggestion,
+    back_jump,
+    chain_scenes,
     compare_config,
     fmt,
     outside_suggested,
@@ -324,10 +326,13 @@ def format_report(report: Report, stats: list[str] | None = None, show_all: bool
         out += ["", "Warnings"] + [f"  {note}" for note in game.notes]
 
     out.append("")
-    others = [s for s in game.played if s != STARTUP]
-    out.extend(_wrapped("Scenes used for limits: startup (best path);", others))
-    if others:
-        out[-1] += " (sum)"
+    chain, jump = chain_scenes(game), back_jump(game)
+    best = [STARTUP] if jump else chain
+    summed = [s for s in chain if s not in best] + list(game.gosub_scenes)
+    out.extend(_wrapped("Scenes used for limits, best path in order:", best))
+    if summed:
+        why = jump or "only reached by *gosub_scene"
+        out.extend(_wrapped(f"Summed ({why}):", summed))
     out.extend(_wrapped("Not used:", list(game.unplayed)))
     out.extend(_wrapped("Stats screen:", list(game.stats_screen)))
     if report.source.compiled:

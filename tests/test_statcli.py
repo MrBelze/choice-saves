@@ -97,24 +97,25 @@ def test_report_for_a_configured_game(game, capsys):
         "0 to 100",
     ]
     assert rows["health"] == ["health / Sickly (pair)", "60", "54", "0 to 100", "0 to 100", "mixed"]
-    assert rows["trust"] == ["Trust (text, conditional)", "0", "-", "-1 to 11", "-"]
+    assert rows["trust"] == ["Trust (text, conditional)", "0", "-", "-1 to 10", "-"]
     assert rows["favor"] == [
         "(condition)",
         "0",
         "-",
         "-1 to 5",
         "-",
-        "amount,subroutine,unguarded",
+        "amount",
     ]
     assert rows["bonus_points"] == ["-", "0", "-", "0 to 4", "-", "subroutine"]
 
     assert "\nUncertain suggestions\n" in out
     assert (
-        '  rival         unguarded   1 decrease with no "rival > n" guard (first at 1-intro:23)'
-        in out
+        "  favor         amount      1 step with a computed amount (first at 2-test:7: "
+        '"*set favor +(chapter)")' in out
     )
     assert "\nWarnings\n  2-test:15: *goto_scene with a computed target\n" in out
-    assert "Scenes used for limits: startup (best path); 1-intro, 2-test, 3-end, bonus (sum)" in out
+    assert "Scenes used for limits, best path in order: startup, 1-intro, 2-test, 3-end\n" in out
+    assert "Summed (only reached by *gosub_scene): bonus\n" in out
     assert "Not used: choicescript_stats, screenshots, stats_more" in out
     assert "Stats screen: choicescript_stats, stats_more" in out
 
@@ -177,7 +178,10 @@ def test_stat_filter(game, capsys):
     assert list(table_rows(out)) == ["trust"]
     assert "Not declared by the game: nosuch" in out
     assert "\nHow the limits were found\n" in out
-    assert "  trust: counter; max 11 = set to 10 + increases 1; min -1 = guard floor -1" in out
+    assert (
+        "  trust: counter; max 10 = start 0, startup +5, 1-intro +1, 2-test +4; "
+        "min -1 = start 0, 1-intro -1" in out
+    )
     assert "Not changed by played scenes" not in out
 
 
@@ -283,14 +287,14 @@ def test_draft(game, capsys):
         '  {"name": "mood", "label": "Happy / Sad", "min": 0, "max": 100},\n'
         '  {"name": "health", "label": "health / Sickly", "min": 0, "max": 100},\n'
         '  {"name": "otavia", "label": "Otavia\'s Regard", "min": 0, "max": 100},\n'
-        '  {"name": "trust", "min": -1, "max": 11},\n'
+        '  {"name": "trust", "min": -1, "max": 10},\n'
         '  {"name": "favor", "min": -1, "max": 5},\n'
-        '  {"name": "rival", "min": -1, "max": 6},\n'
+        '  {"name": "rival", "min": 0, "max": 6},\n'
         '  {"name": "bonus_points", "min": 0, "max": 4}\n'
         "]\n"
     )
     assert err == (
-        "10 stats in the draft; uncertain limits for mood, health, favor, rival, bonus_points "
+        "10 stats in the draft; uncertain limits for mood, health, favor, bonus_points "
         "(run without --draft to see why)\n"
     )
 
@@ -393,7 +397,7 @@ def test_config_check_finds_each_kind(game, capsys):
     assert [[c.strip() for c in row] for row in cells] == [
         ["nosuch", "undeclared", "not declared by the game"],
         ["name", "not numeric", "declared as text, not a number"],
-        ["trust", "limits", "config 0 to 5, suggested -1 to 11"],
+        ["trust", "limits", "config 0 to 5, suggested -1 to 10"],
         ["trust", "not in save", "not in state or statetemp"],
         ["mystical", "limits", "config 0 to 38, suggested 0 to 100"],
         ["mystical", "save", "statetemp 41 is outside the configured 0 to 38"],
@@ -437,7 +441,7 @@ def test_save_values_outside_the_suggestions(game, tmp_path, capsys):
     assert "Config check" not in out
     lines = section(out, "Save values outside the suggested limits")
     assert [[c.strip() for c in line.split("  ") if c] for line in lines] == [
-        ["trust", "suggested", "state 50 is outside the suggested -1 to 11"],
+        ["trust", "suggested", "state 50 is outside the suggested -1 to 10"],
         ["bonus_points", "suggested", "state -3 and statetemp -3 are outside the suggested 0 to 4"],
     ]
     assert table_rows(out)["rival"][2] == '"many"'

@@ -26,10 +26,12 @@ def test_fixture_game():
         "mystical": (FAIRMATH_KIND, 0, 100, ()),
         "health": (FAIRMATH_KIND, 0, 100, ("mixed",)),
         "otavia": (FAIRMATH_KIND, 0, 100, ()),
-        # startup best path 5, *input_number up to 10, +1 later; guards give -1
-        "trust": (COUNTER, -1, 11, ()),
-        "rival": (COUNTER, -1, 6, ("unguarded",)),
-        "favor": (COUNTER, -1, 5, ("amount", "subroutine", "unguarded")),
+        # startup best path 5, then 6 in 1-intro, then *input_number 0 to 10; guards give -1
+        "trust": (COUNTER, -1, 10, ()),
+        # 2, then -1 (guarded) and -1 (unguarded) on one path, then *rand 1 to 6
+        "rival": (COUNTER, 0, 6, ()),
+        # 2-test has a computed amount, so it is summed; its step is not an increase
+        "favor": (COUNTER, -1, 5, ("amount",)),
         "gold": (UNKNOWN, 10, 10, ("other", "shadow")),
         "mood": (FAIRMATH_KIND, 0, 100, ("amount",)),
         "legacy": (UNKNOWN, 0, 0, ("type",)),
@@ -37,8 +39,10 @@ def test_fixture_game():
         "bonus_points": (COUNTER, 0, 4, ("subroutine",)),
     }
     assert "seen_intro" not in result and "name" not in result  # not numeric
-    assert result["trust"].basis == "max 11 = set to 10 + increases 1; min -1 = guard floor -1"
-    assert result["favor"].basis == "max 5 = start 0 + increases 5; min -1 = start 0 - decreases 1"
+    assert result["trust"].basis == (
+        "max 10 = start 0, startup +5, 1-intro +1, 2-test +4; min -1 = start 0, 1-intro -1"
+    )
+    assert result["favor"].basis == "max 5 = start 0, 1-intro +5; min -1 = start 0, 1-intro -1"
 
 
 # --- fairmath -----------------------------------------------------------------
@@ -72,35 +76,84 @@ def test_fairmath_reason_texts():
 # --- counters -------------------------------------------------------------------
 
 
-def test_increases_are_summed_in_chapters():
+def test_exclusive_options_in_chapters_are_not_summed():
     s = limits("*create x 2\n", "*choice\n\t#A\n\t\t*set x +1\n\t#B\n\t\t*set x +3\n")["x"]
-    assert summary(s) == (COUNTER, 2, 6, ())
-    assert s.basis == "max 6 = start 2 + increases 4; min 2 = start 2"
+    assert summary(s) == (COUNTER, 2, 5, ())
+    assert s.basis == "max 5 = start 2, ch1 +3; min 2 = start 2"
+
+
+def test_scenes_are_walked_in_order():
+    one_of = "*choice\n\t#A\n\t\t*set x +1\n\t#B\n\t\t*set x +1\n\t#C\n\t\t*set x +1\n"
+    game = parse_game(
+        {
+            "startup": "*scene_list\n\tstartup\n\tch1\n\tch2\n*create x 0\n*finish\n",
+            "ch1": one_of,
+            "ch2": "*if x >= 1\n\t*set x +2\n" + one_of,
+        }
+    )
+    s = suggest(game)["x"]
+    assert summary(s) == (COUNTER, 0, 4, ())
+    assert s.basis == "max 4 = start 0, ch1 +1, ch2 +3; min 0 = start 0"
+
+
+def test_a_value_reached_inside_a_scene_counts():
+    s = limits("*create x 0\n", "*set x +5\n*set x -5\n*set x -3\n*set x +3\n")["x"]
+    assert summary(s) == (COUNTER, -3, 5, ())
+
+
+def test_peak_inside_a_subroutine_counts():
+    chapter = "*gosub up\n*finish\n*label up\n*set x +4\n*set x -4\n*return\n"
+    assert summary(limits("*create x 0\n", chapter)["x"]) == (COUNTER, 0, 4, ())
+
+
+def test_a_jump_back_to_an_earlier_scene_sums_later_scenes():
+    game = parse_game(
+        {
+            "startup": "*scene_list\n\tstartup\n\tch1\n\tch2\n*create x 0\n*finish\n",
+            "ch1": "*choice\n\t#A\n\t\t*set x +1\n\t#B\n\t\t*set x +2\n",
+            "ch2": "*goto_scene ch1\n",
+        }
+    )
+    s = suggest(game)["x"]
+    assert summary(s) == (COUNTER, 0, 3, ("loop",))
+    assert s.reasons[0].text == (
+        "ch1 (loop at ch2:1 goes back to ch1): its changes are summed instead"
+    )
 
 
 def test_guarded_decreases():
     chapter = "*set x +4\n*if x > 0\n\t*set x -1\n*if (x >= 0)\n\t*set x -1\n"
     s = limits("*create x 0\n", chapter)["x"]
-    assert summary(s) == (COUNTER, -1, 4, ())
-    assert s.basis == "max 4 = start 0 + increases 4; min -1 = guard floor -1"
+    assert summary(s) == (COUNTER, 0, 4, ())  # the decreases come after +4
+    assert s.basis == "max 4 = start 0, ch1 +4; min 0 = start 0"
+    below = limits("*create x 0\n", "*if (x >= 0)\n\t*set x -1\n")["x"]
+    assert summary(below) == (COUNTER, -1, 0, ())
     only_above_zero = limits("*create x 0\n", "*set x +2\n*if x > 0\n\t*set x -1\n")["x"]
     assert summary(only_above_zero) == (COUNTER, 0, 2, ())
 
 
-def test_unguarded_decreases_subtract_everything():
+def test_unguarded_decreases_follow_the_path():
     chapter = "*set x +2\n*if x > 0\n\t*set x -1\n*if y\n\t*set x -2\n"
     s = limits("*create x 3\n*create y 0\n", chapter)["x"]
-    assert summary(s) == (COUNTER, 0, 5, ("unguarded",))
-    assert s.basis == "max 5 = start 3 + increases 2; min 0 = start 3 - decreases 3"
-    assert s.reasons[0].text == (
-        '1 decrease with no "x > n" guard (first at ch1:5); min is the start minus all decreases'
+    assert summary(s) == (COUNTER, 2, 5, ())
+    assert s.basis == "max 5 = start 3, ch1 +2; min 2 = start 3, ch1 -1"
+
+
+def test_unguarded_decreases_in_a_summed_scene_subtract_everything():
+    chapter = "*set x +2\n*if x > 0\n\t*set x -1\n*if y\n\t*set x -2\n*goto {where}\n"
+    s = limits("*create x 3\n*create y 0\n", chapter)["x"]
+    assert summary(s) == (COUNTER, 0, 5, ("flow", "unguarded"))
+    assert s.basis == "max 5 = start 3, ch1 +2 (summed); min 0 = start 3, ch1 -3 (summed)"
+    assert s.reasons[1].text == (
+        '1 decrease with no "x > n" guard in a summed scene (first at ch1:5); '
+        "the min subtracts all of that scene's decreases"
     )
 
 
 def test_literal_sets_and_ranges():
     s = limits("*create x 1\n", "*set x 10\n*set x +1\n*set x 0\n")["x"]
     assert summary(s) == (COUNTER, 0, 11, ())
-    assert s.basis == "max 11 = set to 10 + increases 1; min 0 = set to 0"
+    assert s.basis == "max 11 = start 1, ch1 +10; min 0 = start 1, ch1 -1"
     s = limits("*create x 5\n", "*input_number x 1 20\n")["x"]
     assert summary(s) == (COUNTER, 1, 20, ())  # literal bounds are exact
 
@@ -123,7 +176,7 @@ def test_start_comes_from_the_best_path_through_startup():
     )
     s = limits(startup, "*set x +2\n")["x"]
     assert summary(s) == (COUNTER, -1, 7, ())
-    assert s.basis == "max 7 = 5 after startup + increases 2; min -1 = -1 after startup"
+    assert s.basis == "max 7 = start 0, startup +5, ch1 +2; min -1 = start 0, startup -1"
 
 
 def test_startup_loop_falls_back_to_the_sum():
@@ -135,7 +188,7 @@ def test_startup_loop_falls_back_to_the_sum():
     # high is unbounded on the path, so startup's +1 is summed; low keeps the path value
     assert summary(s) == (COUNTER, 0, 3, ("loop",))
     assert s.reasons[0].text == "startup (loop at startup:6): its changes are summed instead"
-    assert s.basis == "max 3 = start 0 + increases 3; min 0 = start 0"
+    assert s.basis == "max 3 = start 0, startup +1 (summed), ch1 +2; min 0 = start 0"
 
 
 def test_startup_with_unclear_flow_falls_back_to_the_sum():
@@ -188,3 +241,19 @@ def test_compare_config_directly():
     assert compare_config(matching, game.declared, s, {"state": {"x": "abc", "y": 0}}) == [
         Finding("x", "save", 'state value "abc" is not a number')
     ]
+
+
+def test_gosub_scene_into_a_walked_scene_is_summed_per_call():
+    game = parse_game(
+        {
+            "startup": "*scene_list\n\tstartup\n\tch1\n\tch2\n*create x 0\n*finish\n",
+            "ch1": "*finish\n*label commit\n*set x 2\n*set x +1\n*return\n",
+            "ch2": "*gosub_scene ch1 commit\n*gosub_scene ch1 commit\n",
+        }
+    )
+    s = suggest(game)["x"]
+    assert summary(s) == (COUNTER, 0, 4, ("subroutine",))
+    assert s.basis == "max 4 = start 0, ch1 commit +4 (summed); min 0 = start 0"
+    assert s.reasons[0].text == (
+        "*gosub_scene ch1 commit is called from 2 places; its changes are summed once per call"
+    )

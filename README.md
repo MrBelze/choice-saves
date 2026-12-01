@@ -105,7 +105,7 @@ Limits come from this game's own scenes. Save import from an earlier book is not
 
 - Only played scenes count: those in `*scene_list` and those they reach by `*goto_scene`, `*gosub_scene` or `*redirect_scene`.
 - **Fairmath stats**: 0 to 100. The game keeps fairmath results between 1 and 99 and stops with an error if fairmath meets a value outside 0 to 100, so never allow more than 100.
-- **Counters**: the start is the highest (and lowest) value one path through `startup.txt` can reach. That covers recap questions and premade characters, where options are alternatives. The max adds every increase in the other played scenes. The min follows the guards: a decrease under `*if stat > 0` stops at 0, one under `*if stat >= 0` at −1. A decrease with no such guard makes the min the start minus all decreases.
+- **Counters**: the tool walks the played scenes in order and, in each one, follows the single path that gives the highest (and lowest) value. Options of one choice are alternatives, so they are not added together. The limits are the highest and lowest value at any point of that walk. Guards count: a decrease under `*if stat > 0` stops at 0, one under `*if stat >= 0` at −1. A scene the path cannot follow (a loop, an unclear `*goto`, an expression) is summed instead, and so are `*gosub_scene` calls, once per call site.
 - **Never changed**: the start value for both limits.
 
 The full rules and the parsing details are in [docs/planning/stat-tool.md](docs/planning/stat-tool.md). [docs/evidence/T29-stats-tool-real-games.md](docs/evidence/T29-stats-tool-real-games.md) compares the suggestions with the four configs.
@@ -119,17 +119,17 @@ The full rules and the parsing details are in [docs/planning/stat-tool.md](docs/
 | `other` | Changed with `*`, `/`, `^`, `&` or `modulo`. |
 | `type` | Set to text or true/false although declared as a number. |
 | `mixed` | Fairmath plus plain steps, or values outside 0 to 100. |
-| `unguarded` | A decrease with no `stat > n` guard, so the min is the start minus all decreases. |
-| `subroutine` | Changed inside a `*gosub` or `*gosub_scene` subroutine, counted once per call site. |
-| `loop` | A loop in `startup.txt` changes the stat, so its changes there are summed. |
-| `flow` | The flow of `startup.txt` is unclear (a computed or missing `*goto` target), so its changes are summed. |
+| `unguarded` | A decrease with no `stat > n` guard in a summed scene, so the min subtracts all of that scene's decreases. |
+| `subroutine` | Changed by a `*gosub_scene` call, or in a `*gosub` subroutine of a summed scene, counted once per call site. |
+| `loop` | A loop in a scene changes the stat, or a scene jump goes back to an earlier scene, so those changes are summed. |
+| `flow` | A scene's flow is unclear (a computed or missing `*goto` target), so its changes are summed. |
 | `shadow` | A `*temp` with the same name hides the stat in a scene. |
 
 ### Known gaps
 
-- Conditions are not evaluated. Increases in branches that exclude each other are all added, so a cap can be higher than any real playthrough reaches.
+- Conditions are not evaluated, so the walk can combine options the story keeps apart, and a cap can be higher than any real playthrough reaches. Summed scenes and `*gosub_scene` calls make it higher still.
 - Expressions, computed `*set` targets, arrays and `*params` are not followed. Computed targets are listed under **Warnings**.
-- Guards are only recognized as `stat > n`, `stat >= n` or `stat = n` with a literal number, joined by `and`. Inside `*gosub` subroutines in `startup.txt` they are left out.
+- Guards are only recognized as `stat > n`, `stat >= n` or `stat = n` with a literal number, joined by `and`. Inside `*gosub` subroutines they are left out.
 - Only Electron `app.asar` builds, plain scene folders and compiled `.txt.json` scenes can be read.
 
 ## Configuration
@@ -178,7 +178,7 @@ To add a game:
 | `choicesaves/asar.py` | Reads Electron `app.asar` archives. |
 | `choicesaves/gamefiles.py` | Finds and reads a game's scene files in its install folder. |
 | `choicesaves/choicescript.py` | Parses scenes: declared stats, played scenes, stat changes and the stats screen. |
-| `choicesaves/flow.py` | Best single path through `startup.txt`, for start values. |
+| `choicesaves/flow.py` | Best single path through one scene, with the highest and lowest value on the way. |
 | `choicesaves/statlimits.py` | Suggested limits, uncertainty reasons and the config check. |
 | `tests/` | pytest tests and small synthetic fixtures, including a made-up game in `tests/fixtures/testgame_scenes/`. |
 | `docs/evidence/` | Results of the in-game checks and of the stats report's check against the real games. |

@@ -1,7 +1,7 @@
-"""Best single path through one scene, for start values from startup.txt.
+"""Best single path through one scene.
 
-startup.txt can hold alternative recap and premade paths, so summing every
-change in it overstates start values. This module builds the scene's control
+A scene can hold alternative paths (recaps, premade characters, investigation
+routes), so summing every change in it overstates a stat. This module builds the scene's control
 flow (*goto, *gosub, *choice, *if, *finish and friends) and finds, for each
 numeric stat the scene changes, the highest and lowest value one path through
 the scene can leave it at. Conditions are ignored, so every branch counts as
@@ -59,7 +59,14 @@ class PathRange:
     low: int | float | None  # lowest value at the scene's end; None when unbounded
     code: str | None = None  # why high or low is None
     detail: str = ""  # where, for the report
+    # Highest and lowest value at any point of one path, the start included. A step
+    # can be undone later in the scene, so these can lie outside high and low. They
+    # are None when high or low is, and equality compares only the fields above.
+    top: int | float | None = field(default=None, compare=False)
+    bottom: int | float | None = field(default=None, compare=False)
 
+
+_State = tuple[float, float]  # (a, b): see "best path" below
 
 # Effect of one line on one stat: ("add", d, floor) or ("set", low, high). The floor is
 # the lowest value after a guarded decrease (see choicescript.SetOp.guard), else None.
@@ -92,8 +99,17 @@ class _Unclear(Exception):
     pass
 
 
-def start_ranges(game: Game, scene: str = STARTUP) -> dict[str, PathRange]:
-    """Highest and lowest value along one path, per numeric stat the scene changes."""
+def start_ranges(
+    game: Game,
+    scene: str = STARTUP,
+    starts: dict[str, tuple[int | float, int | float]] | None = None,
+) -> dict[str, PathRange]:
+    """Highest and lowest value along one path, per numeric stat the scene changes.
+
+    `starts` gives each stat's (high, low) value on entering the scene; a stat
+    not in it starts at its *create value.
+    """
+    starts = starts or {}
     lines = game.lines[scene]
     graph = _build(lines)
     by_line: dict[int, list] = {}
@@ -126,8 +142,9 @@ def start_ranges(game: Game, scene: str = STARTUP) -> dict[str, PathRange]:
         elif graph.unclear:
             results[stat] = PathRange(None, None, FLOW, f"{scene}:{graph.unclear}")
         else:
-            start = game.declared[stat].value
-            results[stat] = analysis.path_range(stat, effects[stat], start, scene)
+            create = game.declared[stat].value
+            high, low = starts.get(stat, (create, create))
+            results[stat] = analysis.path_range(effects[stat], high, low, scene)
     return results
 
 
@@ -358,24 +375,29 @@ class _Analysis:
         self.sccs = sccs
 
     def path_range(
-        self, stat: str, effects: dict[int, _Effect], start: int | float, scene: str
+        self, effects: dict[int, _Effect], high: int | float, low: int | float, scene: str
     ) -> PathRange:
         results: list[int | float | None] = []
+        peaks: list[int | float | None] = []
         code, detail = None, ""
-        for mode in (_HIGH, _LOW):
+        for mode, start in ((_HIGH, high), (_LOW, low)):
             try:
-                a, b = self._propagate(self.graph.entry, effects, mode, {EXIT, RETURN}, {}, start)
+                (a, b), (pa, pb) = self._propagate(
+                    self.graph.entry, effects, mode, {EXIT, RETURN}, {}, start
+                )
             except _Unbounded as e:
                 results.append(None)
+                peaks.append(None)
                 code, detail = LOOP, f"{scene}:{self.graph.lines[e.line].number}"
                 continue
             except _Unclear:
                 return PathRange(None, None, FLOW, f"{scene}: recursive *gosub")
             value = mode.better(start + a, b)
             results.append(None if math.isinf(value) else _tidy(value))
+            peaks.append(None if results[-1] is None else _tidy(mode.better(start + pa, pb)))
             if results[-1] is None and code is None:
                 code, detail = FLOW, f"{scene}: no path reaches the end of the scene"
-        return PathRange(results[0], results[1], code, detail)
+        return PathRange(results[0], results[1], code, detail, peaks[0], peaks[1])
 
     def _propagate(
         self,
@@ -383,10 +405,11 @@ class _Analysis:
         effects: dict[int, _Effect],
         mode: _Mode,
         sinks: set[int],
-        memo: dict[int, tuple[float, float] | None],
+        memo: dict[int, tuple[_State, _State] | None],
         start: int | float | None = None,
-    ) -> tuple[float, float]:
-        """Combined state at `sinks` over all paths from node `entry` (a=0, no set yet).
+    ) -> tuple[_State, _State]:
+        """Combined state at `sinks` over all paths from node `entry` (a=0, no set yet),
+        and the peak: the best state at any point on the way, `entry` included.
 
         `start` is the stat's value at `entry` when it is known (the scene's own pass).
         Guard floors need it; subroutine summaries run without it and ignore guards,
@@ -395,6 +418,12 @@ class _Analysis:
         sccs = self.sccs
         states: dict[int, tuple[float, float]] = {sccs.of[entry]: (0.0, mode.none)}
         result = (mode.none, mode.none)
+        peak = (0.0, mode.none)
+
+        def reach(state: _State) -> None:
+            nonlocal peak
+            peak = (mode.better(peak[0], state[0]), mode.better(peak[1], state[1]))
+
         for component in sccs.order:
             if component not in states:
                 continue
@@ -411,13 +440,15 @@ class _Analysis:
                     if effect and effect[0] == "set":
                         b = mode.better(b, effect[mode.pick])
                     if node in self.graph.gosubs:
-                        sub_a, sub_b = self._call(node, effects, mode, memo)
+                        (sub_a, sub_b), (peak_a, peak_b) = self._call(node, effects, mode, memo)
                         if mode.grows(sub_a):
                             raise _Unbounded(node)
+                        reach((a + peak_a, mode.better(b + peak_a, peak_b)))
                         b = mode.better(b, sub_b)
             else:
                 node = members[0]
-                a, b = self._apply(node, effects, mode, memo, a, b, start)
+                a, b = self._apply(node, effects, mode, memo, a, b, start, reach)
+            reach((a, b))
             if any(node in sinks for node in members):
                 result = (mode.better(result[0], a), mode.better(result[1], b))
             for node in members:
@@ -438,18 +469,19 @@ class _Analysis:
                         if entry is None
                         else (mode.better(entry[0], state[0]), mode.better(entry[1], state[1]))
                     )
-        return result
+        return result, peak
 
     def _apply(
         self,
         node: int,
         effects: dict[int, _Effect],
         mode: _Mode,
-        memo: dict[int, tuple[float, float] | None],
+        memo: dict[int, tuple[_State, _State] | None],
         a: float,
         b: float,
-        start: int | float | None = None,
-    ) -> tuple[float, float]:
+        start: int | float | None,
+        reach: Callable[[_State], None],
+    ) -> _State:
         effect = effects.get(node)
         if effect is not None:
             if effect[0] == "add":
@@ -462,7 +494,8 @@ class _Analysis:
             else:
                 a, b = mode.none, effect[mode.pick]
         if node in self.graph.gosubs:
-            sub_a, sub_b = self._call(node, effects, mode, memo)
+            (sub_a, sub_b), (peak_a, peak_b) = self._call(node, effects, mode, memo)
+            reach((a + peak_a, mode.better(b + peak_a, peak_b)))
             a, b = a + sub_a, mode.better(b + sub_a, sub_b)
         return a, b
 
@@ -471,9 +504,9 @@ class _Analysis:
         node: int,
         effects: dict[int, _Effect],
         mode: _Mode,
-        memo: dict[int, tuple[float, float] | None],
-    ) -> tuple[float, float]:
-        """(a, b) of the subroutine a *gosub calls, from its label to a *return."""
+        memo: dict[int, tuple[_State, _State] | None],
+    ) -> tuple[_State, _State]:
+        """(a, b) and peak of the subroutine a *gosub calls, from its label to a *return."""
         label = self.graph.gosubs[node]
         if label in memo:
             found = memo[label]
@@ -495,3 +528,13 @@ def _floor(effect: _Effect, mode: _Mode, start: int | float | None) -> int | flo
 
 def _tidy(value: float) -> int | float:
     return int(value) if float(value).is_integer() else value
+
+
+def label_lines(game: Game, scene: str, label: str = "") -> set[int] | None:
+    """Line numbers a *gosub_scene into `scene` at `label` can run, or None when the
+    label is unknown. Without a label the call starts at the top of the scene."""
+    graph = _build(game.lines[scene])
+    start = graph.labels.get(label.lower()) if label else graph.entry
+    if start is None:
+        return None
+    return {graph.lines[node].number for node in _reach(graph, start) if node >= 0}

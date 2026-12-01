@@ -3,10 +3,12 @@
 Rules (details in docs/planning/stat-tool.md):
 
 - fairmath: a stat with any %+ or %- change stays in 0-100.
-- counter: max = the start (best path through startup.txt) or the highest
-  literal set, plus every increase in the other played scenes; min = the
-  start or the lowest literal set, and the guard floors of decreases. With any
-  unguarded decrease, min = start minus all decreases.
+- counter: the highest and lowest value along the best single path through
+  each played scene, scene by scene in scene-list order, starting from the
+  *create value. A scene whose path cannot be bounded (a loop, unclear flow,
+  an expression) and a scene reached only by *gosub_scene are summed instead:
+  max adds every increase, min follows the guard floors, and an unguarded
+  decrease subtracts all of that scene's decreases.
 - constant: no played scene changes it, so min = max = the *create value.
 - unknown: only expressions or other operators change it; min = max = start.
 """
@@ -15,11 +17,12 @@ from __future__ import annotations
 
 import json
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .choicescript import (
+    _SCENE_JUMPS,
     ADD,
     EXPR,
     FAIRMATH,
@@ -32,10 +35,11 @@ from .choicescript import (
     Game,
     SetOp,
     Shadow,
+    first_word,
 )
 from .config import StatSpec
 from .flow import EXPR as FLOW_EXPR
-from .flow import PathRange, start_ranges
+from .flow import LOOP, PathRange, label_lines, start_ranges
 from .savefile import SaveFormatError, numeric_value
 
 FAIRMATH_KIND = "fairmath"
@@ -69,21 +73,178 @@ class Suggestion:
         return tuple(dict.fromkeys(r.code for r in self.reasons))
 
 
-def suggest(game: Game, start: dict[str, PathRange] | None = None) -> dict[str, Suggestion]:
+def suggest(game: Game) -> dict[str, Suggestion]:
     """A suggestion for every numeric declared stat, in *create order."""
-    if start is None:
-        start = start_ranges(game)
     ops: dict[str, list[SetOp]] = defaultdict(list)
     for op in game.ops:
         ops[op.stat].append(op)
     shadows: dict[str, list[Shadow]] = defaultdict(list)
     for shadow in game.shadows:
         shadows[shadow.stat].append(shadow)
+    walks = _walk(game, ops)
     return {
-        name: _suggest(declared, ops[name], start.get(name), shadows[name])
+        name: _suggest(declared, ops[name], walks.get(name), shadows[name])
         for name, declared in game.declared.items()
         if declared.kind == "number"
     }
+
+
+def chain_scenes(game: Game) -> list[str]:
+    """Played scenes walked one after another: all but those reached only by *gosub_scene."""
+    return [s for s in game.played if s not in game.gosub_scenes]
+
+
+def back_jump(game: Game) -> str:
+    """The first *goto_scene or *redirect_scene to the same or an earlier scene, or ""."""
+    chain = chain_scenes(game)
+    position = {scene: i for i, scene in enumerate(chain)}
+    for i, scene in enumerate(chain):
+        for line in game.lines[scene]:
+            if line.command in _SCENE_JUMPS and line.command != "gosub_scene":
+                target = first_word(line.args)
+                if target in position and position[target] <= i:
+                    return f"{scene}:{line.number} goes back to {target}"
+    return ""
+
+
+@dataclass
+class _Walk:
+    """One stat's walk: the best end values so far (high, low), the extremes at any
+    point so far (top, bottom), and how the extremes were reached."""
+
+    high: int | float
+    low: int | float
+    top: int | float
+    bottom: int | float
+    high_parts: list[str]
+    low_parts: list[str]
+    summed: set[str]  # scenes whose changes were summed on either side
+    reasons: list[Reason]
+
+
+def _walk(game: Game, ops: dict[str, list[SetOp]]) -> dict[str, _Walk]:
+    """Walk the played scenes in order, following the best path through each."""
+    walks = {
+        name: _Walk(d.value, d.value, d.value, d.value, [], [], set(), [])
+        for name, d in game.declared.items()
+        if d.kind == "number" and ops[name]
+    }
+    by_scene: dict[str, dict[str, list[SetOp]]] = defaultdict(lambda: defaultdict(list))
+    for name in walks:
+        for op in ops[name]:
+            by_scene[op.scene][name].append(op)
+    jump = back_jump(game)
+
+    for scene in chain_scenes(game):
+        touched = by_scene.get(scene)
+        if not touched:
+            continue
+        if jump and scene != STARTUP:
+            ranges: dict[str, PathRange] = {}
+            for name in touched:
+                ranges[name] = PathRange(None, None, LOOP, jump)
+        else:
+            starts = {name: (walks[name].high, walks[name].low) for name in touched}
+            ranges = start_ranges(game, scene, starts)
+        for name, scene_ops in touched.items():
+            _step(walks[name], scene, scene_ops, ranges.get(name, PathRange(None, None)))
+    for scene in game.gosub_scenes:
+        for name, scene_ops in by_scene.get(scene, {}).items():
+            _step(walks[name], scene, scene_ops, None)
+    _calls_into_chain(game, walks, by_scene)
+    return walks
+
+
+def _calls_into_chain(
+    game: Game, walks: dict[str, _Walk], by_scene: dict[str, dict[str, list[SetOp]]]
+) -> None:
+    """*gosub_scene calls into a scene that is also walked in order. The walk only
+    follows that scene from its top, so the code each call can run is summed once per
+    call site."""
+    chain = set(chain_scenes(game))
+    sites: Counter[tuple[str, str]] = Counter()
+    for scene in game.played:
+        for line in game.lines[scene]:
+            if line.command == "gosub_scene":
+                target, _, label = line.args.partition(" ")
+                if target in chain:
+                    sites[(target, first_word(label))] += 1
+    for (scene, label), count in sites.items():
+        touched = by_scene.get(scene)
+        if not touched:
+            continue
+        numbers = label_lines(game, scene, label)
+        where = f"{scene} {label}".strip()
+        for name, scene_ops in touched.items():
+            called = [
+                replace(op, calls=op.calls * count)
+                for op in scene_ops
+                if numbers is None or op.line in numbers
+            ]
+            if not called:
+                continue
+            walk = walks[name]
+            before = (walk.top, walk.bottom)
+            _step(walk, where, called, None)
+            if (walk.top, walk.bottom) != before:
+                text = (
+                    f"*gosub_scene {where} is called from {_times(count, 'place')}; "
+                    "its changes are summed once per call"
+                )
+                walk.reasons.append(Reason("subroutine", text))
+
+
+def _step(walk: _Walk, scene: str, ops: list[SetOp], path: PathRange | None) -> None:
+    """Apply one scene: its best path when known, else the sum of its changes.
+
+    `path` is None for a scene reached only by *gosub_scene, which is always summed.
+    A PathRange(None, None) without a code means the scene has no path effect.
+    """
+    if path is not None and path.code is None and path.high is None:
+        return  # no add, set or range on a reachable line
+    old_top, old_bottom = walk.top, walk.bottom
+    sum_high = path is None or path.high is None
+    sum_low = path is None or path.low is None
+    if sum_high:
+        sets = [op.amount for op in ops if op.kind == SET]
+        sets += [op.high for op in ops if op.kind == RANGE]
+        base = max([walk.high, *sets])
+        walk.high = base + sum(
+            op.amount * op.calls for op in ops if op.kind == ADD and op.amount and op.amount > 0
+        )
+    else:
+        walk.high = path.high
+    # a summed high is at least every value inside the scene; a path gives its own peak
+    walk.top = max(walk.top, walk.high if sum_high else path.top)
+    if sum_low:
+        sets = [op.amount for op in ops if op.kind == SET]
+        sets += [op.low for op in ops if op.kind == RANGE]
+        base = min([walk.low, *sets])
+        decreases = [op for op in ops if op.kind == ADD and op.amount and op.amount < 0]
+        if any(op.guard is None for op in decreases):
+            walk.low = base - sum(-op.amount * op.calls for op in decreases)
+        else:
+            walk.low = min([base, *(op.guard for op in decreases)])
+    else:
+        walk.low = path.low
+    walk.bottom = min(walk.bottom, walk.low if sum_low else path.bottom)
+    if sum_high or sum_low:
+        walk.summed.add(scene)
+        if path is not None and path.code != FLOW_EXPR:  # an expression is already a reason
+            why = f"{path.code} at {path.detail}"
+            walk.reasons.append(
+                Reason(path.code, f"{scene} ({why}): its changes are summed instead")
+            )
+    note = " (summed)"
+    if walk.top != old_top:
+        walk.high_parts.append(f"{scene} {_signed(walk.top - old_top)}{note if sum_high else ''}")
+    if walk.bottom != old_bottom:
+        change = _signed(walk.bottom - old_bottom)
+        walk.low_parts.append(f"{scene} {change}{note if sum_low else ''}")
+
+
+def _signed(value: int | float) -> str:
+    return f"+{fmt(value)}" if value > 0 else fmt(value)
 
 
 def fmt(value: int | float) -> str:
@@ -143,15 +304,6 @@ def _common_reasons(ops: list[SetOp], shadows: list[Shadow]) -> list[Reason]:
         reasons.append(
             Reason("type", f'set to text or true/false (first at {_where(first)}: "{first.text}")')
         )
-    subs = [op for op in ops if op.subroutine]
-    if subs:
-        reasons.append(
-            Reason(
-                "subroutine",
-                f"{_times(len(subs), 'change')} inside subroutines, counted once per call site "
-                f"(first at {_where(subs[0])}, {_times(subs[0].calls, 'call')})",
-            )
-        )
     if shadows:
         scenes = ", ".join(dict.fromkeys(s.scene for s in shadows))
         reasons.append(Reason("shadow", f"a *temp of the same name hides it in {scenes}"))
@@ -159,7 +311,7 @@ def _common_reasons(ops: list[SetOp], shadows: list[Shadow]) -> list[Reason]:
 
 
 def _suggest(
-    declared: Declared, ops: list[SetOp], start: PathRange | None, shadows: list[Shadow]
+    declared: Declared, ops: list[SetOp], walk: _Walk | None, shadows: list[Shadow]
 ) -> Suggestion:
     name, create = declared.name, declared.value
     reasons = _common_reasons(ops, shadows)
@@ -169,8 +321,6 @@ def _suggest(
         return Suggestion(name, CONSTANT, create, create, create, basis, tuple(reasons))
 
     if any(op.kind == FAIRMATH for op in ops):
-        # call counts do not change a 0-100 limit
-        reasons = [r for r in reasons if r.code != "subroutine"]
         plain = [
             op
             for op in ops
@@ -194,79 +344,49 @@ def _suggest(
         basis = "only changed by expressions, other operators or text values; start value kept"
         return Suggestion(name, UNKNOWN, create, create, create, basis, tuple(reasons))
 
-    return _counter(name, create, ops, start, reasons)
+    return _counter(name, create, ops, walk, reasons)
 
 
 def _counter(
     name: str,
     create: int | float,
     ops: list[SetOp],
-    start: PathRange | None,
+    walk: _Walk,
     reasons: list[Reason],
 ) -> Suggestion:
-    startup_ops = [op for op in ops if op.scene == STARTUP]
-    other_ops = [op for op in ops if op.scene != STARTUP]
-    high_known = start is not None and start.high is not None
-    low_known = start is not None and start.low is not None
-    if startup_ops and not (high_known and low_known):
-        if start is None or start.code != FLOW_EXPR:  # an expression is already a reason
-            why = f"{start.code} at {start.detail}" if start is not None else "no path result"
-            code = start.code if start is not None else "flow"
-            reasons.append(Reason(code, f"startup ({why}): its changes are summed instead"))
-
-    # max: start after startup (or the startup sum), the highest literal set, plus increases
-    if startup_ops and high_known:
-        base_high, high_ops, high_parts = start.high, other_ops, [_startup_part(create, start.high)]
-    else:
-        base_high, high_ops, high_parts = create, ops, [f"start {fmt(create)}"]
-    sets_high = [op.amount for op in high_ops if op.kind == SET]
-    sets_high += [op.high for op in high_ops if op.kind == RANGE]
-    if sets_high and max(sets_high) > base_high:
-        base_high, high_parts = max(sets_high), [f"set to {fmt(max(sets_high))}"]
-    increase = sum(
-        op.amount * op.calls for op in high_ops if op.kind == ADD and op.amount and op.amount > 0
-    )
-    high = base_high + increase
-    if increase:
-        high_parts.append(f"increases {fmt(increase)}")
-
-    # min: start after startup (or the startup sum), the lowest literal set, guards
-    if startup_ops and low_known:
-        base_low, low_ops, low_parts = start.low, other_ops, [_startup_part(create, start.low)]
-    else:
-        base_low, low_ops, low_parts = create, ops, [f"start {fmt(create)}"]
-    sets_low = [op.amount for op in low_ops if op.kind == SET]
-    sets_low += [op.low for op in low_ops if op.kind == RANGE]
-    if sets_low and min(sets_low) < base_low:
-        base_low, low_parts = min(sets_low), [f"set to {fmt(min(sets_low))}"]
-    decreases = [op for op in low_ops if op.kind == ADD and op.amount and op.amount < 0]
-    unguarded = [op for op in decreases if op.guard is None]
+    reasons += walk.reasons
+    subs = [op for op in ops if op.subroutine and op.scene in walk.summed]
+    if subs:
+        reasons.append(
+            Reason(
+                "subroutine",
+                f"{_times(len(subs), 'change')} inside subroutines in summed scenes, counted "
+                f"once per call site (first at {_where(subs[0])}, {_times(subs[0].calls, 'call')})",
+            )
+        )
+    unguarded = [
+        op
+        for op in ops
+        if op.kind == ADD
+        and op.amount
+        and op.amount < 0
+        and op.guard is None
+        and op.scene in walk.summed
+    ]
     if unguarded:
-        total = sum(-op.amount * op.calls for op in decreases)
-        low = base_low - total
-        low_parts.append(f"decreases {fmt(total)}")
         reasons.append(
             Reason(
                 "unguarded",
                 f'{_times(len(unguarded), "decrease")} with no "{name} > n" guard '
-                f"(first at {_where(unguarded[0])}); min is the start minus all decreases",
+                f"in a summed scene (first at {_where(unguarded[0])}); the min subtracts all of "
+                "that scene's decreases",
             )
         )
-    else:
-        low = base_low
-        floors = [op.guard for op in decreases]
-        if floors and min(floors) < low:
-            low = min(floors)
-            low_parts = [f"guard floor {fmt(low)}"]
-
-    basis = f"max {fmt(high)} = {' + '.join(high_parts)}; min {fmt(low)} = {' - '.join(low_parts)}"
-    return Suggestion(name, COUNTER, _tidy(low), _tidy(high), create, basis, tuple(reasons))
-
-
-def _startup_part(create: int | float, value: int | float) -> str:
-    if value == create:
-        return f"start {fmt(create)}"
-    return f"{fmt(value)} after startup"
+    high = ", ".join([f"start {fmt(create)}", *walk.high_parts])
+    low = ", ".join([f"start {fmt(create)}", *walk.low_parts])
+    basis = f"max {fmt(walk.top)} = {high}; min {fmt(walk.bottom)} = {low}"
+    low_limit, high_limit = _tidy(walk.bottom), _tidy(walk.top)
+    return Suggestion(name, COUNTER, low_limit, high_limit, create, basis, tuple(reasons))
 
 
 def _tidy(value: int | float) -> int | float:

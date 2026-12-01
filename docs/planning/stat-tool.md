@@ -7,7 +7,7 @@ Design for M09 (Stats tool), tasks T22 to T30 in `TODO.md`. Status: decided on 2
 ## Decisions
 
 - **Interface: a CLI subcommand.** The output is a report that the user reads, copies from (the draft JSON) and redirects to a file. It must work for games with no config, and the GUI only knows configured games. It needs no display or Tk. The analysis returns plain data, so a GUI button can call it later. The GUI does not change.
-- **Start values: the best single path through `startup.txt`.** `startup.txt` can hold alternative recap and premade paths (Wayhaven Books Two and Three) or a whole chapter (Book One), so summing its increases overstates start values. Other scenes use the sum rule from T18-T21.
+- **Start values: the best single path through `startup.txt`.** `startup.txt` can hold alternative recap and premade paths (Wayhaven Books Two and Three) or a whole chapter (Book One), so summing its increases overstates start values. Other scenes used the sum rule from T18-T21 until T38 (Best path through every played scene) applied the best path to every scene; see [Walking the scenes](#walking-the-scenes-t38).
 - **No save import.** `*restore_game` ends a path. Limits come from the game's own files only. This can give lower caps than `games/wayhaven2.json` and `games/wayhaven3.json`, which were based on imported saves. The tool reports those differences and does not change configs.
 - **Read only.** The new modules open files only for reading (`"rb"`, `read_bytes`) and print to stdout. Tests snapshot every input folder before and after a run.
 
@@ -45,7 +45,7 @@ New, all under `choicesaves/`:
 | `asar.py` | T22 | `read_index(path) -> dict[str, AsarEntry]` and `read_file(path, entry) -> bytes`. Checks that the header and every offset are inside the file. Refuses unpacked paths that leave `app.asar.unpacked/`. |
 | `gamefiles.py` | T22 | `load_scenes(install_dir) -> GameSource(description, scenes)`, where `scenes` maps a scene name without `.txt` to its text. See "Finding scenes". |
 | `choicescript.py` | T23 | Line parser and `parse_game(scenes) -> Game`: declared stats, `scene_list`, played and unplayed scenes, one `SetOp` per `*set` on a declared stat, `ChartRow` records and game-level warnings. `classify_set()` is shared with `flow.py`. |
-| `flow.py` | T24 | Control flow of one scene. `start_ranges(game, scene="startup") -> dict[stat, PathRange(high, low, code, detail)]`. `high` or `low` is `None` when the path analysis cannot bound it; `code` says why (`loop`, `flow`, `expr`, `fairmath`) and the caller falls back to the sum. |
+| `flow.py` | T24 | Control flow of one scene. `start_ranges(game, scene="startup", starts=None) -> dict[stat, PathRange(high, low, code, detail, top, bottom)]`; `starts` gives each stat's (high, low) on entering the scene, and `top`/`bottom` are the extremes at any point of the path (T38). `high` or `low` is `None` when the path analysis cannot bound it; `code` says why (`loop`, `flow`, `expr`, `fairmath`) and the caller falls back to the sum. |
 | `statlimits.py` | T25, T28 | `suggest(game, start=None) -> dict[stat, Suggestion(stat, kind, min, max, start, basis, reasons)]`, where each reason is `Reason(code, text)`, and in T28 `compare_config(specs, declared, suggestions, saves) -> list[Finding(stat, kind, text)]` and `outside_suggested(suggestions, saves) -> list[Finding]`. |
 | `statcli.py` | T26-T28 | Arguments, game and save lookup, the report table, `--draft` and the config check section. |
 | `cli.py` | T26 | If `argv[0] == "stats"`, runs `statcli.main(argv[1:])`, otherwise `gui.main(argv)`. Imports `gui` lazily, so `stats` needs no display. |
@@ -152,7 +152,9 @@ Read from `choicescript_stats` and from any unplayed scene it reaches by `*goto_
 - A declared stat that appears only inside a row's parenthesized expression, such as `percent (forceful + legacy) Total`, gets bar `expression` and no label.
 - Rows for variables that are not declared stats, such as `choice_purchased_cheats`, are dropped.
 
-### Best path through `startup.txt` (`flow.py`)
+### Best path through one scene (`flow.py`)
+
+First built for `startup.txt` (T24); since T38 it runs on every played scene.
 
 The tool builds a tree from the indentation, then a graph with one node per executable line.
 
@@ -164,21 +166,33 @@ The tool builds a tree from the indentation, then a graph with one node per exec
 - A `*gosub` whose subroutine can end the scene also leads into the subroutine, so paths that end there count too.
 - Conditions are ignored, so every branch counts as possible. Lines the start of the scene cannot reach are ignored.
 - Guards still count on the low side (T31). After a guarded decrease, the low value is the higher of the path's value and the guard floor, and a loop whose decreases are all guarded is bounded by those floors. Inside a `*gosub` subroutine the stat's value is not known, so guards there are left out, which can only make the low value lower.
-- Effects, for each stat that `startup.txt` changes: add d, absolute c, range [a, b]. An expression makes the stat's result unknown, and the stat falls back to the sum.
+- Effects, for each stat that the scene changes: add d, absolute c, range [a, b]. An expression makes the stat's result unknown, and the stat falls back to the sum.
 - The tool finds strongly connected components without recursion, because the scene can be thousands of lines long. A cycle that contains a positive add makes the high value unbounded, and a negative add makes the low value unbounded. Either case falls back to the sum and gets the `loop` mark. Inside a loop, steps that move the stat in the safe direction are left out, so the other bound can be one or more steps looser than the true value. Otherwise a max-plus pass and a min-plus pass in topological order give the high and low values, starting from the `*create` value.
 
 ## Limit rules (`statlimits.py`)
 
-Only numeric declared stats get suggestions. Ops come from played scenes. `flow.py` handles `startup.txt`, and all other played scenes are summed.
+Only numeric declared stats get suggestions. Ops come from played scenes.
+
+### Walking the scenes (T38)
+
+Before T38, only `startup.txt` got a best path and every other scene was summed. That added up branches that exclude each other: Wayhaven Book Three `sin` came out 0 to 14, where one playthrough reaches at most 7.
+
+- The walked scenes are the played scenes in `game.played` order (`*scene_list`, then scenes found by jumps), except those reached only by `*gosub_scene`.
+- Each stat starts at its `*create` value. For each walked scene that changes it, `flow.py` gives the best path's end values (high, low), starting from the previous scene's end values, and the extremes at any point of the path (top, bottom). A step can be undone later in the same scene, so the extremes, not the end values, become the limits.
+- A scene whose path gives no bound for a side (a loop, unclear flow, an expression or computed amount) is summed on that side, as before T38: the max adds all its increases to the higher of the current value and its literal sets, and the min follows its guard floors, or subtracts all its decreases if one is unguarded.
+- Scenes reached only by `*gosub_scene` are summed after the walk, each change counted once per call site.
+- A `*gosub_scene` into a walked scene (Blood Money calls `1-casimira` labels such as `silviancommit` from other scenes) runs code the walk does not reach from the top. The lines reachable from the called label are summed after the walk, once per call site, with the `subroutine` mark.
+- If a `*goto_scene` or `*redirect_scene` goes back to the same or an earlier walked scene, scenes could repeat, so every scene after `startup` is summed, marked `loop`.
+- Checked on 2026-12-01 against every backup: no value of a stat that was never edited lies above the new max, except Book Three `falk` and `scombat`, which came from an imported save (see T29).
 
 | Kind | When | Suggested min and max |
 |---|---|---|
 | fairmath | any `%+` or `%-` op | 0 and 100. The game's `fairAdd` and `fairSubtract` keep results within 1 to 99, and fairmath on a value outside 0 to 100 stops the game with an error, so a fairmath stat's max must not go above 100. Marked `mixed` if the stat also has plain add or subtract steps, a literal set or range outside 0-100, or a start value outside 0-100. A literal set inside 0-100 is not a mark. |
-| counter | add, subtract, absolute or range ops, and no fairmath | max = the higher of the start high value and the absolute and range highs in other scenes, plus all increases in other scenes (each counted per call site). min = the lower of the start low value and the absolute and range lows in other scenes, then the lowest guard floor. If any subtract is unguarded, min = that value minus all decreases in other scenes (guarded ones too), marked `unguarded`. When the best path through `startup.txt` gives no high or low value, that side starts from the `*create` value and sums the startup changes with the others, marked with the path's reason. |
+| counter | add, subtract, absolute or range ops, and no fairmath | the highest and lowest value at any point of the walk (see Walking the scenes). Summed scenes are marked with the path's reason, and their unguarded decreases with `unguarded`. |
 | constant | no op in any played scene | the start value for both, with the note "not changed by this game's scenes (may come from an imported save)" |
 | unknown | only expression, other or text ops | the start value for both, marked `expr`, `other` or `type` |
 
-Each suggestion has a `basis` text such as `max 11 = set to 10 + increases 1; min -1 = guard floor -1` or `max 7 = 5 after startup + increases 2; min -1 = -1 after startup`.
+Each suggestion has a `basis` text that lists the scenes that moved the extreme, such as `max 7 = start 0, chapthree +1, chapthirteen +3, chapeighteen +2, chapnineteen +1; min 0 = start 0`. A summed scene is followed by `(summed)`.
 
 ## Uncertainty marks
 
@@ -188,10 +202,10 @@ Each suggestion has a `basis` text such as `max 11 = set to 10 + increases 1; mi
 | `amount` | fairmath, add or subtract with a computed amount |
 | `other` | `*`, `/`, `^`, `&` or `modulo` |
 | `mixed` | fairmath plus plain steps or sets |
-| `unguarded` | a subtract without a guard |
-| `subroutine` | changed inside a `*gosub` or `*gosub_scene` subroutine, counted per call site (not shown for fairmath stats, where call counts do not change the limits) |
-| `loop` | a cycle in `startup.txt` changes the stat, so the sum is used |
-| `flow` | the flow of `startup.txt` is unclear, so the sum is used |
+| `unguarded` | a subtract without a guard in a summed scene |
+| `subroutine` | changed by a `*gosub_scene` call, or inside a `*gosub` subroutine of a summed scene, counted per call site (not shown for fairmath stats) |
+| `loop` | a cycle in a scene changes the stat, or a scene jump goes back, so the sum is used |
+| `flow` | a scene's flow is unclear, so the sum is used for that scene |
 | `shadow` | a `*temp` with the same name hides the stat in a scene |
 | `type` | a string or boolean is set on a numeric stat |
 
@@ -199,17 +213,17 @@ Game-level warnings cover computed `*set` and `*goto_scene` targets and missing 
 
 ## Known gaps
 
-- Conditions are ignored. The sum over other scenes adds up branches that exclude each other, so caps are upper bounds and can be high.
+- Conditions are ignored, so a path can combine options that the story keeps apart (for example across chapters), and caps are upper bounds. Summed scenes and `*gosub_scene` calls (counted once per call site) can still be high.
 - Expressions are not evaluated (`*set faces (100 - delgados)`).
 - `*gosub` and `*gosub_scene` are counted once per static call site. Calls inside loops are not counted more often.
-- In the best path through `startup.txt`, steps inside a loop that move a stat in the safe direction are left out, so the bound on that side can be loose.
+- In the best path through a scene, steps inside a loop that move a stat in the safe direction are left out, so the bound on that side can be loose.
 - Computed targets (`*setref`, `{…}`, array indexes), `*create_array`, `*temp_array`, `@{}` and `*params` are not followed.
 - Save import (`*restore_game` and the save scenes of earlier books) is not followed, by design.
 - Fairmath with a computed amount is assumed to stay in 0-100.
 - Numbers declared as quoted strings count as text.
 - Only Electron `app.asar` files, plain scene folders and `.txt.json` files are read. NW.js `package.nw`, single-file compiled HTML (`allScenes`) and encrypted builds are not.
 - On the stats screen, `${}` in labels is shown as written, definitions are ignored, and stats shown in other ways (plain text, pages chosen by `*if`) appear only when they are `*stat_chart` rows or conditions.
-- In the best path through `startup.txt`, guards inside `*gosub` subroutines are left out, so a guarded decrease there can give a min below its floor.
+- In the best path through a scene, guards inside `*gosub` subroutines are left out, so a guarded decrease there can give a min below its floor.
 - Guards are found only as `and` parts of a condition with a literal number. A decrement in the `*else` branch of `*if stat <= 0`, or in an `*elseif` after `*if stat <= 0`, counts as unguarded.
 - Each subtract under a guard gets the guard's floor on its own. Two subtracts under one `*if stat > 0` can together go one step lower than the floor shown.
 
@@ -251,7 +265,7 @@ Uncertain suggestions
   security      unguarded  26 decrements with no "security > n" guard (first at 7-loyalty:1747)
   addicthealth  unguarded  13 decrements (17 in total) with no guard (first at 5-border:2277)
 
-Scenes used for limits: startup (best path); 1-casimira … 11-aftermath (sum)
+Scenes used for limits, best path in order: startup, 1-casimira, … 11-aftermath
 Not used: choicescript_description, choicescript_stats, choicescript_upgrade, savegame, screenshots
 ```
 

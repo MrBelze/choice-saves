@@ -223,3 +223,27 @@ def test_guards_inside_subroutines_are_still_ignored():
     # left out and the low value can be lower than the game allows (here -1, not 0).
     body = "*gosub dec\n*finish\n*label dec\n*if x > 0\n\t*set x -1\n*return\n"
     assert x_range(body) == (0, -1, None)
+
+
+# --- peaks and given start values (T38) --------------------------------------------
+
+
+def test_peaks_count_values_inside_the_scene():
+    r = ranges("*set x +5\n*set x -5\n*set x -3\n*set x +3\n")["x"]
+    assert (r.high, r.low, r.top, r.bottom) == (0, 0, 5, -3)
+
+
+def test_peaks_include_the_start_and_subroutines():
+    r = ranges("*gosub up\n*finish\n*label up\n*set x +4\n*set x -6\n*return\n", "*create x 1\n")
+    assert (r["x"].high, r["x"].top, r["x"].bottom) == (-1, 5, -1)
+
+
+def test_given_start_values():
+    game = parse_game(
+        {
+            "startup": "*scene_list\n\tstartup\n\tch1\n*create x 0\n*finish\n",
+            "ch1": "*set x +1\n*if x > 0\n\t*set x -3\n",
+        }
+    )
+    r = start_ranges(game, "ch1", {"x": (5, -2)})["x"]
+    assert (r.high, r.low, r.top, r.bottom) == (6, -2, 6, -2)  # x > 0, then -3
