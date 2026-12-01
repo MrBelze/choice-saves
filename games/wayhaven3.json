@@ -8,6 +8,8 @@
   "chapter_stat": "sceneName",
   "imports_from": "wayhaven2",
   "stats": [
+    {"name": "scombat", "label": "Combat", "group": "Defence", "min": 0, "max": 101},
+    {"name": "sresearch", "label": "Research", "group": "Defence", "min": 0, "max": 100},
     {"name": "adamr", "label": "Ava du Mortain Flirt", "group": "Flirt", "min": 0, "max": 11},
     {"name": "felixr", "label": "Farah Hauville Flirt", "group": "Flirt", "min": 0, "max": 9},
     {"name": "masonr", "label": "Morgan Flirt", "group": "Flirt", "min": 0, "max": 8},

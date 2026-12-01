@@ -142,6 +142,8 @@ def test_wayhaven3_config_loads(fake_home):
     assert g.edit_saves == ("state", "statetemp")
     assert g.chapter_stat == "sceneName"
     assert [(s.group, s.name, s.min, s.max) for s in g.stats] == [
+        ("Defence", "scombat", 0, 101),
+        ("Defence", "sresearch", 0, 100),
         ("Flirt", "adamr", 0, 11),
         ("Flirt", "felixr", 0, 9),
         ("Flirt", "masonr", 0, 8),

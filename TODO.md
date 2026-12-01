@@ -671,7 +671,7 @@ House style:
 * verify: `python3 -m pytest -q tests/test_statlimits.py tests/test_statcli.py tests/test_config.py -k import`
 * notes: Drafts also list stats only the import sets, such as Wayhaven adamr. The rule is in docs/planning/stat-tool.md (Imported saves).
 
-### T41 — Book Three personality and romance stats
+### T41 — Book Three personality, romance and defence stats
 * milestone: M08
 * recommended_model: Claude Code / Opus
 * depends_on: [T40]
@@ -680,10 +680,10 @@ House style:
 * blocked_reason: none
 * updated_on: 2026-12-01
 * goal: The Book Three editor lacks the personality pairs and romance counters that the game changes.
-* deliverable: games/wayhaven3.json with Personality and Romance groups, Team Player under Team as in Book Two, and limits from the stats tool with the Book Two import.
+* deliverable: games/wayhaven3.json with Personality, Romance and Defence groups, Team Player under Team as in Book Two, and limits from the stats tool with the Book Two import.
 * done_when: `choice-saves stats wayhaven3` reports that limits and save values match the config.
 * verify: `python3 -m pytest -q tests/test_config.py -k wayhaven3`
-* notes: verdabranch (a Verda story branch) and the story counters stay out; bobrp is Bobby's 0-3 level, read with bobex (love, friend or nothing), and allows 4 with the import.
+* notes: verdabranch and the story counters stay out; bobrp allows 4 and scombat 101 with the Book Two import, although the stats screen shows bobrp only up to 3.
 
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
