@@ -27,7 +27,7 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v12
+* plan_version: v13
 * plan_status: active
 * project_status: done
 * planning_mode: single_session_plan
@@ -35,7 +35,7 @@ House style:
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
 * updated_on: 2026-12-04
 * source_docs: [README.md, docs/planning/stat-tool.md, docs/planning/rename.md]
-* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, caps for sequels that import a save, a game list limited to installed games that remembers the last pick, fixes from a whole-repo code review, and a stats walk that follows the order the game can play scenes in.
+* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, caps for sequels that import a save, a game list limited to installed games that remembers the last pick, fixes from a whole-repo code review, a stats walk that follows the order the game can play scenes in, and the Steam account number kept out of the repo.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -124,6 +124,11 @@ House style:
 * outcome: The stats tool starts each scene from the scenes that can lead into it, so a scene picked instead of another does not start from that one's changes.
 * task_ids: [T45, T46]
 * notes: The problem, examples and plan are in docs/planning/stat-tool.md (Scene order).
+
+### M16 — Steam account number out of the repo
+* outcome: No tracked file holds the owner's Steam account number; the app finds each user's account folder itself.
+* task_ids: [T47]
+* notes: none
 
 ## TASKS
 ### T01 — Project setup
@@ -770,6 +775,20 @@ House style:
 * verify: `python3 -m pytest -q tests/test_statlimits.py tests/test_statcli.py`, and `./choice-saves stats <id>` for bloodmoney, wayhaven1, wayhaven2 and wayhaven3 suggests the same limits as before.
 * notes: Sums for scenes reached only by `*gosub_scene` now start from the widest end values of the scenes the game can end in. The four games' reports and drafts are unchanged.
 
+### T47 — Find the Steam account folder instead of storing its number
+* milestone: M16
+* recommended_model: Claude Code / Opus
+* depends_on: [none]
+* status: done
+* completed_on: 2026-12-04
+* blocked_reason: none
+* updated_on: 2026-12-04
+* goal: The game configs, tests and docs hold the owner's Steam account number, which anyone could read if the repo were public.
+* deliverable: Config paths that name `$STEAM_ACCOUNT_ID`, taken from the environment or an ignored `.env`, else from the only account folder in Steam's userdata folder, and no number in tests or docs.
+* done_when: `git grep` finds the account number in no tracked file, and the app finds each installed game's save folder with no `.env` file.
+* verify: `python3 -m pytest -q tests/test_config.py`, and the stats report for bloodmoney, run with no `.env`, shows the real save folder and save values.
+* notes: `.env` is needed only when several Steam accounts have used the PC. Commits before this task still hold the number in git history.
+
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
 * status: done
@@ -792,6 +811,7 @@ House style:
 * T42 filters the game list before T43 remembers a pick from it, so a remembered game that is no longer installed falls back to the first game.
 * T44 depends on no other task; it fixes code that M01-M13 delivered.
 * T45 finds which scene can follow which before T46 walks that order.
+* T47 depends on no other task; it changes how the M01-M15 configs name the save folder.
 
 ## DOC_GAPS
 * 2026-12-04: closed entries recorded up to 2026-12-04 are in docs/planning/DOC_GAPS_ARCHIVE.md

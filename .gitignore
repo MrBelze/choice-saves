@@ -13,3 +13,6 @@ SESSION_LOG_LATEST.md
 # Claude Code: worktrees and personal settings
 .claude/worktrees/
 .claude/settings.local.json
+
+# Personal settings such as the Steam account number. .env.example is committed instead.
+.env

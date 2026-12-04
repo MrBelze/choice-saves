@@ -1,5 +1,6 @@
 import json
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -8,6 +9,7 @@ from choicesaves.backups import create_backup, scan_backups
 from choicesaves.config import ConfigError, load_game, load_games
 
 NOW = datetime(2026, 11, 28, 12, 0, 0)
+ACCOUNT = "12345678"  # a made-up Steam account number
 
 
 def write(tmp_path, data, name="testgame.json"):
@@ -29,7 +31,24 @@ def valid():
     }
 
 
-def test_bundled_configs_load_sorted_by_id():
+def userdata(home, *entries, files=()):
+    """Steam's userdata folder with these folders and files in it."""
+    folder = home / ".local/share/Steam/userdata"
+    folder.mkdir(parents=True)
+    for name in entries:
+        (folder / name).mkdir()
+    for name in files:
+        (folder / name).write_text("")
+    return folder
+
+
+@pytest.fixture
+def account(fake_home):
+    """One Steam account folder, which the bundled configs find for $STEAM_ACCOUNT_ID."""
+    userdata(fake_home, ACCOUNT)
+
+
+def test_bundled_configs_load_sorted_by_id(account):
     assert [g.id for g in load_games()] == ["bloodmoney", "wayhaven1", "wayhaven2", "wayhaven3"]
 
 
@@ -39,14 +58,18 @@ def test_games_sorted_by_file_name_not_display_name(tmp_path):
     assert [g.id for g in load_games(tmp_path)] == ["a", "b"]
 
 
+def steam_save(fake_home, app_id):
+    return fake_home / f".local/share/Steam/userdata/{ACCOUNT}/{app_id}/remote"
+
+
 def bundled(game_id):
     return next(g for g in load_games() if g.id == game_id)
 
 
-def test_bloodmoney_config_loads(fake_home):
+def test_bloodmoney_config_loads(fake_home, account):
     g = bundled("bloodmoney")
     assert g.name == "Blood Money"
-    assert g.save_dir == fake_home / ".local/share/Steam/userdata/<account id>/886180/remote"
+    assert g.save_dir == steam_save(fake_home, 886180)
     assert g.executable.name == "BloodMoney"
     assert g.file_name("state") == "storePSbloodmoneyPSstate"
     assert g.main_save == "state"
@@ -56,10 +79,10 @@ def test_bloodmoney_config_loads(fake_home):
     assert g.stat("aleixi").label == "Aleixi"
 
 
-def test_wayhaven_config_loads(fake_home):
+def test_wayhaven_config_loads(fake_home, account):
     g = bundled("wayhaven1")
     assert g.name == "Wayhaven Chronicles: Book One"
-    assert g.save_dir == fake_home / ".local/share/Steam/userdata/<account id>/800600/remote"
+    assert g.save_dir == steam_save(fake_home, 800600)
     assert g.executable.name == "WayhavenChroniclesBookOne"
     assert g.file_name("state") == "storePSwayhaven1PSstate"
     assert g.main_save == "state"
@@ -89,11 +112,11 @@ def test_wayhaven_config_loads(fake_home):
     assert all(s.group is None for s in g.stats)
 
 
-def test_wayhaven2_config_loads(fake_home):
+def test_wayhaven2_config_loads(fake_home, account):
     g = bundled("wayhaven2")
     assert g.imports_from == "wayhaven1"
     assert g.name == "Wayhaven Chronicles: Book Two"
-    assert g.save_dir == fake_home / ".local/share/Steam/userdata/<account id>/1233950/remote"
+    assert g.save_dir == steam_save(fake_home, 1233950)
     assert g.executable.name == "WayhavenChroniclesBookTwo"
     assert g.file_name("state") == "storePSwayhaven2PSstate"
     assert g.main_save == "state"
@@ -131,11 +154,11 @@ def test_wayhaven2_config_loads(fake_home):
     assert g.stat("adamr").label == "Ava du Mortain Flirt"
 
 
-def test_wayhaven3_config_loads(fake_home):
+def test_wayhaven3_config_loads(fake_home, account):
     g = bundled("wayhaven3")
     assert g.imports_from == "wayhaven2"
     assert g.name == "Wayhaven Chronicles: Book Three"
-    assert g.save_dir == fake_home / ".local/share/Steam/userdata/<account id>/2120320/remote"
+    assert g.save_dir == steam_save(fake_home, 2120320)
     assert g.executable.name == "WayhavenChronicles3"
     assert g.file_name("state") == "storePSwayhaven3PSstate"
     assert g.main_save == "state"
@@ -199,6 +222,86 @@ def test_valid_config_expands_home(tmp_path, fake_home):
     assert g.id == "testgame"
     assert g.save_dir == fake_home / "saves/remote"
     assert g.chapter_stat == "chapter"
+
+
+@pytest.mark.parametrize("form", ["$STEAM_ACCOUNT_ID", "${STEAM_ACCOUNT_ID}"])
+def test_path_variable_read_from_env_file(tmp_path, fake_home, env_file, form):
+    env_file.write_text("# a comment\n\nOTHER=x\n  STEAM_ACCOUNT_ID = '42'  \n")
+    data = {**valid(), "save_dir": f"~/steam/{form}/remote", "executable": f"/opt/{form}/Game"}
+    g = load_game(write(tmp_path, data))
+    assert g.save_dir == fake_home / "steam/42/remote"
+    assert g.executable == Path("/opt/42/Game")
+
+
+def test_environment_wins_over_env_file(tmp_path, fake_home, env_file, monkeypatch):
+    env_file.write_text("STEAM_ACCOUNT_ID=1\n")
+    monkeypatch.setenv("STEAM_ACCOUNT_ID", "2")
+    g = load_game(write(tmp_path, {**valid(), "save_dir": "~/$STEAM_ACCOUNT_ID"}))
+    assert g.save_dir == fake_home / "2"
+
+
+def test_env_file_not_needed_without_variables(tmp_path, env_file):
+    env_file.write_text("not a setting\n")
+    assert load_game(write(tmp_path, valid())).id == "testgame"
+
+
+@pytest.mark.parametrize("contents", [None, "", "STEAM_ACCOUNT_ID=\n", "OTHER=1\n"])
+def test_unset_path_variable_rejected(tmp_path, env_file, contents):
+    if contents is not None:
+        env_file.write_text(contents)
+    data = {**valid(), "save_dir": "~/$STEAM_ACCOUNT_ID/remote"}
+    with pytest.raises(ConfigError) as e:
+        load_game(write(tmp_path, data))
+    message = str(e.value)
+    assert "'save_dir' uses $STEAM_ACCOUNT_ID, which is not set" in message
+    assert f"STEAM_ACCOUNT_ID=<value> to {env_file}" in message
+
+
+def test_steam_account_found_in_userdata(tmp_path, fake_home):
+    userdata(fake_home, ACCOUNT, "0", "anonymous", files=["999"])
+    g = load_game(write(tmp_path, {**valid(), "save_dir": "~/s/${STEAM_ACCOUNT_ID}/remote"}))
+    assert g.save_dir == fake_home / f"s/{ACCOUNT}/remote"
+
+
+def test_env_file_wins_over_found_account(tmp_path, fake_home, env_file):
+    userdata(fake_home, "111")
+    env_file.write_text("STEAM_ACCOUNT_ID=222\n")
+    g = load_game(write(tmp_path, {**valid(), "save_dir": "~/$STEAM_ACCOUNT_ID"}))
+    assert g.save_dir == fake_home / "222"
+
+
+@pytest.mark.parametrize(
+    "entries, reason",
+    [
+        (None, "has no account folder"),
+        ([], "has no account folder"),
+        (["0", "anonymous"], "has no account folder"),
+        (["111", "222"], "has 2 account folders"),
+    ],
+)
+def test_steam_account_not_found(tmp_path, fake_home, env_file, entries, reason):
+    folder = fake_home / ".local/share/Steam/userdata"
+    if entries is not None:
+        userdata(fake_home, *entries)
+    data = {**valid(), "save_dir": "~/$STEAM_ACCOUNT_ID"}
+    with pytest.raises(ConfigError) as e:
+        load_game(write(tmp_path, data))
+    assert f"uses $STEAM_ACCOUNT_ID, which is not set, and {folder} {reason}." in str(e.value)
+    assert f"STEAM_ACCOUNT_ID=<value> to {env_file}" in str(e.value)
+
+
+def test_only_steam_account_id_is_found(tmp_path, fake_home):
+    userdata(fake_home, ACCOUNT)
+    with pytest.raises(ConfigError, match=r"uses \$OTHER_ID, which is not set\. Add"):
+        load_game(write(tmp_path, {**valid(), "save_dir": "~/$OTHER_ID"}))
+
+
+@pytest.mark.parametrize("line", ["STEAM_ACCOUNT_ID", "=1", "BAD NAME=1", "1ABC=1"])
+def test_bad_env_file_line_rejected(tmp_path, env_file, line):
+    env_file.write_text(f"# ok\n{line}\n")
+    data = {**valid(), "save_dir": "~/$STEAM_ACCOUNT_ID"}
+    with pytest.raises(ConfigError, match=r"\.env: line 2: expected NAME=value"):
+        load_game(write(tmp_path, data))
 
 
 def test_imports_from_optional(tmp_path):

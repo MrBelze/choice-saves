@@ -1,6 +1,6 @@
 {
   "name": "Wayhaven Chronicles: Book Two",
-  "save_dir": "~/.local/share/Steam/userdata/<account id>/1233950/remote",
+  "save_dir": "~/.local/share/Steam/userdata/$STEAM_ACCOUNT_ID/1233950/remote",
   "file_prefix": "storePSwayhaven2PS",
   "executable": "~/.local/share/Steam/steamapps/common/Wayhaven Chronicles Book Two/WayhavenChroniclesBookTwo",
   "main_save": "state",

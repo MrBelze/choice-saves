@@ -1,6 +1,6 @@
 {
   "name": "Wayhaven Chronicles: Book Three",
-  "save_dir": "~/.local/share/Steam/userdata/<account id>/2120320/remote",
+  "save_dir": "~/.local/share/Steam/userdata/$STEAM_ACCOUNT_ID/2120320/remote",
   "file_prefix": "storePSwayhaven3PS",
   "executable": "~/.local/share/Steam/steamapps/common/Wayhaven Chronicles Book Three/WayhavenChronicles3",
   "main_save": "state",

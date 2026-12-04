@@ -2,6 +2,11 @@
 
 All game-specific values live in these files. The game id is the file name
 without .json and is also the name of the game's backup folder.
+
+A path can name a variable as $NAME or ${NAME}, such as $STEAM_ACCOUNT_ID.
+Its value comes from the environment, else from the project's .env file,
+which is not committed, so personal values stay out of the repo. When neither
+sets STEAM_ACCOUNT_ID, it is the only account folder in Steam's userdata folder.
 """
 
 from __future__ import annotations
@@ -12,11 +17,16 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-GAMES_DIR = Path(__file__).resolve().parent.parent / "games"
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+GAMES_DIR = PROJECT_DIR / "games"
+ENV_FILE = PROJECT_DIR / ".env"
 BACKUP_ROOT = "~/.local/share/choice-saves"
 OLD_BACKUP_ROOT = "~/.local/share/cog-saves"  # the folder before the rename to Choice Saves
+STEAM_USERDATA = "~/.local/share/Steam/userdata"  # one folder per account, named by its number
 
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+_VAR_RE = re.compile(r"\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))")
+_ENV_NAME_RE = re.compile(r"[A-Za-z_]\w*")
 _REQUIRED = {"name", "save_dir", "file_prefix", "executable", "main_save", "edit_saves", "stats"}
 _OPTIONAL = {"chapter_stat", "imports_from"}
 _STAT_KEYS = {"name", "min", "max"}
@@ -118,7 +128,7 @@ def load_game(path: Path) -> GameConfig:
         return value
 
     def abs_path(key: str) -> Path:
-        p = Path(os.path.expanduser(text(key)))
+        p = Path(os.path.expanduser(_expand_vars(text(key), f"{where}: '{key}'")))
         if not p.is_absolute():
             raise ConfigError(f"{where}: '{key}' must be an absolute path or start with ~")
         return p
@@ -160,6 +170,86 @@ def load_game(path: Path) -> GameConfig:
         stats=_load_stats(data["stats"], where),
         imports_from=imports_from,
     )
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    """NAME=value lines of a .env file; a missing file has none.
+
+    Blank lines and lines starting with # are skipped. Quotes around a value are removed.
+    """
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeDecodeError) as e:
+        raise ConfigError(f"{path}: cannot read: {e}") from e
+    values: dict[str, str] = {}
+    for number, line in enumerate(lines, 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, sep, value = line.partition("=")
+        name, value = name.strip(), value.strip()
+        if not sep or not _ENV_NAME_RE.fullmatch(name):
+            raise ConfigError(f"{path}: line {number}: expected NAME=value")
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[name] = value
+    return values
+
+
+def find_steam_account() -> tuple[str | None, str]:
+    """The only account folder in STEAM_USERDATA, or None and why there is no single one.
+
+    Folder 0 is skipped: it is not a real account.
+    """
+    userdata = Path(os.path.expanduser(STEAM_USERDATA))
+    try:
+        accounts = [
+            p.name
+            for p in userdata.iterdir()
+            if p.name.isascii() and p.name.isdigit() and int(p.name) > 0 and p.is_dir()
+        ]
+    except FileNotFoundError:
+        accounts = []
+    except OSError as e:
+        raise ConfigError(f"cannot read {userdata}: {e}") from e
+    if len(accounts) == 1:
+        return accounts[0], ""
+    if not accounts:
+        return None, f"{userdata} has no account folder"
+    return None, f"{userdata} has {len(accounts)} account folders"
+
+
+def _expand_vars(value: str, where: str) -> str:
+    """Replace each $NAME or ${NAME} with the environment's value, else ENV_FILE's.
+
+    STEAM_ACCOUNT_ID set in neither is the only account folder in STEAM_USERDATA.
+    The file and the folder are read only when needed. A variable with no value
+    raises, so a path is never used with the name left in it.
+    """
+    from_file: dict[str, str] | None = None
+
+    def lookup(match: re.Match[str]) -> str:
+        nonlocal from_file
+        name = match.group(1) or match.group(2)
+        found = os.environ.get(name)
+        if not found:
+            if from_file is None:
+                from_file = read_env_file(ENV_FILE)
+            found = from_file.get(name)
+        why = ""
+        if not found and name == "STEAM_ACCOUNT_ID":
+            found, reason = find_steam_account()
+            why = f", and {reason}"
+        if not found:
+            raise ConfigError(
+                f"{where} uses ${name}, which is not set{why}. "
+                f"Add the line {name}=<value> to {ENV_FILE}; .env.example shows the format."
+            )
+        return found
+
+    return _VAR_RE.sub(lookup, value)
 
 
 def _load_stats(raw: object, where: str) -> tuple[StatSpec, ...]:

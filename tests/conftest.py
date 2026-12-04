@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from choicesaves import config
 from choicesaves.config import GameConfig, load_game
 
 REAL_HOME = Path(os.path.expanduser("~")).resolve()
@@ -28,6 +29,18 @@ def fake_home(tmp_path, monkeypatch):
     monkeypatch.delenv("XDG_STATE_HOME", raising=False)
     assert Path(os.path.expanduser("~")).resolve() != REAL_HOME
     return home
+
+
+@pytest.fixture(autouse=True)
+def env_file(tmp_path, monkeypatch):
+    """Point configs at a temp .env, not yet written, so the real one is never read.
+
+    STEAM_ACCOUNT_ID is removed from the environment for the same reason.
+    """
+    path = tmp_path / ".env"
+    monkeypatch.setattr(config, "ENV_FILE", path)
+    monkeypatch.delenv("STEAM_ACCOUNT_ID", raising=False)
+    return path
 
 
 @dataclass

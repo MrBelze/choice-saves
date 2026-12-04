@@ -1,6 +1,6 @@
 {
   "name": "Blood Money",
-  "save_dir": "~/.local/share/Steam/userdata/<account id>/886180/remote",
+  "save_dir": "~/.local/share/Steam/userdata/$STEAM_ACCOUNT_ID/886180/remote",
   "file_prefix": "storePSbloodmoneyPS",
   "executable": "~/.local/share/Steam/steamapps/common/Blood Money/BloodMoney",
   "main_save": "state",

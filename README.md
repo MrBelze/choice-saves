@@ -26,6 +26,8 @@ Safety rules the code follows:
 
 ## How to run it
 
+The game configs find your Steam account folder in `~/.local/share/Steam/userdata/` by themselves when it holds one account. If several Steam accounts have used this PC, copy `.env.example` to `.env` in the project folder and set `STEAM_ACCOUNT_ID` to the number of the account you play on. `.env` is gitignored.
+
 ```bash
 ~/Projects/games/choice-saves/choice-saves
 ```
@@ -165,7 +167,7 @@ Each game is one JSON file in `games/`. The file name without `.json` is the gam
 | Field | Required | Meaning |
 |---|---|---|
 | `name` | yes | Name shown in the window. |
-| `save_dir` | yes | Save folder. Absolute or starting with `~`. Must contain only plain files. |
+| `save_dir` | yes | Save folder. Absolute or starting with `~`, and can name a variable (see below). Must contain only plain files. |
 | `file_prefix` | yes | Start of every save file name, e.g. `storePSbloodmoneyPS`. A save's file name is `file_prefix` + slot, e.g. `storePSbloodmoneyPSstate`. |
 | `executable` | yes | The game's executable, used to tell whether the game is running. Restore is blocked if this file is missing. |
 | `main_save` | yes | The slot the game loads on start (`state` for ChoiceScript). The editor shows its values, and the backup list reads the chapter from it. |
@@ -173,6 +175,8 @@ Each game is one JSON file in `games/`. The file name without `.json` is the gam
 | `chapter_stat` | no | Stat shown in the Chapter column, e.g. `chapter`, or `sceneName` (the current scene) for games without a chapter stat. |
 | `imports_from` | no | Game id of the earlier game whose save this one can import, e.g. `"wayhaven1"` in `wayhaven2.json`. Only the stats report uses it; see [Sequels that import a save](#sequels-that-import-a-save). |
 | `stats` | yes | Editable stats, in display order, each `{"name": ..., "min": ..., "max": ...}` with whole-number limits. An optional `"label"` sets the name shown in the editor, e.g. `"Team Unity"` for `teamunity`; without it the editor shows the stat name capitalized. An optional `"group"`, e.g. `"Skills"`, puts a heading above the stats of that group; stats in one group must be listed together. |
+
+`save_dir` and `executable` can name a variable as `$NAME` or `${NAME}`. Its value comes from the environment, else from a `NAME=value` line in `.env` in the project folder. If neither sets `STEAM_ACCOUNT_ID`, it is the only numbered folder in `~/.local/share/Steam/userdata/`, not counting `0`. The bundled configs use `$STEAM_ACCOUNT_ID`, so no one's account number is in the repo. If a variable has no value, the config does not load, and the error names the variable.
 
 To add a game:
 
@@ -185,6 +189,7 @@ To add a game:
 | Path | Contents |
 |---|---|
 | `choice-saves` | Launcher script. |
+| `.env.example` | Template for `.env`, the gitignored file for your own settings. Needed only when several Steam accounts have used this PC. |
 | `games/` | One config file per game. |
 | `choicesaves/config.py` | Loads and checks game configs. |
 | `choicesaves/savefile.py` | Reads and rewrites save files; keeps each value's JSON type. |
