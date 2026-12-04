@@ -811,7 +811,7 @@ House style:
 * deliverable: A rewritten `main` where every commit has the number replaced by `<account id>`, with authors, dates, messages and signatures kept, and evidence docs that cite the new commit hashes.
 * done_when: `git log -G` and `git grep` over every commit on `main` find the account number nowhere, and the final tree matches the one before the rewrite.
 * verify: Every changed line differs from the original only by the number, `git log --format=%G?` shows a good signature on every commit, and `python3 -m pytest -q` passes.
-* notes: Done with `git filter-branch` and a commit filter that re-signs. The old history is in `../choice-saves-before-rewrite.bundle` until the owner deletes it.
+* notes: Done with `git filter-branch` and a commit filter that re-signs. The old history bundle is in the owner's Trash and goes when the Trash is emptied.
 
 ### T49 — Add a license
 * milestone: M17
