@@ -1,6 +1,6 @@
 Evidence for T29 (Real-game check of the stats tool), v1
 
-Date: 2026-12-01. Tool at commit `ca31542` (T28). The configs in `games/` were not changed.
+Date: 2026-12-01. Tool at commit `4d321ad` (T28). The configs in `games/` were not changed.
 
 ## Method
 

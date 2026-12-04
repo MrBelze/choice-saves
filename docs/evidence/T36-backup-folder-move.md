@@ -1,6 +1,6 @@
 Evidence for T36 (Move the backup folder), v1
 
-Date: 2026-12-01. Code at commit `31f157d` (T35), on `main` and on the rename branch. The user said yes to the move in chat.
+Date: 2026-12-01. Code at commit `6c3b841` (T35), on `main` and on the rename branch. The user said yes to the move in chat.
 
 ## Before
 

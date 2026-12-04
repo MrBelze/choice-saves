@@ -127,7 +127,7 @@ House style:
 
 ### M16 — Steam account number out of the repo
 * outcome: No tracked file holds the owner's Steam account number; the app finds each user's account folder itself.
-* task_ids: [T47]
+* task_ids: [T47, T48]
 * notes: none
 
 ## TASKS
@@ -787,7 +787,21 @@ House style:
 * deliverable: Config paths that name `$STEAM_ACCOUNT_ID`, taken from the environment or an ignored `.env`, else from the only account folder in Steam's userdata folder, and no number in tests or docs.
 * done_when: `git grep` finds the account number in no tracked file, and the app finds each installed game's save folder with no `.env` file.
 * verify: `python3 -m pytest -q tests/test_config.py`, and the stats report for bloodmoney, run with no `.env`, shows the real save folder and save values.
-* notes: `.env` is needed only when several Steam accounts have used the PC. Commits before this task still hold the number in git history.
+* notes: `.env` is needed only when several Steam accounts have used the PC.
+
+### T48 — Remove the Steam account number from git history
+* milestone: M16
+* recommended_model: Claude Code / Opus
+* depends_on: [T47]
+* status: done
+* completed_on: 2026-12-04
+* blocked_reason: none
+* updated_on: 2026-12-04
+* goal: Commits made before T47 still hold the owner's Steam account number, so publishing the repo would show it.
+* deliverable: A rewritten `main` where every commit has the number replaced by `<account id>`, with authors, dates, messages and signatures kept, and evidence docs that cite the new commit hashes.
+* done_when: `git log -G` and `git grep` over every commit on `main` find the account number nowhere, and the final tree matches the one before the rewrite.
+* verify: Every changed line differs from the original only by the number, `git log --format=%G?` shows a good signature on every commit, and `python3 -m pytest -q` passes.
+* notes: Done with `git filter-branch` and a commit filter that re-signs. The old history is in `../choice-saves-before-rewrite.bundle` until the owner deletes it.
 
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
@@ -812,6 +826,7 @@ House style:
 * T44 depends on no other task; it fixes code that M01-M13 delivered.
 * T45 finds which scene can follow which before T46 walks that order.
 * T47 depends on no other task; it changes how the M01-M15 configs name the save folder.
+* T48 runs after T47 is committed, because rewriting history needs a clean working tree.
 
 ## DOC_GAPS
 * 2026-12-04: closed entries recorded up to 2026-12-04 are in docs/planning/DOC_GAPS_ARCHIVE.md

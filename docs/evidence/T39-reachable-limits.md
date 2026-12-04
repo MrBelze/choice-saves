@@ -1,6 +1,6 @@
 Evidence for T39 (Recheck configs against the new limits), v1
 
-Date: 2026-12-01. Tool at commit `7770de6` (T38). The configs in `games/` were changed as recorded below.
+Date: 2026-12-01. Tool at commit `98b7d28` (T38). The configs in `games/` were changed as recorded below.
 
 ## Decision
 
@@ -17,7 +17,7 @@ The old configs came from summing every increase (T18 to T21), on top of the pre
 - Ran `./choice-saves stats <id>` for the four games, and `--stat` for the per-scene basis below.
 - Books Two and Three: a one-off script (not committed) removed the `startup` ops, set each stat's start to the previous book's cap (min and max in separate runs), and ran the T38 walk (`statlimits._walk`) over the chapters. The previous book's cap is its new config value, or the tool's suggestion for stats it does not configure (Book One `verdar`, `agency`, `bobbynewr`, `motherr`).
 - Hand check of one large drop, Book One `adamr` in `chaptertwelve` (sum +6, path +2): the scene's first choice at line 975 gives `+1` at line 977 or line 991, and both go to `chap12_af3`. The choice there gives `+1` at line 1205 or line 1228. The third option at line 1004 skips both and gives at most one `+1` (line 1023 or line 1046). So one path gains at most +2, as the tool says.
-- Hand check of Book Three `sin` (0 to 7), traced before T38: see commit `6e5ee0b`.
+- Hand check of Book Three `sin` (0 to 7), traced before T38: see commit `c8a9281`.
 - Backups: every value in every backup of the four games, for every stat no edit ever changed, is inside the new suggestions. The exceptions are Book Three `falk` and `scombat`, which came from an imported save (T29).
 
 ## Book One
