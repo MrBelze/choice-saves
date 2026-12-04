@@ -27,15 +27,15 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v9
+* plan_version: v10
 * plan_status: active
-* project_status: done
+* project_status: in_progress
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
-* updated_on: 2026-12-01
+* updated_on: 2026-12-04
 * source_docs: [README.md, docs/planning/stat-tool.md, docs/planning/rename.md]
-* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, and caps for sequels that import a save.
+* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, caps for sequels that import a save, and a game list limited to installed games that remembers the last pick.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -108,6 +108,11 @@ House style:
 ### M12 — Limits for imported saves
 * outcome: The stats command suggests limits for a sequel that allow a save imported from the earlier game.
 * task_ids: [T40]
+* notes: none
+
+### M13 — Game list
+* outcome: The window lists only the supported games installed on this PC and opens on the game picked last time.
+* task_ids: [T42, T43]
 * notes: none
 
 ## TASKS
@@ -685,6 +690,34 @@ House style:
 * verify: `python3 -m pytest -q tests/test_config.py -k wayhaven3`
 * notes: verdabranch and the story counters stay out; bobrp allows 4 and scombat 101 with the Book Two import, although the stats screen shows bobrp only up to 3.
 
+### T42 — Installed games only
+* milestone: M13
+* recommended_model: Claude Code / Opus
+* depends_on: [none]
+* status: done
+* completed_on: 2026-12-04
+* blocked_reason: none
+* updated_on: 2026-12-04
+* goal: The Game list shows every configured game, including games that are not installed on this PC.
+* deliverable: The window lists only games whose configured executable is a file, and shows an error and exits when none is.
+* done_when: With one config's executable pointing at a missing file, that game is absent from the Game list.
+* verify: `python3 -m pytest -q tests/test_config.py -k installed`
+* notes: The save folder is not used as the sign of an install, because Steam keeps it after an uninstall.
+
+### T43 — Remember the last selected game
+* milestone: M13
+* recommended_model: Claude Code / Opus
+* depends_on: [T42]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-04
+* goal: The window always opens on the first game, so the user has to pick their game again at every start.
+* deliverable: The window opens on the game last picked in the Game list, stored as its id in $XDG_STATE_HOME/choice-saves/last-game.
+* done_when: After picking a game and restarting the app, that game is selected.
+* verify: `python3 -m pytest -q tests/test_prefs.py tests/test_gui.py -k last_game`
+* notes: The file is not in the backup folder, because creating ~/.local/share/choice-saves would end the fallback to the old cog-saves folder.
+
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
 * status: done
@@ -698,6 +731,7 @@ House style:
 * T22-T25 build the stats analysis bottom-up and T26 prints it; T29 checks real games before T30 documents the results.
 * T32-T35 rename code and docs first; T36 moves the backups only after main has the fallback, and T37 renames the repo folder last because it moves every checkout.
 * T38 changes the tool before T39 rechecks the configs against it; T40 builds T39's import rule into the tool.
+* T42 filters the game list before T43 remembers a pick from it, so a remembered game that is no longer installed falls back to the first game.
 
 ## DOC_GAPS
 * none

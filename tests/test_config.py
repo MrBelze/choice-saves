@@ -301,6 +301,23 @@ def test_no_configs(tmp_path):
         load_games(tmp_path)
 
 
+def test_installed_games_keeps_only_games_with_an_executable(tmp_path, fake_home):
+    for game_id in ("a", "b", "c"):
+        data = {**valid(), "executable": f"~/games/{game_id}/Game"}
+        write(tmp_path, data, name=f"{game_id}.json")
+    for game_id in ("a", "c"):
+        exe = fake_home / f"games/{game_id}/Game"
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b"\x7fELF fake")
+    (fake_home / "games/b/Game").mkdir(parents=True)  # a folder, not the executable
+    assert [g.id for g in config.installed_games(load_games(tmp_path))] == ["a", "c"]
+
+
+def test_installed_games_none_installed(tmp_path):
+    write(tmp_path, {**valid(), "executable": str(tmp_path / "missing/Game")})
+    assert config.installed_games(load_games(tmp_path)) == []
+
+
 NEW_ROOT = ".local/share/choice-saves"
 OLD_ROOT = ".local/share/cog-saves"
 

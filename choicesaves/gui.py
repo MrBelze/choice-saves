@@ -11,7 +11,7 @@ from tkinter import messagebox, simpledialog, ttk
 
 from . import config as config_mod
 from .backups import Backup, BackupError, create_backup, delete_backup, scan_backups
-from .config import ConfigError, GameConfig, load_games
+from .config import ConfigError, GameConfig, installed_games, load_games
 from .editor import EditError, EditView, create_edited_backup, load_for_edit
 from .gamecheck import PROC, GameCheckError, is_running
 from .restore import RestoreError, restore
@@ -453,10 +453,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = tk.Tk()
     try:
-        games = load_games(args.games_dir)
+        supported = load_games(args.games_dir)
     except ConfigError as e:
         root.withdraw()
         messagebox.showerror("Choice Saves", f"Cannot load game configs:\n\n{e}")
+        return 1
+    games = installed_games(supported)
+    if not games:
+        root.withdraw()
+        names = "\n".join(g.name for g in supported)
+        messagebox.showerror(
+            "Choice Saves", f"None of the supported games is installed on this PC:\n\n{names}"
+        )
         return 1
     App(root, games)
     root.mainloop()

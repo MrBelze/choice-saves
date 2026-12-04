@@ -32,6 +32,8 @@ Safety rules the code follows:
 
 The launcher works from any folder. From the project folder, `python3 -m choicesaves` also works.
 
+The **Game** list shows only the supported games that are installed, meaning the `executable` in the game's config exists. If none is installed, the app shows an error and closes.
+
 ### Restore a backup
 
 1. Quit the game. The window shows whether it is running, and **Restore…** stays disabled while it is.

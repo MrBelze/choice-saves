@@ -199,3 +199,11 @@ def load_games(games_dir: Path = GAMES_DIR) -> list[GameConfig]:
     if not paths:
         raise ConfigError(f"{games_dir}: no game config files found")
     return [load_game(p) for p in paths]
+
+
+def installed_games(games: list[GameConfig]) -> list[GameConfig]:
+    """The games whose executable is on this PC, in the same order.
+
+    The save folder is not checked: Steam keeps it after an uninstall.
+    """
+    return [g for g in games if g.executable.is_file()]
