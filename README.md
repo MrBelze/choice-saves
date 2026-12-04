@@ -73,8 +73,10 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 For a game without a config, give its install folder and, for save values, its save folder:
 
 ```bash
-~/Projects/games/choice-saves/choice-saves stats --game-dir "$HOME/.local/share/Steam/steamapps/common/Blood Money" --save-dir ~/.local/share/Steam/userdata/<account id>/886180/remote
+~/Projects/games/choice-saves/choice-saves stats --game-dir "$HOME/.local/share/Steam/steamapps/common/Blood Money" --save-dir "$HOME/.local/share/Steam/userdata/<account id>/886180/remote"
 ```
+
+`<account id>` is the folder under `~/.local/share/Steam/userdata/` named after your Steam account.
 
 The tool finds the scenes inside `resources/app.asar` (Electron builds) or in a `scenes` folder, and the save files by the one `<prefix>state` file in the save folder. If there is more than one such file, add `--prefix`, for example `--prefix storePSbloodmoneyPS`. With a config, `--game-dir` and `--save-dir` override its folders, so `--save-dir ~/.local/share/choice-saves/<game id>/<backup>/remote` reads a backup instead of the live save.
 
