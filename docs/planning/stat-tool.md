@@ -318,7 +318,7 @@ Not used: choicescript_description, choicescript_stats, choicescript_upgrade, sa
 ]
 ```
 
-The draft includes numeric stats with at least one fairmath, add or subtract op, in stats-screen order and then A to Z. It writes `label` only when the label differs from `name.capitalize()`, and it has no groups. Limits are rounded outward to whole numbers (min down, max up), because configs need integers. Stats that only an imported save changes, such as Book Two adamr, are left out; name them with `--stat` to include them.
+The draft includes numeric stats with at least one fairmath, add or subtract op, in stats-screen order and then A to Z. It writes `label` only when the label differs from `name.capitalize()`, and it has no groups. Limits are rounded outward to whole numbers (min down, max up), because configs need integers. With an import (T40), stats that only the imported save sets, such as Book Two adamr, are included too, with kind `imported`.
 
 ## Real-game check (T29)
 

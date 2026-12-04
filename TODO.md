@@ -794,4 +794,5 @@ House style:
 * T45 finds which scene can follow which before T46 walks that order.
 
 ## DOC_GAPS
-* 2026-12-04: docs/planning/stat-tool.md (draft section) says `--draft` leaves out stats that only an imported save sets, but README.md and `statcli.draft_names` include them.
+* 2026-12-04: closed entries recorded up to 2026-12-04 are in docs/planning/DOC_GAPS_ARCHIVE.md
+* 2026-12-04: docs/planning/stat-tool.md (Decisions, "No save import") says limits come from the game's own files only, but T40 added `imports_from`, so limits can include an earlier game's save.
