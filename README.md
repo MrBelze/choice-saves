@@ -212,6 +212,7 @@ To add a game:
 | `docs/planning/rename.md` | Old and new names from the rename to Choice Saves, and how old backups are found. |
 | `reference/` | Gitignored. Local copies of real saves and Steam files for comparison. Never commit it. |
 | `TODO.md` | Task plan and status. |
+| `LICENSE` | MIT license text. |
 
 ## Tests
 
@@ -221,3 +222,7 @@ ruff check .
 ```
 
 Tests point `HOME` at a temp folder (see `tests/conftest.py`), so they can't reach the real save folder or backups. GUI tests need a display and are skipped without one.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

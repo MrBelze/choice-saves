@@ -27,7 +27,7 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v13
+* plan_version: v14
 * plan_status: active
 * project_status: done
 * planning_mode: single_session_plan
@@ -35,7 +35,7 @@ House style:
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
 * updated_on: 2026-12-04
 * source_docs: [README.md, docs/planning/stat-tool.md, docs/planning/rename.md]
-* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, caps for sequels that import a save, a game list limited to installed games that remembers the last pick, fixes from a whole-repo code review, a stats walk that follows the order the game can play scenes in, and the Steam account number kept out of the repo.
+* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, caps for sequels that import a save, a game list limited to installed games that remembers the last pick, fixes from a whole-repo code review, a stats walk that follows the order the game can play scenes in, the Steam account number kept out of the repo, and an MIT license for publishing.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -128,6 +128,11 @@ House style:
 ### M16 — Steam account number out of the repo
 * outcome: No tracked file holds the owner's Steam account number; the app finds each user's account folder itself.
 * task_ids: [T47, T48]
+* notes: none
+
+### M17 — License for a public repo
+* outcome: The repo states the license others may use it under.
+* task_ids: [T49]
 * notes: none
 
 ## TASKS
@@ -802,6 +807,20 @@ House style:
 * done_when: `git log -G` and `git grep` over every commit on `main` find the account number nowhere, and the final tree matches the one before the rewrite.
 * verify: Every changed line differs from the original only by the number, `git log --format=%G?` shows a good signature on every commit, and `python3 -m pytest -q` passes.
 * notes: Done with `git filter-branch` and a commit filter that re-signs. The old history is in `../choice-saves-before-rewrite.bundle` until the owner deletes it.
+
+### T49 — Add a license
+* milestone: M17
+* recommended_model: Claude Code / Opus
+* depends_on: [none]
+* status: done
+* completed_on: 2026-12-04
+* blocked_reason: none
+* updated_on: 2026-12-04
+* goal: The repo has no license, so if it is published on GitHub nobody else may legally use, copy or change the code.
+* deliverable: An MIT `LICENSE` file in the project root, and a README section and layout-table row that point to it.
+* done_when: `LICENSE` holds the MIT text with the owner's name and year, and README.md links to it.
+* verify: `head -3 LICENSE` shows `MIT License` and the copyright line.
+* notes: MIT was chosen over GPLv2+ because the app uses only the standard library and no copied code.
 
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
