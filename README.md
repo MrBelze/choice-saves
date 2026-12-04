@@ -1,6 +1,8 @@
 # Choice Saves
 
-A small desktop tool to back up, restore and edit saves for ChoiceScript games on this PC. It supports Blood Money (Steam app 886180), Wayhaven Chronicles: Book One (Steam app 800600), Wayhaven Chronicles: Book Two (Steam app 1233950) and Wayhaven Chronicles: Book Three (Steam app 2120320), all native Linux builds. Each game is described by one config file in `games/`; no game-specific values are in the code.
+A small desktop tool to back up, restore and edit saves for ChoiceScript games installed through Steam on Linux. It supports Blood Money (Steam app 886180), Wayhaven Chronicles: Book One (Steam app 800600), Wayhaven Chronicles: Book Two (Steam app 1233950) and Wayhaven Chronicles: Book Three (Steam app 2120320), all native Linux builds. Each game is described by one config file in `games/`; no game-specific values are in the code.
+
+Choice Saves is an unofficial tool. It has no connection to Choice of Games, which makes ChoiceScript, or to the authors and publishers of the supported games.
 
 What it does:
 
@@ -24,15 +26,26 @@ Safety rules the code follows:
 - Linux with `/proc`, and Python 3.12 with Tkinter (`python3-tk`). The app uses the standard library only. The stats report does not need Tkinter or a display.
 - For tests: pytest (`apt install python3-pytest`). For linting: ruff.
 
-## How to run it
-
-The game configs find your Steam account folder in `~/.local/share/Steam/userdata/` by themselves when it holds one account. If several Steam accounts have used this PC, copy `.env.example` to `.env` in the project folder and set `STEAM_ACCOUNT_ID` to the number of the account you play on. `.env` is gitignored.
+## Install
 
 ```bash
-~/Projects/games/choice-saves/choice-saves
+git clone https://github.com/MrBelze/choice-saves.git
+cd choice-saves
 ```
 
-The launcher works from any folder. From the project folder, `python3 -m choicesaves` also works.
+There is no build or install step. The app runs from the cloned folder.
+
+The game configs find your Steam account folder in `~/.local/share/Steam/userdata/` by themselves when it holds one account. If several Steam accounts have used the PC, copy `.env.example` to `.env` in the cloned folder and set `STEAM_ACCOUNT_ID` to the number of the account you play on. `.env` is gitignored.
+
+## How to run it
+
+From the cloned folder:
+
+```bash
+./choice-saves
+```
+
+The launcher works from any folder, and through a symlink, so you can link it into a folder on your `PATH`, for example `ln -s "$PWD/choice-saves" ~/.local/bin/`. From the cloned folder, `python3 -m choicesaves` also works. The command examples below run from the cloned folder.
 
 The **Game** list shows only the supported games that are installed, meaning the `executable` in the game's config exists. If none is installed, the app shows an error and closes. The window opens on the game you picked last. The app keeps that game's id in `~/.local/state/choice-saves/last-game` (or under `$XDG_STATE_HOME` if it's set).
 
@@ -59,9 +72,7 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 - **Which file loads:** on start the game loads `state`. It replays the current page and then rewrites `statetemp`, which the stats screen reads. That's why the editor shows `state` values. It still writes changed stats to both files.
 - **Replayed pages:** if the current page changes a stat before its choice, that change happens again after a restore. For example, Mystical edited to 50 showed as 55 because the page adds a fairmath +10%. When `statetemp` differs from `state` for a stat, the edit dialog shows both values.
 - **Steam Cloud:** with Steam running and Steam Cloud off for the game, Steam notices the restored files ("SHA mismatch with cache - setting local changes") and keeps them.
-  - Steam Cloud is turned off for Blood Money on purpose; the cloud copy dates from 2026-11-28 15:47.
-  - Steam Cloud is also off for Wayhaven Book One, and no saves have been uploaded.
-  - Steam Cloud is on for Wayhaven Book Two and Book Three. Their saves were uploaded on 2026-11-30 and 2026-12-01. Restores have not been tested with Cloud on. Turn it off for the game first (Steam → the game's Properties → General).
+  - Restores have not been tested with Cloud on. Turn Cloud off for the game before you restore (Steam → the game's Properties → General).
   - If you turn Cloud on again, Steam will do a full sync and may ask which copy to keep. Choose the local copy to keep your restored saves.
 
 ## Stats report
@@ -69,13 +80,13 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 `choice-saves stats` reads a game's scene files and a save and prints a report. With a game id it uses that game's config:
 
 ```bash
-~/Projects/games/choice-saves/choice-saves stats wayhaven1
+./choice-saves stats wayhaven1
 ```
 
 For a game without a config, give its install folder and, for save values, its save folder:
 
 ```bash
-~/Projects/games/choice-saves/choice-saves stats --game-dir "$HOME/.local/share/Steam/steamapps/common/Blood Money" --save-dir "$HOME/.local/share/Steam/userdata/<account id>/886180/remote"
+./choice-saves stats --game-dir "$HOME/.local/share/Steam/steamapps/common/Blood Money" --save-dir "$HOME/.local/share/Steam/userdata/<account id>/886180/remote"
 ```
 
 `<account id>` is the folder under `~/.local/share/Steam/userdata/` named after your Steam account.
@@ -85,7 +96,7 @@ The tool finds the scenes inside `resources/app.asar` (Electron builds) or in a 
 To see a few stats and how their limits were found:
 
 ```bash
-~/Projects/games/choice-saves/choice-saves stats wayhaven2 --stat adamf --stat captainr
+./choice-saves stats wayhaven2 --stat adamf --stat captainr
 ```
 
 ### What the report shows
@@ -101,7 +112,7 @@ To see a few stats and how their limits were found:
 ### Draft a config's stats list
 
 ```bash
-~/Projects/games/choice-saves/choice-saves stats bloodmoney --draft
+./choice-saves stats bloodmoney --draft
 ```
 
 This prints only a JSON `stats` list, one stat per line, ready to paste into `games/<id>.json`. It holds the numeric stats the game changes by fairmath (`%+`, `%-`) or by adding or subtracting, in stats-screen order and then A to Z, with the suggested limits rounded to whole numbers. A `label` is added only when the stats screen's name differs from the capitalized stat name. A note on the terminal names the entries with uncertain limits. Add `--stat` to draft exactly the stats you name.
@@ -122,8 +133,8 @@ The full rules and the parsing details are in [docs/planning/stat-tool.md](docs/
 A sequel can start from a save imported from the earlier game. Set `"imports_from": "<earlier game id>"` in its config, or pass `--import-from <earlier game id>`:
 
 ```bash
-~/Projects/games/choice-saves/choice-saves stats wayhaven3
-~/Projects/games/choice-saves/choice-saves stats --game-dir "<install folder>" --import-from wayhaven2
+./choice-saves stats wayhaven3
+./choice-saves stats --game-dir "<install folder>" --import-from wayhaven2
 ```
 
 - The earlier game needs a config, because the tool reads its scenes to find its limits. If that config has `imports_from` too, the chain is followed, so Book Three carries Books One and Two.
@@ -158,7 +169,7 @@ A sequel can start from a save imported from the earlier game. Set `"imports_fro
 
 Backups are stored in `~/.local/share/choice-saves/<game id>/<YYYY-MM-DD_HHMMSS>/`. Each holds `remote/`, an exact copy of the save files, and `backup.json`, which records the label, kind, chapter, source and changes, and each file's size, SHA-256 and mode.
 
-Before the rename to Choice Saves, backups were stored in `~/.local/share/cog-saves`. While `~/.local/share/choice-saves` does not exist, the app uses the old folder instead, for the list and for new backups. If both exist, it uses the new one. See [docs/planning/rename.md](docs/planning/rename.md).
+Backups made under the project's old name in `~/.local/share/cog-saves` are still used while `~/.local/share/choice-saves` does not exist. See [docs/planning/rename.md](docs/planning/rename.md).
 
 ### Game config files
 
@@ -189,7 +200,7 @@ To add a game:
 | Path | Contents |
 |---|---|
 | `choice-saves` | Launcher script. |
-| `.env.example` | Template for `.env`, the gitignored file for your own settings. Needed only when several Steam accounts have used this PC. |
+| `.env.example` | Template for `.env`, the gitignored file for your own settings. Needed only when several Steam accounts have used the PC. |
 | `games/` | One config file per game. |
 | `choicesaves/config.py` | Loads and checks game configs. |
 | `choicesaves/savefile.py` | Reads and rewrites save files; keeps each value's JSON type. |

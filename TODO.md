@@ -27,15 +27,15 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v14
+* plan_version: v15
 * plan_status: active
-* project_status: done
+* project_status: in_progress
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
 * updated_on: 2026-12-04
 * source_docs: [README.md, docs/planning/stat-tool.md, docs/planning/rename.md]
-* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, caps for sequels that import a save, a game list limited to installed games that remembers the last pick, fixes from a whole-repo code review, a stats walk that follows the order the game can play scenes in, the Steam account number kept out of the repo, and an MIT license for publishing.
+* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, caps for sequels that import a save, a game list limited to installed games that remembers the last pick, fixes from a whole-repo code review, a stats walk that follows the order the game can play scenes in, the Steam account number kept out of the repo, an MIT license, and a README for outside readers before the repo goes on GitHub.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -133,6 +133,11 @@ House style:
 ### M17 — License for a public repo
 * outcome: The repo states the license others may use it under.
 * task_ids: [T49]
+* notes: none
+
+### M18 — Repo on GitHub
+* outcome: Someone who finds the repo on GitHub can install and run the app from its README.
+* task_ids: [T50, T51]
 * notes: none
 
 ## TASKS
@@ -822,6 +827,34 @@ House style:
 * verify: `head -3 LICENSE` shows `MIT License` and the copyright line.
 * notes: MIT was chosen over GPLv2+ because the app uses only the standard library and no copied code.
 
+### T50 — README for outside readers
+* milestone: M18
+* recommended_model: Claude Code / Opus
+* depends_on: [none]
+* status: done
+* completed_on: 2026-12-04
+* blocked_reason: none
+* updated_on: 2026-12-04
+* goal: The README was written for the owner's PC, so a stranger cannot tell how to install the app and reads notes that fit only the owner's saves.
+* deliverable: A README with clone steps, commands run from the clone, general Steam Cloud advice instead of the owner's per-game notes, a one-line rename note and a line saying the tool is unofficial.
+* done_when: README.md says how to clone and start the app and holds no `~/Projects/` paths, owner-specific dates or per-game Steam Cloud states.
+* verify: `grep -nE '~/Projects|this PC|15:47' README.md` prints nothing.
+* notes: none
+
+### T51 — Publish the repo on GitHub
+* milestone: M18
+* recommended_model: Claude Code / Opus
+* depends_on: [T50]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-04
+* goal: The project exists only on this PC, so nobody else can find or use it and there is no copy anywhere else.
+* deliverable: A GitHub repo named `choice-saves` that holds `main` and the `v1.0` tag.
+* done_when: `git ls-remote origin` lists `refs/heads/main` and `refs/tags/v1.0` at the same commits as the local refs.
+* verify: `gh repo view choice-saves` shows the visibility the owner chose and the README.
+* notes: The owner chooses public or private before the repo is created.
+
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
 * status: done
@@ -846,6 +879,7 @@ House style:
 * T45 finds which scene can follow which before T46 walks that order.
 * T47 depends on no other task; it changes how the M01-M15 configs name the save folder.
 * T48 runs after T47 is committed, because rewriting history needs a clean working tree.
+* T50 runs before T51 so the first public view and the `v1.0` tag hold the README for outside readers.
 
 ## DOC_GAPS
 * 2026-12-04: closed entries recorded up to 2026-12-04 are in docs/planning/DOC_GAPS_ARCHIVE.md
