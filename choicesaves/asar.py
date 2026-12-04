@@ -37,7 +37,10 @@ class AsarEntry:
     path: str  # path inside the archive with "/" separators, e.g. "deploy/scenes/startup.txt"
     size: int
     start: int | None  # byte position in the archive file; None when unpacked
-    unpacked: bool
+
+    @property
+    def unpacked(self) -> bool:
+        return self.start is None
 
 
 def read_index(path: Path) -> dict[str, AsarEntry]:
@@ -95,22 +98,21 @@ def _file_entry(node: dict, inner: str, path: Path, data_start: int, file_size: 
     if not isinstance(size, int) or isinstance(size, bool) or size < 0:
         raise AsarError(f"{path}: file '{inner}' has no valid size")
     if node.get("unpacked") is True:
-        return AsarEntry(path=inner, size=size, start=None, unpacked=True)
+        return AsarEntry(path=inner, size=size, start=None)
     offset = node.get("offset")
     if not isinstance(offset, str) or not offset or not set(offset) <= _DIGITS:
         raise AsarError(f"{path}: file '{inner}' has no valid offset")
     start = data_start + int(offset)
     if start + size > file_size:
         raise AsarError(f"{path}: file '{inner}' runs past the end of the archive")
-    return AsarEntry(path=inner, size=size, start=start, unpacked=False)
+    return AsarEntry(path=inner, size=size, start=start)
 
 
 def read_file(path: Path, entry: AsarEntry) -> bytes:
     """Content of one file entry, from the archive or from app.asar.unpacked/."""
     path = Path(path)
-    if entry.unpacked:
+    if entry.start is None:
         return _read_unpacked(path, entry)
-    assert entry.start is not None
     try:
         with open(path, "rb") as f:
             f.seek(entry.start)

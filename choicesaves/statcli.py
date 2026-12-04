@@ -12,25 +12,24 @@ import json
 import os
 import sys
 import textwrap
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import config as config_mod
-from .choicescript import ADD, FAIRMATH, STARTUP, ChartRow, ChoiceScriptError, Game, parse_game
-from .config import ConfigError, GameConfig, load_game
+from .choicescript import ADD, FAIRMATH, ChartRow, ChoiceScriptError, Game, parse_game
+from .config import ConfigError, GameConfig, config_path, load_game
 from .gamefiles import GameFilesError, GameSource, load_scenes
-from .savefile import SaveFormatError, numeric_value, read_stats
+from .savefile import SaveFormatError, fmt, key_matches, numeric_value, read_stats
 from .statlimits import (
     CONSTANT,
     IMPORTED,
     Finding,
     Suggestion,
-    back_jump,
-    chain_scenes,
     compare_config,
-    fmt,
     outside_suggested,
     rounded,
+    scene_plan,
     span,
     suggest,
 )
@@ -75,13 +74,19 @@ class Report:
     def rows(self) -> list[str]:
         """Numeric stats for the table: stats screen order, then changed or configured A-Z."""
         configured = {s.name for s in self.inputs.config.stats} if self.inputs.config else set()
-        screen = [r.stat for r in self.game.chart if r.stat in self.suggestions]
-        rest = sorted(
-            name
-            for name, s in self.suggestions.items()
-            if name not in screen and (s.kind != CONSTANT or name in configured)
-        )
-        return screen + rest
+        shown = [n for n, s in self.suggestions.items() if s.kind != CONSTANT or n in configured]
+        return self.screen_order(self.suggestions, shown)
+
+    def screen_order(self, screen: Collection[str], rest: Iterable[str]) -> list[str]:
+        """The stats in `screen` in stats screen order, then those in `rest` A-Z."""
+        first = [r.stat for r in self.game.chart if r.stat in screen]
+        return first + sorted(n for n in rest if n not in first)
+
+    def save_cells(self, name: str) -> list[str]:
+        """State and Temp cells for one stat; Temp is blank when it equals State."""
+        state = value_text(self.saves.get(self.inputs.main_slot), name)
+        temp = value_text(self.saves.get(self.inputs.other_slot), name)
+        return [state, "" if temp == state else temp]
 
     def unchanged(self) -> list[str]:
         """Numeric stats no played scene changes that are not in the table."""
@@ -98,23 +103,17 @@ def _path(value: Path | None) -> Path | None:
 
 def resolve(args: argparse.Namespace) -> Inputs:
     if args.game_id:
-        config_path = Path(args.games_dir) / f"{args.game_id}.json"
-        if not config_path.is_file():
-            known = sorted(p.stem for p in Path(args.games_dir).glob("*.json"))
-            raise StatsError(
-                f"no config '{config_path}'; known game ids: {', '.join(known) or 'none'}"
-            )
-        cfg = load_game(config_path)
-        others = [s for s in cfg.edit_saves if s != cfg.main_save]
+        path = config_path(args.game_id, args.games_dir)
+        cfg = load_game(path)
         return Inputs(
             title=f"{cfg.name} ({cfg.id})",
             install=_path(args.game_dir) or cfg.executable.parent,
             save_dir=_path(args.save_dir) or cfg.save_dir,
             prefix=args.prefix or cfg.file_prefix,
             main_slot=cfg.main_save,
-            other_slot=others[0] if others else None,
+            other_slot=cfg.other_saves[0] if cfg.other_saves else None,
             config=cfg,
-            config_path=config_path,
+            config_path=path,
             import_from=args.import_from or cfg.imports_from,
             games_dir=Path(args.games_dir),
         )
@@ -148,8 +147,8 @@ def find_prefix(save_dir: Path) -> str:
         if not path.name.endswith(MAIN_SLOT) or not path.is_file():
             continue
         with open(path, "rb") as f:
-            key = f.readline().rstrip(b"\n").decode("utf-8", "replace")
-        if key and path.name.endswith(key):
+            key = f.readline().rstrip(b"\n")
+        if key_matches(key, path.name):
             found.append(path.name[: -len(MAIN_SLOT)])
     if len(found) != 1:
         which = ", ".join(f"{p}{MAIN_SLOT}" for p in found) or "none"
@@ -166,10 +165,10 @@ def import_limits(
     imports_from first, so a third book carries the first two."""
     if game_id in seen:
         raise StatsError(f"imports form a loop: {' -> '.join((*seen, game_id))}")
-    path = games_dir / f"{game_id}.json"
-    if not path.is_file():
-        raise StatsError(f"--import-from: no config '{path}'")
-    cfg = load_game(path)
+    try:
+        cfg = load_game(config_path(game_id, games_dir))
+    except ConfigError as e:
+        raise StatsError(f"--import-from: {e}") from e
     game = parse_game(load_scenes(cfg.executable.parent).scenes)
     imported = None
     if cfg.imports_from:
@@ -200,11 +199,10 @@ def build_report(inputs: Inputs) -> Report:
             continue
         try:
             report.saves[slot] = read_stats(path.read_bytes(), name)
-        except (OSError, SaveFormatError) as e:
-            message = str(e)
-            report.save_problems.append(
-                message if message.startswith(name) else f"{name}: {message}"
-            )
+        except SaveFormatError as e:
+            report.save_problems.append(str(e))  # names the file already
+        except OSError as e:
+            report.save_problems.append(f"{name}: {e}")
     return report
 
 
@@ -224,12 +222,11 @@ def _cut(text: str, width: int = LABEL_WIDTH) -> str:
 def screen_text(row: ChartRow | None) -> str:
     if row is None:
         return "-"
-    if row.bar in ("condition", "expression"):
+    if row.is_mention:
         return f"({row.bar})"
     bar = "pair" if row.bar == "opposed_pair" else row.bar
-    label = row.label if row.opposed_label is None else f"{row.label} / {row.opposed_label}"
     extra = ", conditional" if row.conditional else ""
-    return f"{_cut(label or row.stat)} ({bar}{extra})"
+    return f"{_cut(row.shown_label or row.stat)} ({bar}{extra})"
 
 
 def value_text(stats: dict | None, name: str) -> str:
@@ -296,26 +293,20 @@ def format_report(report: Report, stats: list[str] | None = None, show_all: bool
     rows = report.rows()
     missing: list[str] = []
     if stats:
-        wanted = [s.lower() for s in stats]
-        missing = [s for s in wanted if s not in declared]
-        rows = [n for n in wanted if n in report.suggestions]
-    main = report.saves.get(inputs.main_slot)
-    other = report.saves.get(inputs.other_slot) if inputs.other_slot else None
+        missing = [s for s in stats if s not in declared]
+        rows = [n for n in stats if n in report.suggestions]
     chart = report.chart
     configured = {s.name: s for s in inputs.config.stats} if inputs.config else {}
     body: list[list[str]] = []
     for name in rows:
         s = report.suggestions[name]
-        state = value_text(main, name)
-        temp = value_text(other, name) if other is not None else "-"
         spec = configured.get(name)
         body.append(
             [
                 name,
                 screen_text(chart.get(name)),
                 fmt(s.start),
-                state,
-                "" if temp == state else temp,
+                *report.save_cells(name),
                 span(s.min, s.max),
                 span(spec.min, spec.max) if spec else "-",
                 ",".join(s.codes),
@@ -360,12 +351,9 @@ def format_report(report: Report, stats: list[str] | None = None, show_all: bool
         out += ["", "Warnings"] + [f"  {note}" for note in game.notes]
 
     out.append("")
-    chain, jump = chain_scenes(game), back_jump(game)
-    best = [STARTUP] if jump else chain
-    summed = [s for s in chain if s not in best] + list(game.gosub_scenes)
+    best, summed, why = scene_plan(game)
     out.extend(_wrapped("Scenes used for limits, best path in order:", best))
     if summed:
-        why = jump or "only reached by *gosub_scene"
         out.extend(_wrapped(f"Summed ({why}):", summed))
     out.extend(_wrapped("Not used:", list(game.unplayed)))
     out.extend(_wrapped("Stats screen:", list(game.stats_screen)))
@@ -399,9 +387,7 @@ def _config_check(report: Report, only: list[str] | None) -> list[str]:
         unconfigured = [
             r.stat
             for r in report.game.chart
-            if r.stat in report.suggestions
-            and r.stat not in configured
-            and r.bar not in ("condition", "expression")
+            if r.stat in report.suggestions and r.stat not in configured and not r.is_mention
         ]
         if unconfigured:
             out.extend(
@@ -412,17 +398,14 @@ def _config_check(report: Report, only: list[str] | None) -> list[str]:
 
 
 def _other_stats(report: Report) -> list[str]:
-    inputs, game = report.inputs, report.game
-    main = report.saves.get(inputs.main_slot)
-    other = report.saves.get(inputs.other_slot) if inputs.other_slot else None
+    game = report.game
+    main = report.saves.get(report.inputs.main_slot)
     body = []
     for name, declared in game.declared.items():
         if declared.kind == "number":
             continue
-        state = value_text(main, name)
-        temp = value_text(other, name) if other is not None else "-"
         start = json.dumps(declared.value, ensure_ascii=False)
-        body.append([name, declared.kind, start, state, "" if temp == state else temp])
+        body.append([name, declared.kind, start, *report.save_cells(name)])
     out = ["", "Text and true/false stats"]
     if body:
         out += table(["Stat", "Kind", "Start", "State", "Temp"], body, right=set())
@@ -438,9 +421,9 @@ def _other_stats(report: Report) -> list[str]:
 
 
 def _draft_label(row: ChartRow | None, name: str) -> str | None:
-    if row is None or row.bar in ("condition", "expression") or not row.label:
+    if row is None or row.is_mention or not row.label:
         return None
-    label = row.label if row.opposed_label is None else f"{row.label} / {row.opposed_label}"
+    label = row.shown_label
     return None if label == name.capitalize() else label
 
 
@@ -448,12 +431,10 @@ def draft_names(report: Report, stats: list[str] | None = None) -> list[str]:
     """Stats for the draft: the named ones, or numeric stats with fairmath, add or subtract
     changes, or values from an imported save, in stats screen order, then A-Z."""
     if stats:
-        names = list(dict.fromkeys(s.lower() for s in stats))
-        return [n for n in names if n in report.suggestions]
+        return [n for n in dict.fromkeys(stats) if n in report.suggestions]
     stepped = {op.stat for op in report.game.ops if op.kind in (FAIRMATH, ADD)}
     wanted = [n for n, s in report.suggestions.items() if n in stepped or s.kind == IMPORTED]
-    screen = [r.stat for r in report.game.chart if r.stat in wanted]
-    return screen + sorted(n for n in wanted if n not in screen)
+    return report.screen_order(wanted, wanted)
 
 
 def draft(report: Report, stats: list[str] | None = None) -> tuple[str, list[str]]:
@@ -499,7 +480,9 @@ def parser() -> argparse.ArgumentParser:
         metavar="GAME_ID",
         help="game id whose save this game can import (default: the config's imports_from)",
     )
-    p.add_argument("--stat", action="append", default=[], help="show only this stat (repeat)")
+    p.add_argument(
+        "--stat", action="append", default=[], type=str.lower, help="show only this stat (repeat)"
+    )
     p.add_argument("--all", action="store_true", help="also show text and true/false stats")
     p.add_argument(
         "--draft",
@@ -518,7 +501,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.draft:
         text, uncertain = draft(report, args.stat)
-        unknown = [s for s in args.stat if s.lower() not in report.suggestions]
+        unknown = [s for s in args.stat if s not in report.suggestions]
         if unknown:
             print(f"Not numeric stats of the game, left out: {', '.join(unknown)}", file=sys.stderr)
         count = len(draft_names(report, args.stat))

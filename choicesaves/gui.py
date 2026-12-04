@@ -16,9 +16,9 @@ from .config import ConfigError, GameConfig, installed_games, load_games
 from .editor import EditError, EditView, create_edited_backup, load_for_edit
 from .gamecheck import PROC, GameCheckError, is_running
 from .restore import RestoreError, restore
+from .savefile import fmt
 
 POLL_MS = 2000
-KIND_LABELS = {"manual": "Manual", "pre-restore": "Pre-restore", "edited": "Edited"}
 
 
 class App:
@@ -178,12 +178,7 @@ class App:
                 "",
                 "end",
                 iid=b.id,
-                values=(
-                    b.created.strftime("%Y-%m-%d %H:%M:%S"),
-                    b.label,
-                    b.chapter if b.chapter is not None else "?",
-                    KIND_LABELS.get(b.kind, b.kind),
-                ),
+                values=(b.when, b.label, _chapter(b), b.kind.capitalize()),
             )
         if keep in self.backups:
             self.tree.selection_set(keep)
@@ -242,7 +237,7 @@ class App:
         except EditError as e:
             self.error("Cannot edit this backup", str(e))
             return None
-        return EditDialog(self, b, view)
+        return EditDialog(self, view)
 
     def on_restore(self) -> None:
         b = self.selected()
@@ -252,12 +247,11 @@ class App:
         if self.game_state != "stopped":
             self.error("Restore blocked", self.running_label.cget("text"))
             return
-        chapter = b.chapter if b.chapter is not None else "?"
         take_pre = self.pre_restore_var.get()
         if not self.confirm(
             "Restore backup",
             f"Replace the saves in\n{self.game.save_dir}\nwith this backup?\n\n"
-            f"{b.describe()}\nChapter {chapter}, {KIND_LABELS.get(b.kind, b.kind)}\n\n"
+            f"{b.describe()}\nChapter {_chapter(b)}, {b.kind.capitalize()}\n\n"
             + (
                 "A pre-restore backup of the current saves is taken first."
                 if take_pre
@@ -292,7 +286,7 @@ class App:
 
     def on_open_save(self) -> None:
         """Open the main save in the real save folder for hand edits. The app writes nothing."""
-        path = self.game.save_dir / self.game.file_name(self.game.main_save)
+        path = self.game.save_dir / self.game.main_file
         if not path.is_file():
             self.error("Cannot open save file", f"Save file not found:\n{path}")
             return
@@ -327,10 +321,9 @@ class App:
 class EditDialog:
     """Edit the configured stats of one backup and save the result as a new backup."""
 
-    def __init__(self, app: App, backup: Backup, view: EditView):
+    def __init__(self, app: App, view: EditView):
         self.app = app
-        self.backup = backup
-        self.view = view
+        self.backup = backup = view.backup
         self.vars: dict[str, tk.StringVar] = {}
         self.initial: dict[str, str] = {}
         game = app.game
@@ -341,11 +334,10 @@ class EditDialog:
         frame = ttk.Frame(top, padding=10)
         frame.pack(fill="both", expand=True)
 
-        chapter = backup.chapter if backup.chapter is not None else "?"
-        ttk.Label(frame, text=f"Backup: {backup.describe()} (chapter {chapter})").grid(
+        ttk.Label(frame, text=f"Backup: {backup.describe()} (chapter {_chapter(backup)})").grid(
             row=0, column=0, columnspan=3, sticky="w"
         )
-        others = ", ".join(s for s in game.edit_saves if s != game.main_save)
+        others = ", ".join(game.other_saves)
         note = (
             f"Values are from '{game.main_save}', the save the game loads. "
             f"A changed stat is written to '{game.main_save}'"
@@ -375,7 +367,7 @@ class EditDialog:
                 i += 1
             group = spec.group
             ttk.Label(frame, text=spec.label).grid(row=i, column=0, sticky="w", padx=(0, 10))
-            text = "" if row.value is None else _fmt(row.value)
+            text = "" if row.value is None else fmt(row.value)
             var = tk.StringVar(value=text)
             box = ttk.Spinbox(
                 frame, from_=spec.min, to=spec.max, increment=1, textvariable=var, width=6
@@ -384,7 +376,7 @@ class EditDialog:
             if row.editable:
                 self.vars[spec.name] = var
                 self.initial[spec.name] = text
-                hint = ", ".join(f"{s}: {_fmt(v)}" for s, v in row.others.items())
+                hint = ", ".join(f"{s}: {fmt(v)}" for s, v in row.others.items())
                 if hint:
                     hint += " (the current page changes this stat again when it replays)"
             else:
@@ -456,8 +448,8 @@ class EditDialog:
         return new
 
 
-def _fmt(value: int | float) -> str:
-    return str(int(value)) if float(value).is_integer() else str(value)
+def _chapter(b: Backup) -> str:
+    return b.chapter if b.chapter is not None else "?"
 
 
 def main(argv: list[str] | None = None) -> int:

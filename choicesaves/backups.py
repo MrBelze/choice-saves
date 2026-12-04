@@ -63,9 +63,12 @@ class Backup:
     def files_dir(self) -> Path:
         return self.path / FILES_DIR
 
+    @property
+    def when(self) -> str:
+        return self.created.strftime("%Y-%m-%d %H:%M:%S")
+
     def describe(self) -> str:
-        when = self.created.strftime("%Y-%m-%d %H:%M:%S")
-        return f"{when} – {self.label}" if self.label else when
+        return f"{self.when} – {self.label}" if self.label else self.when
 
 
 def game_dir(game: GameConfig, root: Path | None = None) -> Path:
@@ -75,7 +78,7 @@ def game_dir(game: GameConfig, root: Path | None = None) -> Path:
 def chapter_of(game: GameConfig, files: Files) -> str | None:
     if not game.chapter_stat:
         return None
-    name = game.file_name(game.main_save)
+    name = game.main_file
     if name not in files:
         return None
     value = read_stat(files[name][0], name, game.chapter_stat)
@@ -186,8 +189,11 @@ def load_backup(path: Path) -> Backup:
         raise BackupError(f"{path}: cannot read {META}: {e}") from e
 
 
-def verify_backup(backup: Backup) -> Files:
-    """Read the backup's files and check them against its metadata. Returns the files."""
+def verify_backup(backup: Backup, game: GameConfig | None = None) -> Files:
+    """Read the backup's files and check them against its metadata, and, given `game`,
+    that the backup is one of that game's. Returns the files."""
+    if game is not None and backup.game != game.id:
+        raise BackupError(f"backup {backup.id} belongs to '{backup.game}', not '{game.id}'")
     try:
         files = read_flat_dir(backup.files_dir)
     except FsError as e:

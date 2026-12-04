@@ -1,11 +1,10 @@
 import time
-from pathlib import Path
+
+from conftest import SCENES
 
 from choicesaves.choicescript import parse_game
 from choicesaves.flow import EXPR, FAIR, FLOW, LOOP, PathRange, start_ranges
 from choicesaves.gamefiles import load_scenes
-
-FIXTURE = Path(__file__).parent / "fixtures/testgame_scenes"
 
 
 def ranges(body: str, creates: str = "*create x 0\n*create y 0\n") -> dict[str, PathRange]:
@@ -18,7 +17,7 @@ def x_range(body: str, start: int = 0) -> tuple:
 
 
 def test_fixture_recap_paths_give_the_best_path_not_the_sum():
-    game = parse_game(load_scenes(FIXTURE).scenes)
+    game = parse_game(load_scenes(SCENES).scenes)
     result = start_ranges(game)
     # full recap: +2 then +3 or -1; short recap: +4; import: no change (*restore_game ends)
     assert result["trust"] == PathRange(5, 0)

@@ -38,16 +38,21 @@ def dump_json(data: object) -> bytes:
     return json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
-def split(raw: bytes) -> tuple[bytes, bytes]:
+def split(raw: bytes, file_name: str) -> tuple[bytes, bytes]:
     key, sep, payload = raw.partition(b"\n")
     if not sep or not key:
-        raise SaveFormatError("no storage key line")
+        raise SaveFormatError(f"{file_name}: no storage key line")
     return key, payload
 
 
+def key_matches(key: bytes, file_name: str) -> bool:
+    """Whether a storage key line belongs to the file: the game names files after it."""
+    return bool(key) and file_name.endswith(key.decode("utf-8", "replace"))
+
+
 def _load(raw: bytes, file_name: str) -> tuple[bytes, bytes, dict]:
-    key, payload = split(raw)
-    if not file_name.endswith(key.decode("utf-8", "replace")):
+    key, payload = split(raw, file_name)
+    if not key_matches(key, file_name):
         raise SaveFormatError(f"{file_name}: key line {key!r} does not match the file name")
     try:
         data = json.loads(payload.decode("utf-8"))
@@ -99,6 +104,16 @@ def numeric_value(value: object) -> int | float:
     if isinstance(value, str) and _NUMBER_RE.match(value):
         return float(value) if "." in value else int(value)
     raise SaveFormatError(f"value {value!r} is not a number")
+
+
+def tidy(value: int | float) -> int | float:
+    """A whole-number float as an int (2.0 -> 2); anything else unchanged."""
+    return int(value) if float(value).is_integer() else value
+
+
+def fmt(value: int | float) -> str:
+    """A number for display, without a trailing '.0'."""
+    return str(tidy(value))
 
 
 def like_type(old: object, new: int) -> object:

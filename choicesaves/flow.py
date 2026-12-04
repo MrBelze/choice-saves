@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 from .choicescript import (
     ADD,
+    CONDITIONAL,
     FAIRMATH,
     RANGE,
     SET,
@@ -29,6 +30,7 @@ from .choicescript import (
     is_option,
     unwrap,
 )
+from .savefile import tidy
 
 EXIT = -1  # the scene ends: *finish, *goto_scene, end of file and so on
 RETURN = -2  # a *return
@@ -106,10 +108,9 @@ def start_ranges(
 ) -> dict[str, PathRange]:
     """Highest and lowest value along one path, per numeric stat the scene changes.
 
-    `starts` gives each stat's (high, low) value on entering the scene; a stat
-    not in it starts at its *create value.
+    Without `starts`, every such stat starts at its *create value. With it, only the
+    stats in `starts` are analysed, each from its given (high, low) on entering.
     """
-    starts = starts or {}
     lines = game.lines[scene]
     graph = _build(lines)
     by_line: dict[int, list] = {}
@@ -136,6 +137,8 @@ def start_ranges(
     analysis = _Analysis(graph, _sccs(graph))
     results: dict[str, PathRange] = {}
     for stat in effects:
+        if starts is not None and stat not in starts:
+            continue
         if stat in unknown:
             code, where = unknown[stat]
             results[stat] = PathRange(None, None, code, where)
@@ -143,7 +146,7 @@ def start_ranges(
             results[stat] = PathRange(None, None, FLOW, f"{scene}:{graph.unclear}")
         else:
             create = game.declared[stat].value
-            high, low = starts.get(stat, (create, create))
+            high, low = starts[stat] if starts is not None else (create, create)
             results[stat] = analysis.path_range(effects[stat], high, low, scene)
     return results
 
@@ -254,7 +257,7 @@ def _options(graph: _Graph, nodes: list[_Node]) -> list[_Node]:
         line = graph.lines[node.index]
         if is_option(line):
             found.append(node)
-        elif unwrap(line)[0] in ("if", "elseif", "else"):
+        elif unwrap(line)[0] in CONDITIONAL:
             found.extend(_options(graph, node.children))
     return found
 
@@ -288,10 +291,12 @@ def _reach(graph: _Graph, start: int, with_calls: bool = True) -> set[int]:
 
 @dataclass
 class _Sccs:
+    """Components in the order Tarjan emits them: each after everything it reaches,
+    so the component ids reversed are in topological order."""
+
     of: dict[int, int]  # node -> component id
     members: list[list[int]]
     cyclic: list[bool]
-    order: list[int]  # component ids in topological order
 
 
 def _sccs(graph: _Graph) -> _Sccs:
@@ -346,8 +351,7 @@ def _sccs(graph: _Graph) -> _Sccs:
         len(component) > 1 or component[0] in _successors(graph, component[0])
         for component in members
     ]
-    # Tarjan emits a component after everything it reaches: reverse for topological order
-    return _Sccs(of, members, cyclic, list(reversed(range(len(members)))))
+    return _Sccs(of, members, cyclic)
 
 
 # --- best path ---------------------------------------------------------------
@@ -373,6 +377,24 @@ class _Analysis:
     def __init__(self, graph: _Graph, sccs: _Sccs):
         self.graph = graph
         self.sccs = sccs
+        # per component, every edge out of it: (target component, into a subroutine
+        # that can end the scene). Built once, as each stat and mode walks the same edges.
+        self.edges = [self._edges(c) for c in range(len(sccs.members))]
+
+    def _edges(self, component: int) -> list[tuple[int, bool]]:
+        graph, sccs = self.graph, self.sccs
+        out = []
+        for node in sccs.members[component]:
+            for nxt in _successors(graph, node):
+                target = sccs.of[nxt]
+                if target != component:
+                    into_call = (
+                        not sccs.cyclic[component]
+                        and graph.exit_calls.get(node) == nxt
+                        and nxt not in graph.succ.get(node, [])
+                    )
+                    out.append((target, into_call))
+        return out
 
     def path_range(
         self, effects: dict[int, _Effect], high: int | float, low: int | float, scene: str
@@ -393,8 +415,8 @@ class _Analysis:
             except _Unclear:
                 return PathRange(None, None, FLOW, f"{scene}: recursive *gosub")
             value = mode.better(start + a, b)
-            results.append(None if math.isinf(value) else _tidy(value))
-            peaks.append(None if results[-1] is None else _tidy(mode.better(start + pa, pb)))
+            results.append(None if math.isinf(value) else tidy(value))
+            peaks.append(None if results[-1] is None else tidy(mode.better(start + pa, pb)))
             if results[-1] is None and code is None:
                 code, detail = FLOW, f"{scene}: no path reaches the end of the scene"
         return PathRange(results[0], results[1], code, detail, peaks[0], peaks[1])
@@ -416,6 +438,7 @@ class _Analysis:
         which can only make the low value lower, never wrong the other way.
         """
         sccs = self.sccs
+        sink_components = {sccs.of[node] for node in sinks}
         states: dict[int, tuple[float, float]] = {sccs.of[entry]: (0.0, mode.none)}
         result = (mode.none, mode.none)
         peak = (0.0, mode.none)
@@ -424,7 +447,7 @@ class _Analysis:
             nonlocal peak
             peak = (mode.better(peak[0], state[0]), mode.better(peak[1], state[1]))
 
-        for component in sccs.order:
+        for component in reversed(range(len(sccs.members))):
             if component not in states:
                 continue
             a, b = states[component]
@@ -449,26 +472,17 @@ class _Analysis:
                 node = members[0]
                 a, b = self._apply(node, effects, mode, memo, a, b, start, reach)
             reach((a, b))
-            if any(node in sinks for node in members):
+            if component in sink_components:
                 result = (mode.better(result[0], a), mode.better(result[1], b))
-            for node in members:
-                for nxt in _successors(self.graph, node):
-                    target = sccs.of[nxt]
-                    if target == component:
-                        continue
-                    # into a subroutine that can end the scene: the state before the call
-                    into_call = (
-                        not sccs.cyclic[component]
-                        and self.graph.exit_calls.get(node) == nxt
-                        and nxt not in self.graph.succ.get(node, [])
-                    )
-                    state = states[component] if into_call else (a, b)
-                    entry = states.get(target)
-                    states[target] = (
-                        state
-                        if entry is None
-                        else (mode.better(entry[0], state[0]), mode.better(entry[1], state[1]))
-                    )
+            for target, into_call in self.edges[component]:
+                # into a subroutine that can end the scene: the state before the call
+                state = states[component] if into_call else (a, b)
+                entry = states.get(target)
+                states[target] = (
+                    state
+                    if entry is None
+                    else (mode.better(entry[0], state[0]), mode.better(entry[1], state[1]))
+                )
         return result, peak
 
     def _apply(
@@ -524,10 +538,6 @@ def _floor(effect: _Effect, mode: _Mode, start: int | float | None) -> int | flo
     if mode is _LOW and start is not None and effect[0] == "add" and effect[2] is not None:
         return effect[2]
     return None
-
-
-def _tidy(value: float) -> int | float:
-    return int(value) if float(value).is_integer() else value
 
 
 def label_lines(game: Game, scene: str, label: str = "") -> set[int] | None:

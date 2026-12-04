@@ -2,15 +2,11 @@ import os
 from datetime import datetime
 
 import pytest
-from conftest import PREFIX, snapshot
+from conftest import PREF, PREFIX, STATE, TEMP, snapshot
 
 from choicesaves import restore as restore_mod
 from choicesaves.backups import create_backup, scan_backups, verify_backup
 from choicesaves.restore import GameRunningError, RestoreError, restore
-
-STATE = PREFIX + "state"
-TEMP = PREFIX + "statetemp"
-PREF = PREFIX + "preferredBackground"
 
 
 @pytest.fixture

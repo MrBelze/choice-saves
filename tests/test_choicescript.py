@@ -1,7 +1,5 @@
-from pathlib import Path
-
 import pytest
-from conftest import tree_snapshot
+from conftest import SCENES, tree_snapshot
 
 from choicesaves.choicescript import (
     ADD,
@@ -26,8 +24,6 @@ from choicesaves.choicescript import (
     parse_lines,
 )
 from choicesaves.gamefiles import load_scenes
-
-FIXTURE = Path(__file__).parent / "fixtures/testgame_scenes"
 
 
 def game(startup: str, **scenes: str):
@@ -447,9 +443,9 @@ def test_bad_chart_rows_are_noted():
 
 
 def test_fixture_game():
-    before = tree_snapshot(FIXTURE)
-    g = parse_game(load_scenes(FIXTURE).scenes)
-    assert tree_snapshot(FIXTURE) == before
+    before = tree_snapshot(SCENES)
+    g = parse_game(load_scenes(SCENES).scenes)
+    assert tree_snapshot(SCENES) == before
 
     assert g.played == ("startup", "1-intro", "2-test", "3-end", "bonus")
     assert g.unplayed == ("choicescript_stats", "screenshots", "stats_more")

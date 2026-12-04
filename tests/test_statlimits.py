@@ -1,10 +1,8 @@
-from pathlib import Path
+from conftest import SCENES
 
 from choicesaves.choicescript import parse_game
 from choicesaves.gamefiles import load_scenes
 from choicesaves.statlimits import CONSTANT, COUNTER, FAIRMATH_KIND, UNKNOWN, suggest
-
-FIXTURE = Path(__file__).parent / "fixtures/testgame_scenes"
 
 
 def limits(startup: str, chapter: str = "", **scenes: str):
@@ -18,7 +16,7 @@ def summary(s):
 
 
 def test_fixture_game():
-    result = suggest(parse_game(load_scenes(FIXTURE).scenes))
+    result = suggest(parse_game(load_scenes(SCENES).scenes))
     assert {name: summary(s) for name, s in result.items()} == {
         "chapter": (COUNTER, 0, 3, ()),
         "forceful": (FAIRMATH_KIND, 0, 100, ()),  # the cheats page is not played

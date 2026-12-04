@@ -58,6 +58,16 @@ class GameConfig:
         """Save file name for a slot suffix, e.g. 'state' -> 'storePS...PSstate'."""
         return self.file_prefix + suffix
 
+    @property
+    def main_file(self) -> str:
+        """File name of the save the game loads."""
+        return self.file_name(self.main_save)
+
+    @property
+    def other_saves(self) -> tuple[str, ...]:
+        """The edit_saves suffixes other than main_save."""
+        return tuple(s for s in self.edit_saves if s != self.main_save)
+
     def stat(self, name: str) -> StatSpec:
         for spec in self.stats:
             if spec.name == name:
@@ -191,6 +201,15 @@ def _load_stats(raw: object, where: str) -> tuple[StatSpec, ...]:
                 groups_done.add(previous)
         specs.append(StatSpec(name=name, min=lo, max=hi, title=title, group=group))
     return tuple(specs)
+
+
+def config_path(game_id: str, games_dir: Path = GAMES_DIR) -> Path:
+    """Path of games/<game_id>.json. Raises ConfigError, naming the known ids, if missing."""
+    path = Path(games_dir) / f"{game_id}.json"
+    if not path.is_file():
+        known = sorted(p.stem for p in Path(games_dir).glob("*.json"))
+        raise ConfigError(f"no config '{path}'; known game ids: {', '.join(known) or 'none'}")
+    return path
 
 
 def load_games(games_dir: Path = GAMES_DIR) -> list[GameConfig]:

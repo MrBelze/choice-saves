@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from .backups import Backup, BackupError, create_backup, verify_backup
+from .backups import Backup, BackupError, create_backup, read_save_dir, verify_backup
 from .config import GameConfig
 from .fsutil import FsError, atomic_write, fsync_dir, read_flat_dir
 from .gamecheck import PROC, GameCheckError, is_running
@@ -27,7 +27,6 @@ class GameRunningError(RestoreError):
 
 @dataclass(frozen=True)
 class RestoreResult:
-    backup: Backup
     pre_restore: Backup | None  # None when no pre-restore backup was asked for
     written: list[str]
     removed: list[str]
@@ -56,10 +55,8 @@ def restore(
 ) -> RestoreResult:
     """Restore `backup`. With pre_restore, back up the current saves first."""
     check_not_running(game, proc_root)
-    if backup.game != game.id:
-        raise RestoreError(f"backup {backup.id} belongs to '{backup.game}', not '{game.id}'")
     try:
-        files = verify_backup(backup)
+        files = verify_backup(backup, game)
     except BackupError as e:
         raise RestoreError(str(e)) from e
     if not game.save_dir.is_dir():
@@ -68,14 +65,15 @@ def restore(
     pre: Backup | None = None
     if pre_restore:
         try:
+            pre_files = read_save_dir(game)
             pre = create_backup(
                 game,
                 kind="pre-restore",
                 label=f"before restoring {backup.describe()}",
+                files=pre_files,
                 root=root,
                 now=now,
             )
-            pre_files = verify_backup(pre)
         except (BackupError, OSError) as e:
             raise RestoreError(
                 f"could not take the pre-restore backup, nothing restored: {e}"
@@ -113,6 +111,4 @@ def restore(
     except (RestoreError, FsError, OSError) as e:
         raise RestoreError(f"Restore failed: {e}. {keep}") from e
 
-    return RestoreResult(
-        backup=backup, pre_restore=pre, written=written, removed=removed, unchanged=unchanged
-    )
+    return RestoreResult(pre_restore=pre, written=written, removed=removed, unchanged=unchanged)

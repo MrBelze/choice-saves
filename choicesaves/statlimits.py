@@ -19,10 +19,9 @@ import json
 import math
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from .choicescript import (
-    _SCENE_JUMPS,
     ADD,
     EXPR,
     FAIRMATH,
@@ -35,12 +34,12 @@ from .choicescript import (
     Game,
     SetOp,
     Shadow,
-    first_word,
+    scene_jumps,
 )
 from .config import StatSpec
 from .flow import EXPR as FLOW_EXPR
 from .flow import LOOP, PathRange, label_lines, start_ranges
-from .savefile import SaveFormatError, numeric_value
+from .savefile import SaveFormatError, fmt, numeric_value, tidy
 
 FAIRMATH_KIND = "fairmath"
 COUNTER = "counter"
@@ -115,17 +114,15 @@ def _with_import(
     """Widen a suggestion to cover a save imported with values low..high."""
     if s.kind == FAIRMATH_KIND:
         return s  # fairmath keeps any start in 0-100
-    top, bottom = (walk.top, walk.bottom) if walk else (high, low)
-    high_parts = [f"imported {fmt(high)}", *(walk.high_parts if walk else [])]
-    low_parts = [f"imported {fmt(low)}", *(walk.low_parts if walk else [])]
+    walk = walk or _Walk(high, low, high, low)  # no later scene changes it
+    top, bottom = walk.top, walk.bottom
+    high_parts = [f"imported {fmt(high)}", *walk.high_parts]
+    low_parts = [f"imported {fmt(low)}", *walk.low_parts]
     basis = (
         f"{s.basis}; with an import from {source}: max {fmt(top)} = {', '.join(high_parts)}; "
         f"min {fmt(bottom)} = {', '.join(low_parts)}"
     )
-    reasons = list(s.reasons)
-    for reason in walk.reasons if walk else []:
-        if reason not in reasons:
-            reasons.append(reason)
+    reasons = (*s.reasons, *(r for r in dict.fromkeys(walk.reasons) if r not in s.reasons))
     kind = s.kind
     if kind == CONSTANT and (bottom, top) != (s.min, s.max):
         kind = IMPORTED
@@ -133,10 +130,10 @@ def _with_import(
     return replace(
         s,
         kind=kind,
-        min=_tidy(min(s.min, bottom)),
-        max=_tidy(max(s.max, top)),
+        min=tidy(min(s.min, bottom)),
+        max=tidy(max(s.max, top)),
         basis=basis,
-        reasons=tuple(reasons),
+        reasons=reasons,
     )
 
 
@@ -150,12 +147,23 @@ def back_jump(game: Game) -> str:
     chain = chain_scenes(game)
     position = {scene: i for i, scene in enumerate(chain)}
     for i, scene in enumerate(chain):
-        for line in game.lines[scene]:
-            if line.command in _SCENE_JUMPS and line.command != "gosub_scene":
-                target = first_word(line.args)
-                if target in position and position[target] <= i:
-                    return f"{scene}:{line.number} goes back to {target}"
+        for line, target, _ in scene_jumps(game.lines[scene], ("goto_scene", "redirect_scene")):
+            if target in position and position[target] <= i:
+                return f"{scene}:{line.number} goes back to {target}"
     return ""
+
+
+def scene_plan(game: Game) -> tuple[list[str], list[str], str]:
+    """How the walk uses the played scenes: (best, summed, why summed).
+
+    `best` are the chain scenes whose best path is followed, in order. After a back
+    jump only startup is; the rest of the chain is summed, as are the scenes only
+    reached by *gosub_scene.
+    """
+    chain, jump = chain_scenes(game), back_jump(game)
+    best = [STARTUP] if jump else chain
+    summed = [s for s in chain if s not in best] + list(game.gosub_scenes)
+    return best, summed, jump or "only reached by *gosub_scene"
 
 
 @dataclass
@@ -167,10 +175,10 @@ class _Walk:
     low: int | float
     top: int | float
     bottom: int | float
-    high_parts: list[str]
-    low_parts: list[str]
-    summed: set[str]  # scenes whose changes were summed on either side
-    reasons: list[Reason]
+    high_parts: list[str] = field(default_factory=list)
+    low_parts: list[str] = field(default_factory=list)
+    summed: set[str] = field(default_factory=set)  # scenes summed on either side
+    reasons: list[Reason] = field(default_factory=list)
 
 
 def _walk(
@@ -189,24 +197,22 @@ def _walk(
         if d.kind != "number" or not ops[name] or (starts is not None and name not in starts):
             continue
         low, high = starts[name] if starts is not None else (d.value, d.value)
-        walks[name] = _Walk(high, low, high, low, [], [], set(), [])
+        walks[name] = _Walk(high, low, high, low)
     by_scene: dict[str, dict[str, list[SetOp]]] = defaultdict(lambda: defaultdict(list))
     for name in walks:
         for op in ops[name]:
             by_scene[op.scene][name].append(op)
-    jump = back_jump(game)
+    best, _, why = scene_plan(game)
 
     for scene in chain_scenes(game):
         touched = by_scene.get(scene)
         if not touched or (skip_startup and scene == STARTUP):
             continue
-        if jump and scene != STARTUP:
-            ranges: dict[str, PathRange] = {}
-            for name in touched:
-                ranges[name] = PathRange(None, None, LOOP, jump)
-        else:
-            starts = {name: (walks[name].high, walks[name].low) for name in touched}
-            ranges = start_ranges(game, scene, starts)
+        if scene in best:
+            entering = {name: (walks[name].high, walks[name].low) for name in touched}
+            ranges = start_ranges(game, scene, entering)
+        else:  # summed after a back jump
+            ranges = {name: PathRange(None, None, LOOP, why) for name in touched}
         for name, scene_ops in touched.items():
             _step(walks[name], scene, scene_ops, ranges.get(name, PathRange(None, None)))
     for scene in game.gosub_scenes:
@@ -225,11 +231,9 @@ def _calls_into_chain(
     chain = set(chain_scenes(game))
     sites: Counter[tuple[str, str]] = Counter()
     for scene in game.played:
-        for line in game.lines[scene]:
-            if line.command == "gosub_scene":
-                target, _, label = line.args.partition(" ")
-                if target in chain:
-                    sites[(target, first_word(label))] += 1
+        for _, target, label in scene_jumps(game.lines[scene], ("gosub_scene",)):
+            if target in chain:
+                sites[(target, label)] += 1
     for (scene, label), count in sites.items():
         touched = by_scene.get(scene)
         if not touched:
@@ -308,10 +312,6 @@ def _signed(value: int | float) -> str:
     return f"+{fmt(value)}" if value > 0 else fmt(value)
 
 
-def fmt(value: int | float) -> str:
-    return str(int(value)) if float(value).is_integer() else str(value)
-
-
 def span(low: int | float, high: int | float) -> str:
     return f"{fmt(low)} to {fmt(high)}"
 
@@ -325,6 +325,10 @@ def _where(op: SetOp) -> str:
     return f"{op.scene}:{op.line}"
 
 
+def _first(ops: list[SetOp]) -> str:
+    return f'(first at {_where(ops[0])}: "{ops[0].text}")'
+
+
 def _times(n: int, word: str) -> str:
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
@@ -334,37 +338,17 @@ def _common_reasons(ops: list[SetOp], shadows: list[Shadow]) -> list[Reason]:
     by_kind: dict[str, list[SetOp]] = defaultdict(list)
     for op in ops:
         by_kind[op.kind].append(op)
-    if by_kind[EXPR]:
-        first = by_kind[EXPR][0]
-        reasons.append(
-            Reason(
-                "expr",
-                f"set from an expression {_times(len(by_kind[EXPR]), 'time')} "
-                f'(first at {_where(first)}: "{first.text}")',
-            )
-        )
+    if exprs := by_kind[EXPR]:
+        text = f"set from an expression {_times(len(exprs), 'time')} {_first(exprs)}"
+        reasons.append(Reason("expr", text))
     computed = [op for op in ops if op.kind in (ADD, FAIRMATH) and op.amount is None]
     if computed:
-        reasons.append(
-            Reason(
-                "amount",
-                f"{_times(len(computed), 'step')} with a computed amount "
-                f'(first at {_where(computed[0])}: "{computed[0].text}")',
-            )
-        )
-    if by_kind[OTHER]:
-        first = by_kind[OTHER][0]
-        reasons.append(
-            Reason(
-                "other",
-                f'changed with *, /, ^, & or modulo (first at {_where(first)}: "{first.text}")',
-            )
-        )
-    if by_kind[TYPE]:
-        first = by_kind[TYPE][0]
-        reasons.append(
-            Reason("type", f'set to text or true/false (first at {_where(first)}: "{first.text}")')
-        )
+        text = f"{_times(len(computed), 'step')} with a computed amount {_first(computed)}"
+        reasons.append(Reason("amount", text))
+    if others := by_kind[OTHER]:
+        reasons.append(Reason("other", f"changed with *, /, ^, & or modulo {_first(others)}"))
+    if typed := by_kind[TYPE]:
+        reasons.append(Reason("type", f"set to text or true/false {_first(typed)}"))
     if shadows:
         scenes = ", ".join(dict.fromkeys(s.scene for s in shadows))
         reasons.append(Reason("shadow", f"a *temp of the same name hides it in {scenes}"))
@@ -446,12 +430,8 @@ def _counter(
     high = ", ".join([f"start {fmt(create)}", *walk.high_parts])
     low = ", ".join([f"start {fmt(create)}", *walk.low_parts])
     basis = f"max {fmt(walk.top)} = {high}; min {fmt(walk.bottom)} = {low}"
-    low_limit, high_limit = _tidy(walk.bottom), _tidy(walk.top)
+    low_limit, high_limit = tidy(walk.bottom), tidy(walk.top)
     return Suggestion(name, COUNTER, low_limit, high_limit, create, basis, tuple(reasons))
-
-
-def _tidy(value: int | float) -> int | float:
-    return int(value) if float(value).is_integer() else value
 
 
 # --- config check ----------------------------------------------------------------
@@ -472,8 +452,7 @@ def _outside(
     kind: str,
     what: str,
 ) -> list[Finding]:
-    """Save values of one stat outside low..high, one finding for all slots."""
-    findings: list[Finding] = []
+    """Numeric save values of one stat outside low..high, as one finding for all slots."""
     parts: list[str] = []
     for slot, stats in saves.items():
         if name not in stats:
@@ -481,15 +460,28 @@ def _outside(
         try:
             value = numeric_value(stats[name])
         except SaveFormatError:
-            shown = json.dumps(stats[name], ensure_ascii=False)
-            findings.append(Finding(name, "save", f"{slot} value {shown} is not a number"))
-            continue
+            continue  # compare_config reports it
         if not low <= value <= high:
             parts.append(f"{slot} {fmt(value)}")
-    if parts:
-        verb = "is" if len(parts) == 1 else "are"
-        text = f"{' and '.join(parts)} {verb} outside the {what} {span(low, high)}"
-        findings.append(Finding(name, kind, text))
+    if not parts:
+        return []
+    verb = "is" if len(parts) == 1 else "are"
+    return [
+        Finding(name, kind, f"{' and '.join(parts)} {verb} outside the {what} {span(low, high)}")
+    ]
+
+
+def _not_numbers(name: str, saves: dict[str, dict]) -> list[Finding]:
+    """Save values of one stat that are not numbers."""
+    findings: list[Finding] = []
+    for slot, stats in saves.items():
+        if name not in stats:
+            continue
+        try:
+            numeric_value(stats[name])
+        except SaveFormatError:
+            shown = json.dumps(stats[name], ensure_ascii=False)
+            findings.append(Finding(name, "save", f"{slot} value {shown} is not a number"))
     return findings
 
 
@@ -522,6 +514,7 @@ def compare_config(
                 note = f"; uncertain: {', '.join(s.codes)}"
             text = f"config {span(spec.min, spec.max)}, suggested {span(low, high)}{note}"
             findings.append(Finding(name, "limits", text))
+        findings += _not_numbers(name, saves)
         findings += _outside(name, spec.min, spec.max, saves, "save", "configured")
         missing = [slot for slot, stats in saves.items() if name not in stats]
         if missing:
@@ -534,9 +527,5 @@ def outside_suggested(suggestions: dict[str, Suggestion], saves: dict[str, dict]
     findings: list[Finding] = []
     for name, s in suggestions.items():
         low, high = rounded(s)
-        findings += [
-            f
-            for f in _outside(name, low, high, saves, "suggested", "suggested")
-            if f.kind != "save"
-        ]
+        findings += _outside(name, low, high, saves, "suggested", "suggested")
     return findings

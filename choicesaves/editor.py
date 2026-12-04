@@ -50,18 +50,16 @@ class EditView:
 
 
 def load_for_edit(game: GameConfig, backup: Backup) -> EditView:
-    if backup.game != game.id:
-        raise EditError(f"backup {backup.id} belongs to '{backup.game}', not '{game.id}'")
     try:
-        files = verify_backup(backup)
+        files = verify_backup(backup, game)
     except BackupError as e:
         raise EditError(str(e)) from e
-    if game.file_name(game.main_save) not in files:
+    if game.main_file not in files:
         raise EditError(f"backup {backup.id} has no '{game.main_save}' save to edit")
 
     saves: dict[str, StateSave] = {}
     missing: list[str] = []
-    for suffix in (game.main_save, *[s for s in game.edit_saves if s != game.main_save]):
+    for suffix in (game.main_save, *game.other_saves):
         name = game.file_name(suffix)
         if name not in files:
             missing.append(suffix)
@@ -116,7 +114,6 @@ def create_edited_backup(
         raise EditError("no stat was changed")
 
     new_files = dict(view.files)
-    edited_names: dict[str, StateSave] = {}  # file name -> original parsed save
     record: dict[str, list] = {}  # stat -> [old, new] as stored in the main save
     for suffix, save in view.saves.items():
         name = game.file_name(suffix)
@@ -127,12 +124,11 @@ def create_edited_backup(
         data = edited.to_bytes()
         _check(save, data, name, changes)
         new_files[name] = (data, view.files[name][1])
-        edited_names[name] = save
         if suffix == game.main_save:
             record = {n: [save.stats[n], edited.stats[n]] for n in changes}
 
     label = label.strip() or f"edited from {backup.describe()}"
-    try:
+    try:  # create_backup reads the new backup back and checks it holds new_files
         result = create_backup(
             game,
             kind="edited",
@@ -143,18 +139,9 @@ def create_edited_backup(
             root=root,
             now=now,
         )
-        stored = verify_backup(result)
         verify_backup(backup)  # the source must still match its own record
     except (BackupError, OSError) as e:
         raise EditError(f"could not save the edited backup: {e}") from e
-
-    if stored.keys() != view.files.keys():
-        raise EditError("the edited backup does not have the same files as the source")
-    for name, (data, mode) in stored.items():
-        if name in edited_names:
-            _check(edited_names[name], data, name, changes)
-        elif (data, mode) != view.files[name]:
-            raise EditError(f"{name} differs from the source backup")
     return result
 
 

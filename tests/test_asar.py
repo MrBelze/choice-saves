@@ -13,7 +13,7 @@ def test_literal_header_layout(tmp_path):
     path.write_bytes(head + index + b"\0" + b"hi")
 
     entries = read_index(path)
-    assert entries == {"a.txt": AsarEntry(path="a.txt", size=2, start=60, unpacked=False)}
+    assert entries == {"a.txt": AsarEntry(path="a.txt", size=2, start=60)}
     assert read_file(path, entries["a.txt"]) == b"hi"
 
 
@@ -112,13 +112,8 @@ def test_bad_indexes(tmp_path, index, data, message):
 
 
 def test_index_that_is_not_json(tmp_path):
-    raw = b"{not json}"
-    pad = -len(raw) % 4
-    payload = 4 + len(raw) + pad
-    head = (4).to_bytes(4, "little") + (payload + 4).to_bytes(4, "little")
-    head += payload.to_bytes(4, "little") + len(raw).to_bytes(4, "little")
     path = tmp_path / "app.asar"
-    path.write_bytes(head + raw + b"\0" * pad)
+    path.write_bytes(asar_bytes(b"{not json}", b""))
     with pytest.raises(AsarError, match="not valid JSON"):
         read_index(path)
 

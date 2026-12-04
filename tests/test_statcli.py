@@ -6,12 +6,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from conftest import make_asar, tree_snapshot
+from conftest import SCENES, make_asar, tree_snapshot
 
 from choicesaves import cli
 from choicesaves.statcli import screen_text, short
 
-FIXTURE = Path(__file__).parent / "fixtures/testgame_scenes"
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -21,7 +20,7 @@ def game(env, tmp_path):
     install = env.exe.parent
     make_asar(
         install / "resources/app.asar",
-        {f"deploy/scenes/{p.name}": p.read_bytes() for p in sorted(FIXTURE.iterdir())},
+        {f"deploy/scenes/{p.name}": p.read_bytes() for p in sorted(SCENES.iterdir())},
     )
     return SimpleNamespace(env=env, install=install, games_dir=tmp_path / "games")
 
@@ -139,7 +138,7 @@ def test_report_without_a_save(game, capsys):
 
 
 def test_install_folder_can_be_the_scenes_folder(capsys):
-    code, out, _ = run(capsys, "--game-dir", FIXTURE)
+    code, out, _ = run(capsys, "--game-dir", SCENES)
     assert code == 0
     assert out.splitlines()[0] == "testgame_scenes"
 

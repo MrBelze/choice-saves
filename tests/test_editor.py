@@ -2,14 +2,12 @@ import json
 from datetime import datetime
 
 import pytest
-from conftest import PREFIX, snapshot
+from conftest import STATE, TEMP, snapshot
 
 from choicesaves.backups import create_backup, read_save_dir, scan_backups, verify_backup
 from choicesaves.editor import EditError, create_edited_backup, load_for_edit
-from choicesaves.savefile import dump_json, parse_state
+from choicesaves.savefile import parse_state
 
-STATE = PREFIX + "state"
-TEMP = PREFIX + "statetemp"
 EDITED = (STATE, TEMP)
 
 
@@ -125,7 +123,7 @@ def custom_backup(env, change_state):
     data, mode = files[STATE]
     save = parse_state(data, STATE)
     change_state(save.data)
-    files[STATE] = (save.key + b"\n" + dump_json(save.data), mode)
+    files[STATE] = (save.to_bytes(), mode)
     return create_backup(env.game, files=files, root=env.root, now=datetime(2026, 1, 1, 1))
 
 

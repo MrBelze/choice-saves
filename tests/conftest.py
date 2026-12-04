@@ -12,7 +12,11 @@ from choicesaves.config import GameConfig, load_game
 
 REAL_HOME = Path(os.path.expanduser("~")).resolve()
 FIXTURES = Path(__file__).parent / "fixtures"
+SCENES = FIXTURES / "testgame_scenes"  # the test game's scene files
 PREFIX = "storePStestgamePS"
+STATE = PREFIX + "state"
+TEMP = PREFIX + "statetemp"
+PREF = PREFIX + "preferredBackground"
 
 
 @pytest.fixture(autouse=True)
@@ -99,9 +103,10 @@ def tree_snapshot(folder: Path) -> dict[str, tuple]:
     return out
 
 
-def asar_bytes(index: dict, data: bytes) -> bytes:
-    """An asar archive: size pickle, header pickle holding the JSON index, then file data."""
-    raw = json.dumps(index).encode("utf-8")
+def asar_bytes(index: dict | bytes, data: bytes) -> bytes:
+    """An asar archive: size pickle, header pickle holding the JSON index (or these raw
+    bytes), then file data."""
+    raw = index if isinstance(index, bytes) else json.dumps(index).encode("utf-8")
     pad = -len(raw) % 4
     payload = 4 + len(raw) + pad
     return struct.pack("<4I", 4, payload + 4, payload, len(raw)) + raw + b"\0" * pad + data

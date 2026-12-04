@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 STARTUP = "startup"
@@ -30,7 +31,7 @@ _SIGNED_NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
 _STRING_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
 _WORD_RE = re.compile(r"[A-Za-z_]\w*")
 _REUSE = ("hide_reuse", "disable_reuse", "allow_reuse")
-_CONDITIONAL = ("if", "elseif", "else")
+CONDITIONAL = ("if", "elseif", "else")
 _SCENE_JUMPS = ("goto_scene", "gosub_scene", "redirect_scene")
 _CHART_ROW_RE = re.compile(r"(text|percent|opposed_pair)\s+(.*)$", re.I | re.S)
 _MARKUP_RE = re.compile(r"\[/?[bi]\]", re.I)
@@ -98,6 +99,18 @@ class ChartRow:
     scene: str
     line: int
 
+    @property
+    def is_mention(self) -> bool:
+        """The stat is only named in a condition or expression, not shown as a row."""
+        return self.bar in ("condition", "expression")
+
+    @property
+    def shown_label(self) -> str | None:
+        """The row's label as shown; "Left / Right" for an opposed pair."""
+        if self.opposed_label is None:
+            return self.label
+        return f"{self.label} / {self.opposed_label}"
+
 
 @dataclass(frozen=True)
 class Note:
@@ -160,6 +173,17 @@ def first_word(args: str) -> str:
     return parts[0] if parts else ""
 
 
+def scene_jumps(
+    lines: list[Line], commands: tuple[str, ...] = _SCENE_JUMPS
+) -> Iterator[tuple[Line, str, str]]:
+    """(line, target scene, label) for each line whose command is in `commands`, by
+    default every *goto_scene, *gosub_scene and *redirect_scene. Missing parts are ""."""
+    for line in lines:
+        if line.command in commands:
+            target, label = (*line.args.split(None, 2), "", "")[:2]
+            yield line, target, label
+
+
 def matching_paren(text: str, start: int) -> int | None:
     """Index of the ")" that closes the "(" at text[start], skipping strings."""
     depth = 0
@@ -187,11 +211,7 @@ def condition(line: Line) -> str | None:
     command, args = unwrap(line)
     if command not in ("if", "elseif", "selectable_if"):
         return None
-    if args.startswith("("):
-        end = matching_paren(args, 0)
-        if end is not None and args[end + 1 :].lstrip().startswith("#"):
-            return args[: end + 1]
-    return args
+    return _option_condition(args) or args
 
 
 def is_option(line: Line) -> bool:
@@ -202,10 +222,16 @@ def is_option(line: Line) -> bool:
     command, args = unwrap(line)
     if command in _REUSE:
         return args.startswith("#")
-    if command in ("if", "selectable_if") and args.startswith("("):
+    return command in ("if", "selectable_if") and _option_condition(args) is not None
+
+
+def _option_condition(args: str) -> str | None:
+    """The "(condition)" of an option written "(condition) #text", else None."""
+    if args.startswith("("):
         end = matching_paren(args, 0)
-        return end is not None and args[end + 1 :].lstrip().startswith("#")
-    return False
+        if end is not None and args[end + 1 :].lstrip().startswith("#"):
+            return args[: end + 1]
+    return None
 
 
 # --- values and *set --------------------------------------------------------
@@ -214,7 +240,7 @@ def is_option(line: Line) -> bool:
 def literal(text: str) -> tuple[int | float | str | bool | None, str]:
     """Value and kind of a *create value: a number, "string" or true/false."""
     if _SIGNED_NUMBER_RE.fullmatch(text):
-        return (float(text) if "." in text else int(text)), "number"
+        return _number(text), "number"
     if _STRING_RE.fullmatch(text):
         return re.sub(r"\\(.)", r"\1", text[1:-1]), "text"
     if text.lower() in ("true", "false"):
@@ -451,10 +477,7 @@ def _played(
     while i < len(played):
         scene = played[i]
         i += 1
-        for line in lines[scene]:
-            if line.command not in _SCENE_JUMPS:
-                continue
-            target = first_word(line.args)
+        for line, target, _ in scene_jumps(lines[scene]):
             if not target or target.startswith("{"):
                 notes.append(Note(scene, line.number, f"*{line.command} with a computed target"))
                 continue
@@ -494,11 +517,11 @@ def _scene_ops(
     shadows: list[Shadow],
     notes: list[Note],
 ) -> None:
-    temps: dict[str, int] = {}
+    temps: set[str] = set()
     for line in lines:
         name = first_word(line.args).lower()
         if line.command == "temp" and name in declared and name not in temps:
-            temps[name] = line.number
+            temps.add(name)
             shadows.append(Shadow(name, scene, line.number))
     sections = _subroutine_sections(lines)
     stack: list[Line] = []
@@ -560,11 +583,9 @@ def _stats_screen_scenes(lines: dict[str, list[Line]], played: set[str]) -> tupl
     order = [STATS_SCENE]
     i = 0
     while i < len(order):
-        for line in lines[order[i]]:
-            if line.command in ("goto_scene", "gosub_scene"):
-                target = first_word(line.args)
-                if target in lines and target not in played and target not in order:
-                    order.append(target)
+        for _, target, _ in scene_jumps(lines[order[i]], ("goto_scene", "gosub_scene")):
+            if target in lines and target not in played and target not in order:
+                order.append(target)
         i += 1
     return tuple(order)
 
@@ -677,7 +698,7 @@ def _chart(
             while stack and stack[-1].indent >= line.indent:
                 stack.pop()
             if line.command == "stat_chart":
-                conditional = any(unwrap(a)[0] in _CONDITIONAL for a in stack)
+                conditional = any(unwrap(a)[0] in CONDITIONAL for a in stack)
                 found, i = _parse_chart(scene_lines, i, scene, conditional, notes)
                 for variable, row in found:
                     position = (s, row.line)

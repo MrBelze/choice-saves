@@ -1,6 +1,5 @@
-from pathlib import Path
-
 import pytest
+from conftest import FIXTURES, PREF, STATE, TEMP
 
 from choicesaves.savefile import (
     SaveFormatError,
@@ -12,10 +11,7 @@ from choicesaves.savefile import (
     with_stats,
 )
 
-REMOTE = Path(__file__).parent / "fixtures" / "testgame" / "remote"
-STATE = "storePStestgamePSstate"
-TEMP = "storePStestgamePSstatetemp"
-PREF = "storePStestgamePSpreferredBackground"
+REMOTE = FIXTURES / "testgame" / "remote"
 
 
 def raw(name):
@@ -30,7 +26,7 @@ def test_state_files_roundtrip_exactly(name):
 
 
 def test_split_key_line():
-    key, payload = split(raw(PREF))
+    key, payload = split(raw(PREF), PREF)
     assert key == b"PStestgamePSpreferredBackground"
     assert payload == b"black"
 
