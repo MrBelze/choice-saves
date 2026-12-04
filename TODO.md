@@ -795,4 +795,3 @@ House style:
 
 ## DOC_GAPS
 * 2026-12-04: closed entries recorded up to 2026-12-04 are in docs/planning/DOC_GAPS_ARCHIVE.md
-* 2026-12-04: docs/planning/stat-tool.md (Decisions, "No save import") says limits come from the game's own files only, but T40 added `imports_from`, so limits can include an earlier game's save.

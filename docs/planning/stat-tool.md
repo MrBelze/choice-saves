@@ -8,7 +8,7 @@ Design for M09 (Stats tool), tasks T22 to T30 in `TODO.md`. Status: decided on 2
 
 - **Interface: a CLI subcommand.** The output is a report that the user reads, copies from (the draft JSON) and redirects to a file. It must work for games with no config, and the GUI only knows configured games. It needs no display or Tk. The analysis returns plain data, so a GUI button can call it later. The GUI does not change.
 - **Start values: the best single path through `startup.txt`.** `startup.txt` can hold alternative recap and premade paths (Wayhaven Books Two and Three) or a whole chapter (Book One), so summing its increases overstates start values. Other scenes used the sum rule from T18-T21 until T38 (Best path through every played scene) applied the best path to every scene; see [Walking the scenes](#walking-the-scenes-t38).
-- **No save import.** `*restore_game` ends a path. Limits come from the game's own files only. This can give lower caps than `games/wayhaven2.json` and `games/wayhaven3.json`, which were based on imported saves. The tool reports those differences and does not change configs.
+- **Save import only through `imports_from`.** `*restore_game` ends a path, so a game's own import is not followed. Until T40, limits came from the game's own files only and gave lower caps than `games/wayhaven2.json` and `games/wayhaven3.json`, which were based on imported saves. Now a config's `imports_from`, or `--import-from`, carries the earlier game's limits; see [Imported saves](#imported-saves-t40). The tool reports differences from configs and does not change them.
 - **Read only.** The new modules open files only for reading (`"rb"`, `read_bytes`) and print to stdout. Tests snapshot every input folder before and after a run.
 
 ## Facts from the real games
@@ -256,7 +256,7 @@ Game-level warnings cover computed `*set` and `*goto_scene` targets and missing 
 - `*gosub` and `*gosub_scene` are counted once per static call site. Calls inside loops are not counted more often.
 - In the best path through a scene, steps inside a loop that move a stat in the safe direction are left out, so the bound on that side can be loose.
 - Computed targets (`*setref`, `{…}`, array indexes), `*create_array`, `*temp_array`, `@{}` and `*params` are not followed.
-- Save import (`*restore_game` and the save scenes of earlier books) is not followed, by design.
+- Save import (`*restore_game` and the save scenes of earlier books) is not followed, by design. An imported save counts only when `imports_from` or `--import-from` names the earlier game (T40).
 - Fairmath with a computed amount is assumed to stay in 0-100.
 - Numbers declared as quoted strings count as text.
 - Only Electron `app.asar` files, plain scene folders and `.txt.json` files are read. NW.js `package.nw`, single-file compiled HTML (`allScenes`) and encrypted builds are not.
