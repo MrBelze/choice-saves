@@ -203,6 +203,24 @@ Before T38, only `startup.txt` got a best path and every other scene was summed.
 
 Each suggestion has a `basis` text that lists the scenes that moved the extreme, such as `max 7 = start 0, chapthree +1, chapthirteen +3, chapeighteen +2, chapnineteen +1; min 0 = start 0`. A summed scene is followed by `(summed)`.
 
+### Scene order (planned, T45-T46)
+
+The walk chains the walked scenes in `game.played` order, as if every one were played. When a choice or a `*goto_random_scene` picks one of several scenes, a later alternative starts from the end values of an earlier one, so the min can come out too high and the max too low. Found during T44 (Fix the code review findings) and deferred as D02.
+
+Example: `*scene_list` is startup, ch1, a, b, ch2, and `x` starts at 10. ch1 offers `*goto_scene a` or `*goto_scene b`. a sets `x`, then `*goto_scene ch2`. b sets `x`, then `*finish`, which leads to ch2.
+
+| a | b | Report now | Game reaches |
+|---|---|---|---|
+| `*set x +40` | `*set x -4` | 10 to 50 | 6 to 50 |
+| `*set x -40` | `*set x +4` | -30 to 10 | -30 to 14 |
+
+Plan:
+
+- T45 (Find which scene can follow which): `*finish` leads to the next `*scene_list` entry. The engine maps each list entry to the one after it (`navigator.js`, `nextSceneName`), so `*finish` in a scene outside the list has no next scene. `*goto_scene`, `*redirect_scene` and `*goto_random_scene` lead to their targets. `*ending` and `*restart` lead nowhere.
+- T46 (Walk the scene order): a scene starts from the highest high and the lowest low of the scenes that can lead into it. The basis names the scenes on the path to each extreme. With an imported save (T40), the scenes that startup leads to start from the imported values. A back jump still sums every scene after startup.
+- To decide in T45: what the end of a scene file leads to, and where a walked scene starts when no walked scene leads into it. Starting it from the scene before it in order keeps today's result.
+- Checked on 2026-12-04: in Blood Money and Wayhaven Books One to Three, every scene jump goes to the next walked scene, so their limits should not change.
+
 ## Uncertainty marks
 
 | Mark | Meaning |

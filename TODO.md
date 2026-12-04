@@ -27,15 +27,15 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v11
+* plan_version: v12
 * plan_status: active
-* project_status: done
+* project_status: in_progress
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
 * updated_on: 2026-12-04
 * source_docs: [README.md, docs/planning/stat-tool.md, docs/planning/rename.md]
-* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, caps for sequels that import a save, and a game list limited to installed games that remembers the last pick, and fixes from a whole-repo code review.
+* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, caps for sequels that import a save, a game list limited to installed games that remembers the last pick, fixes from a whole-repo code review, and a stats walk that follows the order the game can play scenes in.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -119,6 +119,11 @@ House style:
 * outcome: The bugs found by the 2026-12-04 whole-repo code review are fixed and covered by tests.
 * task_ids: [T44]
 * notes: none
+
+### M15 — Scene order in the stats walk
+* outcome: The stats tool starts each scene from the scenes that can lead into it, so a scene picked instead of another does not start from that one's changes.
+* task_ids: [T45, T46]
+* notes: The problem, examples and plan are in docs/planning/stat-tool.md (Scene order).
 
 ## TASKS
 ### T01 — Project setup
@@ -737,6 +742,34 @@ House style:
 * verify: `python3 -m pytest -q tests/test_backups.py tests/test_config.py tests/test_restore.py tests/test_choicescript.py tests/test_flow.py tests/test_statlimits.py tests/test_statcli.py tests/test_gui.py`
 * notes: Findings: naive backup timestamps, non-UTF-8 configs, pre-restore of an empty save folder, `*elsif`, `*goto_random_scene`, labelled `*goto_scene`/`*redirect_scene`, a stale status line, `--stat` repeats and text stats, and marks for labelled `*gosub_scene` calls. Limits for the four configured games are unchanged; Blood Money's report gains two `subroutine` reason lines.
 
+### T45 — Find which scene can follow which
+* milestone: M15
+* recommended_model: Claude Code / Opus
+* depends_on: [none]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-04
+* goal: The walk knows only the order scenes are listed in, not which scene can follow which, so it cannot tell scenes that exclude each other from scenes played one after another.
+* deliverable: A function that gives, for each walked scene, the scenes it can lead to: the next `*scene_list` entry after `*finish`, and the targets of `*goto_scene`, `*redirect_scene` and `*goto_random_scene`.
+* done_when: For the example game in docs/planning/stat-tool.md (Scene order), ch1 leads to a and b, and a and b each lead only to ch2.
+* verify: `python3 -m pytest -q tests/test_statlimits.py`, with tests for `*goto_random_scene` and for `*finish` in a scene outside `*scene_list`, which leads nowhere.
+* notes: Two open rules, the end of a scene file and a walked scene nothing leads into, are listed in docs/planning/stat-tool.md (Scene order); record the choice there.
+
+### T46 — Walk the scene order
+* milestone: M15
+* recommended_model: Claude Code / Opus
+* depends_on: [T45]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-04
+* goal: The walk starts each scene from the end values of the scene before it in order, so a scene picked instead of an earlier one starts from that one's changes, and the min can come out too high or the max too low.
+* deliverable: Suggested limits where each walked scene starts from the widest end values of the scenes that can lead into it, a basis that names the scenes on that path, and docs/planning/stat-tool.md and README.md updated.
+* done_when: The example game in docs/planning/stat-tool.md (Scene order) suggests 6 to 50, and its mirror, with a at -40 and b at +4, suggests -30 to 14.
+* verify: `python3 -m pytest -q tests/test_statlimits.py tests/test_statcli.py`, and `./choice-saves stats <id>` for bloodmoney, wayhaven1, wayhaven2 and wayhaven3 suggests the same limits as before.
+* notes: None of the four games has a scene jump that skips the next walked scene (checked 2026-12-04), so their limits should not change.
+
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
 * status: done
@@ -745,10 +778,10 @@ House style:
 * notes: Promoted to M10 (T32-T37); T34 keeps existing backups in ~/.local/share/cog-saves visible after the rename.
 
 ### D02 — Alternative scenes walked as if all were played
-* status: deferred
+* status: done
 * reason: The stats walk visits every played scene in order, so when a choice or random jump picks one of several scenes, a decrease in a later one starts from the value an earlier one raised and the suggested min is too high.
 * revisit_after: A game config needs a min below the one the stats report suggests.
-* notes: Found during T44: ch1 offers `*goto_scene a` (+40) or `*goto_scene b` (-4) from a start of 10; the report gives min 10, the game reaches 6.
+* notes: Promoted to M15 (T45-T46). The max can come out too low the same way; both examples are in docs/planning/stat-tool.md (Scene order).
 
 ## ORDERING_NOTES
 * Backup and restore come first because the in-game checks need a working restore.
@@ -758,6 +791,7 @@ House style:
 * T38 changes the tool before T39 rechecks the configs against it; T40 builds T39's import rule into the tool.
 * T42 filters the game list before T43 remembers a pick from it, so a remembered game that is no longer installed falls back to the first game.
 * T44 depends on no other task; it fixes code that M01-M13 delivered.
+* T45 finds which scene can follow which before T46 walks that order.
 
 ## DOC_GAPS
 * 2026-12-04: docs/planning/stat-tool.md (draft section) says `--draft` leaves out stats that only an imported save sets, but README.md and `statcli.draft_names` include them.
