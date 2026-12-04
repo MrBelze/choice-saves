@@ -29,7 +29,7 @@ House style:
 * workflow_version: 2
 * plan_version: v15
 * plan_status: active
-* project_status: in_progress
+* project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
@@ -845,15 +845,15 @@ House style:
 * milestone: M18
 * recommended_model: Claude Code / Opus
 * depends_on: [T50]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-04
 * blocked_reason: none
 * updated_on: 2026-12-04
 * goal: The project exists only on this PC, so nobody else can find or use it and there is no copy anywhere else.
 * deliverable: A GitHub repo named `choice-saves` that holds `main` and the `v1.0` tag.
 * done_when: `git ls-remote origin` lists `refs/heads/main` and `refs/tags/v1.0` at the same commits as the local refs.
 * verify: `gh repo view choice-saves` shows the visibility the owner chose and the README.
-* notes: The owner chooses public or private before the repo is created.
+* notes: Public at https://github.com/MrBelze/choice-saves. The remote uses HTTPS because the owner's SSH key is only for commit signing.
 
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
