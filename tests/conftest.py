@@ -17,10 +17,11 @@ PREFIX = "storePStestgamePS"
 
 @pytest.fixture(autouse=True)
 def fake_home(tmp_path, monkeypatch):
-    """Point HOME at a temp folder so '~' never reaches the real Steam or backup folders."""
+    """Point HOME at a temp folder so '~' never reaches the real Steam, backup or state folders."""
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
     assert Path(os.path.expanduser("~")).resolve() != REAL_HOME
     return home
 

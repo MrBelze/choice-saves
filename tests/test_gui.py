@@ -2,6 +2,7 @@
 
 import os
 import tkinter as tk
+from dataclasses import replace
 from datetime import datetime
 
 import pytest
@@ -12,7 +13,13 @@ from choicesaves.gui import App
 
 
 @pytest.fixture
-def app(env, tmp_path):
+def last_game_file(tmp_path):
+    return tmp_path / "state/last-game"
+
+
+@pytest.fixture
+def make_app(env, tmp_path, last_game_file):
+    """Build the window for a list of games (default: the test game), dialogs replaced."""
     try:
         root = tk.Tk()
     except tk.TclError as e:
@@ -20,19 +27,44 @@ def app(env, tmp_path):
     root.withdraw()
     proc = tmp_path / "proc"
     proc.mkdir()
-    a = App(root, [env.game], backup_root=env.root, proc_root=proc)
-    a.calls = []
-    a.answers = {"label": "", "confirm": True}
-    a.ask_label = lambda: a.answers["label"]
-    a.confirm = lambda title, msg: a.calls.append(("confirm", title, msg)) or a.answers["confirm"]
-    a.info = lambda title, msg: a.calls.append(("info", title, msg))
-    a.error = lambda title, msg: a.calls.append(("error", title, msg))
-    a.open_path = lambda path: a.calls.append(("open", path))
-    a.proc = proc
-    yield a
-    if a._poll_id:
-        root.after_cancel(a._poll_id)
+    made = []
+
+    def make(games=None):
+        a = App(
+            root,
+            games or [env.game],
+            backup_root=env.root,
+            proc_root=proc,
+            last_game_file=last_game_file,
+        )
+        a.calls = []
+        a.answers = {"label": "", "confirm": True}
+        a.ask_label = lambda: a.answers["label"]
+        a.confirm = lambda title, msg: (
+            a.calls.append(("confirm", title, msg)) or a.answers["confirm"]
+        )
+        a.info = lambda title, msg: a.calls.append(("info", title, msg))
+        a.error = lambda title, msg: a.calls.append(("error", title, msg))
+        a.open_path = lambda path: a.calls.append(("open", path))
+        a.proc = proc
+        made.append(a)
+        return a
+
+    yield make
+    for a in made:
+        if a._poll_id:
+            root.after_cancel(a._poll_id)
     root.destroy()
+
+
+@pytest.fixture
+def app(make_app):
+    return make_app()
+
+
+@pytest.fixture
+def two_games(env):
+    return [env.game, replace(env.game, id="other", name="Other Game")]
 
 
 def rows(app):
@@ -201,8 +233,44 @@ def test_open_save_file_without_xdg_open(env, app):
     assert "xdg-open" in app.calls[0][2]
 
 
+def test_opens_on_last_game(make_app, two_games, last_game_file):
+    last_game_file.parent.mkdir()
+    last_game_file.write_text("other\n")
+    app = make_app(two_games)
+    assert app.game_box.current() == 1
+    assert app.game.id == "other"
+    assert "Other Game is not running" in app.running_label.cget("text")
+
+
+def test_unknown_last_game_opens_the_first(make_app, two_games, last_game_file):
+    last_game_file.parent.mkdir()
+    last_game_file.write_text("uninstalled\n")
+    app = make_app(two_games)
+    assert app.game_box.current() == 0
+
+
+def test_picking_a_game_remembers_it_as_last_game(make_app, two_games, last_game_file):
+    app = make_app(two_games)
+    assert not last_game_file.exists()  # nothing is written at startup
+    app.game_box.current(1)
+    app.game_box.event_generate("<<ComboboxSelected>>")
+    assert app.game.id == "other"
+    assert last_game_file.read_text() == "other\n"
+    assert make_app(two_games).game.id == "other"
+
+
+def test_last_game_write_failure_shows_in_status(make_app, two_games, last_game_file):
+    last_game_file.mkdir(parents=True)  # a folder where the file should be
+    app = make_app(two_games)
+    assert app.game_box.current() == 0
+    app.game_box.current(1)
+    app.on_game_selected()
+    assert app.game.id == "other"
+    assert "Could not remember the selected game" in app.status.cget("text")
+    assert app.calls == []
+
+
 def test_edit_dialog_shows_group_headings(env, app):
-    from dataclasses import replace
     from tkinter import ttk
 
     groups = {"forceful": "Body", "devious": "Body", "mystical": "Mind", "health": "Mind"}

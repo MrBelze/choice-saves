@@ -32,7 +32,7 @@ Safety rules the code follows:
 
 The launcher works from any folder. From the project folder, `python3 -m choicesaves` also works.
 
-The **Game** list shows only the supported games that are installed, meaning the `executable` in the game's config exists. If none is installed, the app shows an error and closes.
+The **Game** list shows only the supported games that are installed, meaning the `executable` in the game's config exists. If none is installed, the app shows an error and closes. The window opens on the game you picked last. The app keeps that game's id in `~/.local/state/choice-saves/last-game` (or under `$XDG_STATE_HOME` if it's set).
 
 ### Restore a backup
 

@@ -29,7 +29,7 @@ House style:
 * workflow_version: 2
 * plan_version: v10
 * plan_status: active
-* project_status: in_progress
+* project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
@@ -708,8 +708,8 @@ House style:
 * milestone: M13
 * recommended_model: Claude Code / Opus
 * depends_on: [T42]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-04
 * blocked_reason: none
 * updated_on: 2026-12-04
 * goal: The window always opens on the first game, so the user has to pick their game again at every start.

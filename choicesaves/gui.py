@@ -10,6 +10,7 @@ from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
 from . import config as config_mod
+from . import prefs
 from .backups import Backup, BackupError, create_backup, delete_backup, scan_backups
 from .config import ConfigError, GameConfig, installed_games, load_games
 from .editor import EditError, EditView, create_edited_backup, load_for_edit
@@ -27,11 +28,13 @@ class App:
         games: list[GameConfig],
         backup_root: Path | None = None,
         proc_root: Path = PROC,
+        last_game_file: Path | None = None,
     ):
         self.root = root
         self.games = games
         self.backup_root = backup_root or config_mod.backup_root()
         self.proc_root = proc_root
+        self.last_game_file = last_game_file or prefs.last_game_path()
         self.backups: dict[str, Backup] = {}
         self.game_state = "unknown"  # running / stopped / unknown
         self._poll_id: str | None = None
@@ -39,7 +42,7 @@ class App:
         root.title("Choice Saves")
         root.minsize(720, 380)
         self._build()
-        self.select_game(0)
+        self.select_game(self._start_index())
         self._poll()
 
     # ---- layout
@@ -53,9 +56,7 @@ class App:
             top, state="readonly", values=[g.name for g in self.games], width=30
         )
         self.game_box.pack(side="left", padx=(4, 12))
-        self.game_box.bind(
-            "<<ComboboxSelected>>", lambda e: self.select_game(self.game_box.current())
-        )
+        self.game_box.bind("<<ComboboxSelected>>", lambda e: self.on_game_selected())
         self.running_label = ttk.Label(top, text="")
         self.running_label.pack(side="left")
 
@@ -140,11 +141,25 @@ class App:
     def game(self) -> GameConfig:
         return self.games[self.game_box.current()]
 
+    def _start_index(self) -> int:
+        """The game picked last time, else the first. It may no longer be installed."""
+        last = prefs.read_last_game(self.last_game_file)
+        ids = [g.id for g in self.games]
+        return ids.index(last) if last in ids else 0
+
     def select_game(self, index: int) -> None:
         self.game_box.current(index)
         self.folder_label.config(text=f"Save folder: {self.game.save_dir}")
         self.check_running()
         self.refresh()
+
+    def on_game_selected(self) -> None:
+        """The user picked a game in the list: show it and remember it for the next start."""
+        self.select_game(self.game_box.current())
+        try:
+            prefs.write_last_game(self.last_game_file, self.game.id)
+        except OSError as e:
+            self.set_status(f"Could not remember the selected game: {e}")
 
     def selected(self) -> Backup | None:
         sel = self.tree.selection()
