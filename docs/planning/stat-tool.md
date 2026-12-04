@@ -45,8 +45,8 @@ New, all under `choicesaves/`:
 | `asar.py` | T22 | `read_index(path) -> dict[str, AsarEntry]` and `read_file(path, entry) -> bytes`. Checks that the header and every offset are inside the file. Refuses unpacked paths that leave `app.asar.unpacked/`. |
 | `gamefiles.py` | T22 | `load_scenes(install_dir) -> GameSource(description, scenes)`, where `scenes` maps a scene name without `.txt` to its text. See "Finding scenes". |
 | `choicescript.py` | T23 | Line parser and `parse_game(scenes) -> Game`: declared stats, `scene_list`, played and unplayed scenes, one `SetOp` per `*set` on a declared stat, `ChartRow` records and game-level warnings. `classify_set()` is shared with `flow.py`. |
-| `flow.py` | T24 | Control flow of one scene. `start_ranges(game, scene="startup", starts=None, labels=()) -> dict[stat, PathRange(high, low, code, detail, top, bottom)]`; `starts` gives each stat's (high, low) on entering the scene, `labels` are other ways into the scene (T44), and `top`/`bottom` are the extremes at any point of the path (T38). `high` or `low` is `None` when the path analysis cannot bound it; `code` says why (`loop`, `flow`, `expr`, `fairmath`) and the caller falls back to the sum. |
-| `statlimits.py` | T25, T28 | `suggest(game, start=None) -> dict[stat, Suggestion(stat, kind, min, max, start, basis, reasons)]`, where each reason is `Reason(code, text)`, and in T28 `compare_config(specs, declared, suggestions, saves) -> list[Finding(stat, kind, text)]` and `outside_suggested(suggestions, saves) -> list[Finding]`. |
+| `flow.py` | T24 | Control flow of one scene. `start_ranges(game, scene="startup", starts=None, labels=()) -> dict[stat, PathRange(high, low, code, detail, top, bottom)]`; `starts` gives each stat's (high, low) on entering the scene, `labels` are other ways into the scene (T44), and `top`/`bottom` are the extremes at any point of the path (T38). `high` or `low` is `None` when the path analysis cannot bound it; `code` says why (`loop`, `flow`, `expr`, `fairmath`) and the caller falls back to the sum. `can_finish(lines) -> bool` (T45) says whether a scene can end as `*finish` does. |
+| `statlimits.py` | T25, T28 | `suggest(game, start=None) -> dict[stat, Suggestion(stat, kind, min, max, start, basis, reasons)]`, where each reason is `Reason(code, text)`, and in T28 `compare_config(specs, declared, suggestions, saves) -> list[Finding(stat, kind, text)]` and `outside_suggested(suggestions, saves) -> list[Finding]`. `next_scenes(game) -> dict[scene, tuple[scene, ...]]` (T45) gives the walked scenes each walked scene can lead to; see Scene order. |
 | `statcli.py` | T26-T28 | Arguments, game and save lookup, the report table, `--draft` and the config check section. |
 | `cli.py` | T26 | If `argv[0] == "stats"`, runs `statcli.main(argv[1:])`, otherwise `gui.main(argv)`. Imports `gui` lazily, so `stats` needs no display. |
 
@@ -203,7 +203,7 @@ Before T38, only `startup.txt` got a best path and every other scene was summed.
 
 Each suggestion has a `basis` text that lists the scenes that moved the extreme, such as `max 7 = start 0, chapthree +1, chapthirteen +3, chapeighteen +2, chapnineteen +1; min 0 = start 0`. A summed scene is followed by `(summed)`.
 
-### Scene order (planned, T45-T46)
+### Scene order (T45 done, T46 planned)
 
 The walk chains the walked scenes in `game.played` order, as if every one were played. When a choice or a `*goto_random_scene` picks one of several scenes, a later alternative starts from the end values of an earlier one, so the min can come out too high and the max too low. Found during T44 (Fix the code review findings) and deferred as D02.
 
@@ -214,12 +214,17 @@ Example: `*scene_list` is startup, ch1, a, b, ch2, and `x` starts at 10. ch1 off
 | `*set x +40` | `*set x -4` | 10 to 50 | 6 to 50 |
 | `*set x -40` | `*set x +4` | -30 to 10 | -30 to 14 |
 
-Plan:
+Which scene can follow which (T45, Find which scene can follow which): `statlimits.next_scenes(game)` gives, for each walked scene, the walked scenes the game can go to next.
 
-- T45 (Find which scene can follow which): `*finish` leads to the next `*scene_list` entry. The engine maps each list entry to the one after it (`navigator.js`, `nextSceneName`), so `*finish` in a scene outside the list has no next scene. `*goto_scene`, `*redirect_scene` and `*goto_random_scene` lead to their targets. `*ending` and `*restart` lead nowhere.
-- T46 (Walk the scene order): a scene starts from the highest high and the lowest low of the scenes that can lead into it. The basis names the scenes on the path to each extreme. With an imported save (T40), the scenes that startup leads to start from the imported values. A back jump still sums every scene after startup.
-- To decide in T45: what the end of a scene file leads to, and where a walked scene starts when no walked scene leads into it. Starting it from the scene before it in order keeps today's result.
-- Checked on 2026-12-04: in Blood Money and Wayhaven Books One to Three, every scene jump goes to the next walked scene, so their limits should not change.
+- `*finish`, and running past the last line, lead to the next `*scene_list` entry. The engine maps each list entry to the one after it (`navigator.js`, `nextSceneName`) and calls `finish` when a scene runs past its last line (`Scene.prototype.execute`). `*finish` in the last entry or in a scene outside the list ends the game.
+- `flow.can_finish(lines)` says whether a scene can finish: it has a `*finish` line, or a line that can run past the end of the file. A `*goto` the flow cannot follow counts as a way to the end.
+- `*goto_scene`, `*redirect_scene` and `*goto_random_scene` lead to their targets. `*gosub_scene` comes back, so it leads to no new scene. `*ending`, `*restart`, `*restore_game` and the other ends lead nowhere.
+- Every line counts, reachable or not, as in the played-scene and back-jump checks. An extra line can only add a next scene, so a scene can only start from a wider range.
+- A walked scene that no path from startup reaches follows the scene before it in order, which is where the walk starts it today. This covers a scene entered only by a computed jump (`*goto_scene {…}`) or only from a scene reached by `*gosub_scene`. The first such scene in order is linked in first, so the scene before it is always reached.
+
+Plan for T46 (Walk the scene order): a scene starts from the highest high and the lowest low of the scenes that can lead into it. The basis names the scenes on the path to each extreme. With an imported save (T40), the scenes that startup leads to start from the imported values. A back jump still sums every scene after startup.
+
+Checked on 2026-12-04: in Blood Money and Wayhaven Books One to Three, every walked scene is in `*scene_list` and `next_scenes` gives only the next walked scene, so T46 should not change their limits.
 
 ## Uncertainty marks
 

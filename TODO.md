@@ -746,15 +746,15 @@ House style:
 * milestone: M15
 * recommended_model: Claude Code / Opus
 * depends_on: [none]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-04
 * blocked_reason: none
 * updated_on: 2026-12-04
 * goal: The walk knows only the order scenes are listed in, not which scene can follow which, so it cannot tell scenes that exclude each other from scenes played one after another.
 * deliverable: A function that gives, for each walked scene, the scenes it can lead to: the next `*scene_list` entry after `*finish`, and the targets of `*goto_scene`, `*redirect_scene` and `*goto_random_scene`.
 * done_when: For the example game in docs/planning/stat-tool.md (Scene order), ch1 leads to a and b, and a and b each lead only to ch2.
 * verify: `python3 -m pytest -q tests/test_statlimits.py`, with tests for `*goto_random_scene` and for `*finish` in a scene outside `*scene_list`, which leads nowhere.
-* notes: Two open rules, the end of a scene file and a walked scene nothing leads into, are listed in docs/planning/stat-tool.md (Scene order); record the choice there.
+* notes: `statlimits.next_scenes`; running past a scene's last line counts as `*finish`, and a walked scene that no path from startup reaches follows the scene before it in order. Rules are in docs/planning/stat-tool.md (Scene order).
 
 ### T46 — Walk the scene order
 * milestone: M15

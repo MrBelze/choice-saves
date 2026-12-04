@@ -584,6 +584,21 @@ def _floor(effect: _Effect, mode: _Mode, start: int | float | None) -> int | flo
     return None
 
 
+def can_finish(lines: list[Line]) -> bool:
+    """Whether a scene can end as *finish does: by *finish, or by running past its
+    last line, which the game treats as *finish (Scene.prototype.execute calls
+    autofinish). Every line counts, reachable or not, and a *goto the flow cannot
+    follow counts as a way to the end."""
+    if any(line.command == "finish" for line in lines):
+        return True
+    graph = _build(lines)
+    if graph.entry == EXIT:
+        return True  # no executable line
+    return any(
+        EXIT in succ and unwrap(lines[node])[0] not in _ENDS for node, succ in graph.succ.items()
+    )
+
+
 def label_lines(game: Game, scene: str, label: str = "") -> set[int] | None:
     """Line numbers a *gosub_scene into `scene` at `label` can run, or None when the
     label is unknown. Without a label the call starts at the top of the scene."""

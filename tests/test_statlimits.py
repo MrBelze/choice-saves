@@ -2,7 +2,14 @@ from conftest import SCENES
 
 from choicesaves.choicescript import parse_game
 from choicesaves.gamefiles import load_scenes
-from choicesaves.statlimits import CONSTANT, COUNTER, FAIRMATH_KIND, UNKNOWN, suggest
+from choicesaves.statlimits import (
+    CONSTANT,
+    COUNTER,
+    FAIRMATH_KIND,
+    UNKNOWN,
+    next_scenes,
+    suggest,
+)
 
 
 def limits(startup: str, chapter: str = "", **scenes: str):
@@ -117,6 +124,91 @@ def test_a_jump_back_to_an_earlier_scene_sums_later_scenes():
     assert s.reasons[0].text == (
         "ch1 (loop at ch2:1 goes back to ch1): its changes are summed instead"
     )
+
+
+# --- scene order (T45) ----------------------------------------------------------
+
+
+def order(scene_list: str, **scenes: str) -> dict[str, tuple[str, ...]]:
+    """next_scenes for a game with this *scene_list, whose startup only finishes."""
+    names = "".join(f"\t{name}\n" for name in scene_list.split())
+    return next_scenes(parse_game({"startup": f"*scene_list\n{names}*finish\n", **scenes}))
+
+
+def test_alternative_scenes_lead_to_the_scene_after_both():
+    # the example in docs/planning/stat-tool.md (Scene order)
+    assert order(
+        "startup ch1 a b ch2",
+        ch1="*choice\n\t#A\n\t\t*goto_scene a\n\t#B\n\t\t*goto_scene b\n",
+        a="*goto_scene ch2\n",
+        b="*finish\n",
+        ch2="*finish\n",
+    ) == {"startup": ("ch1",), "ch1": ("a", "b"), "a": ("ch2",), "b": ("ch2",), "ch2": ()}
+
+
+def test_goto_random_scene_leads_to_each_listed_scene():
+    result = order(
+        "startup ch1 a b ch2",
+        ch1="*goto_random_scene\n\ta\n\t*allow_reuse b\n",
+        a="*goto_scene ch2\n",
+        b="*goto_scene ch2\n",
+        ch2="",
+    )
+    assert result["ch1"] == ("a", "b")
+
+
+def test_running_past_the_last_line_is_a_finish():
+    result = order(
+        "startup ch1 ch2 ch3 ch4 last",
+        ch1="Text only.\n",
+        ch2="*if done\n\t*goto_scene ch4\n",  # falls past the end when done is false
+        ch3="*if done\n\t*goto_scene last\n*else\n\t*ending\n",
+        ch4="",
+        last="",
+    )
+    assert result == {
+        "startup": ("ch1",),
+        "ch1": ("ch2",),
+        "ch2": ("ch3", "ch4"),
+        "ch3": ("last",),  # *ending goes nowhere
+        "ch4": ("last",),
+        "last": (),
+    }
+
+
+def test_finish_outside_the_scene_list_ends_the_game():
+    result = order(
+        "startup ch1 ch2",
+        ch1="*choice\n\t#Side\n\t\t*goto_scene side\n\t#On\n\t\t*finish\n",
+        side="*finish\n",
+        ch2="",
+    )
+    assert result == {"startup": ("ch1",), "ch1": ("ch2", "side"), "ch2": (), "side": ()}
+
+
+def test_gosub_scene_does_not_lead_to_its_scene():
+    result = order(
+        "startup ch1 ch2 ch3",
+        ch1="*gosub_scene ch3 here\n*finish\n",
+        ch2="",
+        ch3="*label here\n*return\n",
+    )
+    assert result["ch1"] == ("ch2",)
+
+
+def test_a_scene_no_path_reaches_follows_the_scene_before_it():
+    # a and b lead only to each other, and ch1 jumps past both
+    result = order(
+        "startup ch1 a b ch2",
+        ch1="*goto_scene ch2\n",
+        a="*goto_scene b\n",
+        b="*goto_scene a\n",
+        ch2="",
+    )
+    assert result["ch1"] == ("ch2", "a")
+    assert result["a"] == ("b",)
+    # a computed jump has no known target, so ch2 follows ch1 as before T45
+    assert order("startup ch1 ch2", ch1="*goto_scene {next}\n", ch2="")["ch1"] == ("ch2",)
 
 
 def test_guarded_decreases():

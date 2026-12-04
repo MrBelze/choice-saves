@@ -20,6 +20,7 @@ import math
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
+from itertools import pairwise
 
 from .choicescript import (
     ADD,
@@ -38,7 +39,7 @@ from .choicescript import (
 )
 from .config import StatSpec
 from .flow import EXPR as FLOW_EXPR
-from .flow import LOOP, PathRange, label_lines, start_ranges
+from .flow import LOOP, PathRange, can_finish, label_lines, start_ranges
 from .savefile import SaveFormatError, fmt, numeric_value, tidy
 
 FAIRMATH_KIND = "fairmath"
@@ -155,6 +156,42 @@ def back_jump(game: Game) -> str:
             if target in position and position[target] <= i:
                 return f"{scene}:{line.number} goes back to {target}"
     return ""
+
+
+def next_scenes(game: Game) -> dict[str, tuple[str, ...]]:
+    """The walked scenes the game can go to from each walked scene.
+
+    *finish, and running past the last line, go to the next *scene_list entry. The
+    last entry and a scene outside the list have none, so the game ends there.
+    *goto_scene, *redirect_scene and *goto_random_scene go to their targets; *ending,
+    *restart and the other ends go nowhere. A walked scene that no path from startup
+    reaches, such as one entered only by a computed jump, follows the scene before it
+    in order, as every scene did before T45. Order: the next list entry, the jump
+    targets by line, then such scenes.
+    """
+    chain = chain_scenes(game)
+    walked = set(chain)
+    following = dict(pairwise(game.scene_list))
+    nexts: dict[str, list[str]] = {}
+    for scene in chain:
+        lines = game.lines[scene]
+        out = [following[scene]] if following.get(scene) in walked and can_finish(lines) else []
+        for _, target, _ in scene_jumps(lines, _ENTERS):
+            if target in walked and target not in out:
+                out.append(target)
+        nexts[scene] = out
+    while True:
+        reached, stack = {STARTUP}, [STARTUP]
+        while stack:
+            for target in nexts.get(stack.pop(), []):
+                if target not in reached:
+                    reached.add(target)
+                    stack.append(target)
+        missed = [i for i, scene in enumerate(chain) if scene not in reached]
+        if not missed:
+            return {scene: tuple(out) for scene, out in nexts.items()}
+        # every scene before the first missed one is reached, so this links it in
+        nexts[chain[missed[0] - 1]].append(chain[missed[0]])
 
 
 def scene_plan(game: Game) -> tuple[list[str], list[str], str]:

@@ -2,8 +2,8 @@ import time
 
 from conftest import SCENES
 
-from choicesaves.choicescript import parse_game
-from choicesaves.flow import EXPR, FAIR, FLOW, LOOP, PathRange, start_ranges
+from choicesaves.choicescript import parse_game, parse_lines
+from choicesaves.flow import EXPR, FAIR, FLOW, LOOP, PathRange, can_finish, start_ranges
 from choicesaves.gamefiles import load_scenes
 
 
@@ -270,3 +270,13 @@ def test_given_start_values():
     )
     r = start_ranges(game, "ch1", {"x": (5, -2)})["x"]
     assert (r.high, r.low, r.top, r.bottom) == (6, -2, 6, -2)  # x > 0, then -3
+
+
+def test_can_finish():
+    assert can_finish(parse_lines("*finish\n"))
+    assert can_finish(parse_lines(""))  # running past the last line is a finish
+    assert can_finish(parse_lines("*fake_choice\n\t#A\n\t\t*goto_scene a\n\t#B\n\t\tText.\n"))
+    assert can_finish(parse_lines("*goto nowhere\n"))  # the flow cannot follow it
+    assert not can_finish(parse_lines("*goto_scene a\n"))
+    assert not can_finish(parse_lines("*if x\n\t*ending\n*else\n\t*restart\n"))
+    assert not can_finish(parse_lines("*label top\n*goto top\n"))
