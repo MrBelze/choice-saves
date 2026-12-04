@@ -211,6 +211,53 @@ def test_a_scene_no_path_reaches_follows_the_scene_before_it():
     assert order("startup ch1 ch2", ch1="*goto_scene {next}\n", ch2="")["ch1"] == ("ch2",)
 
 
+def alternatives(a: str, b: str, ch2: str = "*finish\n", **scenes: str):
+    """The example game in docs/planning/stat-tool.md (Scene order): x starts at 10,
+    ch1 goes to a or b, and both go on to ch2."""
+    return parse_game(
+        {
+            "startup": "*scene_list\n\tstartup\n\tch1\n\ta\n\tb\n\tch2\n*create x 10\n*finish\n",
+            "ch1": "*choice\n\t#A\n\t\t*goto_scene a\n\t#B\n\t\t*goto_scene b\n",
+            "a": f"*set x {a}\n*goto_scene ch2\n",
+            "b": f"*set x {b}\n*finish\n",
+            "ch2": ch2,
+            **scenes,
+        }
+    )
+
+
+def test_alternative_scenes_start_from_the_scene_before_them():
+    s = suggest(alternatives("+40", "-4"))["x"]
+    assert summary(s) == (COUNTER, 6, 50, ())
+    assert s.basis == "max 50 = start 10, a +40; min 6 = start 10, b -4"
+    s = suggest(alternatives("-40", "+4"))["x"]
+    assert summary(s) == (COUNTER, -30, 14, ())
+    assert s.basis == "max 14 = start 10, b +4; min -30 = start 10, a -40"
+
+
+def test_a_scene_after_alternatives_starts_from_the_widest_of_them():
+    # ch2 enters at 50 from a and at 6 from b
+    s = suggest(alternatives("+40", "-4", ch2="*set x +1\n*set x -2\n"))["x"]
+    assert summary(s) == (COUNTER, 5, 51, ())
+    assert s.basis == "max 51 = start 10, a +40, ch2 +1; min 5 = start 10, b -4, ch2 -1"
+
+
+def test_gosub_scene_sums_start_from_the_widest_end():
+    game = alternatives("+40", "-4", ch2="*gosub_scene extra\n*finish\n", extra="*set x +5\n")
+    s = suggest(game)["x"]
+    assert summary(s) == (COUNTER, 6, 55, ("subroutine",))
+    assert s.basis == "max 55 = start 10, a +40, extra +5 (summed); min 6 = start 10, b -4"
+
+
+def test_import_walks_the_scene_order():
+    s = suggest(alternatives("+40", "-4"), {"x": (0, 20)}, "book1")["x"]
+    assert summary(s) == (COUNTER, -4, 60, ())
+    assert s.basis == (
+        "max 50 = start 10, a +40; min 6 = start 10, b -4; "
+        "with an import from book1: max 60 = imported 20, a +40; min -4 = imported 0, b -4"
+    )
+
+
 def test_guarded_decreases():
     chapter = "*set x +4\n*if x > 0\n\t*set x -1\n*if (x >= 0)\n\t*set x -1\n"
     s = limits("*create x 0\n", chapter)["x"]

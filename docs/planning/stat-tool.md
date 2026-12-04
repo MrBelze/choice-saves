@@ -46,7 +46,7 @@ New, all under `choicesaves/`:
 | `gamefiles.py` | T22 | `load_scenes(install_dir) -> GameSource(description, scenes)`, where `scenes` maps a scene name without `.txt` to its text. See "Finding scenes". |
 | `choicescript.py` | T23 | Line parser and `parse_game(scenes) -> Game`: declared stats, `scene_list`, played and unplayed scenes, one `SetOp` per `*set` on a declared stat, `ChartRow` records and game-level warnings. `classify_set()` is shared with `flow.py`. |
 | `flow.py` | T24 | Control flow of one scene. `start_ranges(game, scene="startup", starts=None, labels=()) -> dict[stat, PathRange(high, low, code, detail, top, bottom)]`; `starts` gives each stat's (high, low) on entering the scene, `labels` are other ways into the scene (T44), and `top`/`bottom` are the extremes at any point of the path (T38). `high` or `low` is `None` when the path analysis cannot bound it; `code` says why (`loop`, `flow`, `expr`, `fairmath`) and the caller falls back to the sum. `can_finish(lines) -> bool` (T45) says whether a scene can end as `*finish` does. |
-| `statlimits.py` | T25, T28 | `suggest(game, start=None) -> dict[stat, Suggestion(stat, kind, min, max, start, basis, reasons)]`, where each reason is `Reason(code, text)`, and in T28 `compare_config(specs, declared, suggestions, saves) -> list[Finding(stat, kind, text)]` and `outside_suggested(suggestions, saves) -> list[Finding]`. `next_scenes(game) -> dict[scene, tuple[scene, ...]]` (T45) gives the walked scenes each walked scene can lead to; see Scene order. |
+| `statlimits.py` | T25, T28 | `suggest(game, start=None) -> dict[stat, Suggestion(stat, kind, min, max, start, basis, reasons)]`, where each reason is `Reason(code, text)`, and in T28 `compare_config(specs, declared, suggestions, saves) -> list[Finding(stat, kind, text)]` and `outside_suggested(suggestions, saves) -> list[Finding]`. `next_scenes(game) -> dict[scene, tuple[scene, ...]]` (T45) gives the walked scenes each walked scene can lead to, and `scenes_before(game)` (T46) the scenes the walk starts each one from; see Scene order. |
 | `statcli.py` | T26-T28 | Arguments, game and save lookup, the report table, `--draft` and the config check section. |
 | `cli.py` | T26 | If `argv[0] == "stats"`, runs `statcli.main(argv[1:])`, otherwise `gui.main(argv)`. Imports `gui` lazily, so `stats` needs no display. |
 
@@ -187,9 +187,9 @@ Only numeric declared stats get suggestions. Ops come from played scenes.
 Before T38, only `startup.txt` got a best path and every other scene was summed. That added up branches that exclude each other: Wayhaven Book Three `sin` came out 0 to 14, where one playthrough reaches at most 7.
 
 - The walked scenes are the played scenes in `game.played` order (`*scene_list`, then scenes found by jumps), except those reached only by `*gosub_scene`.
-- Each stat starts at its `*create` value. For each walked scene that changes it, `flow.py` gives the best path's end values (high, low), starting from the previous scene's end values, and the extremes at any point of the path (top, bottom). A step can be undone later in the same scene, so the extremes, not the end values, become the limits.
+- Each stat starts at its `*create` value. For each walked scene that changes it, `flow.py` gives the best path's end values (high, low), starting from the end values of the scenes that lead into it (see [Scene order](#scene-order-t45-t46)), and the extremes at any point of the path (top, bottom). A step can be undone later in the same scene, so the extremes, not the end values, become the limits.
 - A scene whose path gives no bound for a side (a loop, unclear flow, an expression or computed amount) is summed on that side, as before T38: the max adds all its increases to the higher of the current value and its literal sets, and the min follows its guard floors, or subtracts all its decreases if one is unguarded.
-- Scenes reached only by `*gosub_scene` are summed after the walk, each change counted once per call site.
+- Scenes reached only by `*gosub_scene` are summed after the walk, each change counted once per call site. The sum starts from the highest high and the lowest low of the scenes the game can end in.
 - A `*gosub_scene` into a walked scene (Blood Money calls `1-casimira` labels such as `silviancommit` from other scenes) runs code the walk does not reach from the top. The lines reachable from the called label are summed after the walk, once per call site, with the `subroutine` mark.
 - If a `*goto_scene`, `*redirect_scene` or `*goto_random_scene` goes back to the same or an earlier walked scene, scenes could repeat, so every scene after `startup` is summed, marked `loop`.
 - Checked on 2026-12-01 against every backup: no value of a stat that was never edited lies above the new max, except Book Three `falk` and `scombat`, which came from an imported save (see T29).
@@ -201,15 +201,15 @@ Before T38, only `startup.txt` got a best path and every other scene was summed.
 | constant | no op in any played scene | the start value for both, with the note "not changed by this game's scenes (may come from an imported save)" |
 | unknown | only expression, other or text ops | the start value for both, marked `expr`, `other` or `type` |
 
-Each suggestion has a `basis` text that lists the scenes that moved the extreme, such as `max 7 = start 0, chapthree +1, chapthirteen +3, chapeighteen +2, chapnineteen +1; min 0 = start 0`. A summed scene is followed by `(summed)`.
+Each suggestion has a `basis` text that lists the scenes on the path to the extreme that moved it, such as `max 7 = start 0, chapthree +1, chapthirteen +3, chapeighteen +2, chapnineteen +1; min 0 = start 0`. A summed scene is followed by `(summed)`.
 
-### Scene order (T45 done, T46 planned)
+### Scene order (T45-T46)
 
-The walk chains the walked scenes in `game.played` order, as if every one were played. When a choice or a `*goto_random_scene` picks one of several scenes, a later alternative starts from the end values of an earlier one, so the min can come out too high and the max too low. Found during T44 (Fix the code review findings) and deferred as D02.
+Before T46, the walk chained the walked scenes in `game.played` order, as if every one were played. When a choice or a `*goto_random_scene` picks one of several scenes, a later alternative started from the end values of an earlier one, so the min could come out too high and the max too low. Found during T44 (Fix the code review findings) and deferred as D02.
 
 Example: `*scene_list` is startup, ch1, a, b, ch2, and `x` starts at 10. ch1 offers `*goto_scene a` or `*goto_scene b`. a sets `x`, then `*goto_scene ch2`. b sets `x`, then `*finish`, which leads to ch2.
 
-| a | b | Report now | Game reaches |
+| a | b | Before T46 | Game reaches, and T46 suggests |
 |---|---|---|---|
 | `*set x +40` | `*set x -4` | 10 to 50 | 6 to 50 |
 | `*set x -40` | `*set x +4` | -30 to 10 | -30 to 14 |
@@ -222,9 +222,15 @@ Which scene can follow which (T45, Find which scene can follow which): `statlimi
 - Every line counts, reachable or not, as in the played-scene and back-jump checks. An extra line can only add a next scene, so a scene can only start from a wider range.
 - A walked scene that no path from startup reaches follows the scene before it in order, which is where the walk starts it today. This covers a scene entered only by a computed jump (`*goto_scene {…}`) or only from a scene reached by `*gosub_scene`. The first such scene in order is linked in first, so the scene before it is always reached.
 
-Plan for T46 (Walk the scene order): a scene starts from the highest high and the lowest low of the scenes that can lead into it. The basis names the scenes on the path to each extreme. With an imported save (T40), the scenes that startup leads to start from the imported values. A back jump still sums every scene after startup.
+Walking that order (T46, Walk the scene order):
 
-Checked on 2026-12-04: in Blood Money and Wayhaven Books One to Three, every walked scene is in `*scene_list` and `next_scenes` gives only the next walked scene, so T46 should not change their limits.
+- `statlimits.scenes_before(game)` gives, for each walked scene, the scenes the walk starts it from: the walked scenes that lead into it. After a back jump every scene follows the one before it in order, because the scenes after startup are summed anyway.
+- The walk goes through the scenes in `game.played` order, which puts each scene after the scenes that lead into it. A scene starts from the highest high and the lowest low of the scenes before it, the first in order on a tie.
+- A scene's values can only rise with a higher start and fall with a lower one, so starting from the highest high gives the highest value the scene can reach. The limits are the highest and lowest value in any scene.
+- The basis traces the path from the first scene that reaches the extreme back to startup, through the scenes its entering values came from, and names each scene on that path that moved the extreme.
+- With an imported save (T40), the import walk skips startup's changes, so the scenes startup leads to start from the imported values.
+
+Checked on 2026-12-04: in Blood Money and Wayhaven Books One to Three, every walked scene is in `*scene_list` and `next_scenes` gives only the next walked scene. Their `choice-saves stats` reports are the same before and after T46.
 
 ## Uncertainty marks
 

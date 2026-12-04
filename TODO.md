@@ -29,7 +29,7 @@ House style:
 * workflow_version: 2
 * plan_version: v12
 * plan_status: active
-* project_status: in_progress
+* project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
@@ -760,15 +760,15 @@ House style:
 * milestone: M15
 * recommended_model: Claude Code / Opus
 * depends_on: [T45]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-04
 * blocked_reason: none
 * updated_on: 2026-12-04
 * goal: The walk starts each scene from the end values of the scene before it in order, so a scene picked instead of an earlier one starts from that one's changes, and the min can come out too high or the max too low.
 * deliverable: Suggested limits where each walked scene starts from the widest end values of the scenes that can lead into it, a basis that names the scenes on that path, and docs/planning/stat-tool.md and README.md updated.
 * done_when: The example game in docs/planning/stat-tool.md (Scene order) suggests 6 to 50, and its mirror, with a at -40 and b at +4, suggests -30 to 14.
 * verify: `python3 -m pytest -q tests/test_statlimits.py tests/test_statcli.py`, and `./choice-saves stats <id>` for bloodmoney, wayhaven1, wayhaven2 and wayhaven3 suggests the same limits as before.
-* notes: None of the four games has a scene jump that skips the next walked scene (checked 2026-12-04), so their limits should not change.
+* notes: Sums for scenes reached only by `*gosub_scene` now start from the widest end values of the scenes the game can end in. The four games' reports and drafts are unchanged.
 
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game

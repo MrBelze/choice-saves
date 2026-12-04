@@ -4,11 +4,12 @@ Rules (details in docs/planning/stat-tool.md):
 
 - fairmath: a stat with any %+ or %- change stays in 0-100.
 - counter: the highest and lowest value along the best single path through
-  each played scene, scene by scene in scene-list order, starting from the
-  *create value. A scene whose path cannot be bounded (a loop, unclear flow,
-  an expression) and a scene reached only by *gosub_scene are summed instead:
-  max adds every increase, min follows the guard floors, and an unguarded
-  decrease subtracts all of that scene's decreases.
+  each played scene, starting from the *create value. Each scene starts from
+  the scenes that can lead into it, so a scene picked instead of another does
+  not start from that one's changes. A scene whose path cannot be bounded (a
+  loop, unclear flow, an expression) and a scene reached only by *gosub_scene
+  are summed instead: max adds every increase, min follows the guard floors,
+  and an unguarded decrease subtracts all of that scene's decreases.
 - constant: no played scene changes it, so min = max = the *create value.
 - unknown: only expressions or other operators change it; min = max = start.
 """
@@ -222,46 +223,160 @@ class _Walk:
     reasons: list[Reason] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class _Visit:
+    """One stat in one walked scene: the best values on leaving (high, low), the
+    extremes in the scene, entering values included (top, bottom), the scenes the
+    entering high and low came from (None for startup), and which sides were summed."""
+
+    high: int | float
+    low: int | float
+    top: int | float
+    bottom: int | float
+    high_from: str | None = None
+    low_from: str | None = None
+    high_summed: bool = False
+    low_summed: bool = False
+
+
+def scenes_before(game: Game) -> dict[str, list[str]]:
+    """For each walked scene, the walked scenes the walk starts it from, in order.
+
+    These are the scenes that lead into it (next_scenes). After a back jump every
+    scene follows the one before it in order, because the scenes after startup are
+    summed. A lead from a later scene, which only a *scene_list that does not start
+    with startup gives, is left out, and a scene left with none follows the one before it.
+    """
+    chain = chain_scenes(game)
+    before: dict[str, list[str]] = {scene: [] for scene in chain}
+    if not back_jump(game):
+        position = {scene: i for i, scene in enumerate(chain)}
+        for scene, targets in next_scenes(game).items():
+            for target in targets:
+                if position[target] > position[scene]:
+                    before[target].append(scene)
+    for previous, scene in pairwise(chain):
+        if not before[scene]:
+            before[scene].append(previous)
+    return before
+
+
 def _walk(
     game: Game,
     ops: dict[str, list[SetOp]],
     starts: dict[str, tuple[int | float, int | float]] | None = None,
     skip_startup: bool = False,
 ) -> dict[str, _Walk]:
-    """Walk the played scenes in order, following the best path through each.
+    """Walk the played scenes in the order the game can play them, following the best
+    path through each.
 
     Each stat starts at its *create value, or at (low, high) from `starts`; with
-    `starts`, only those stats are walked.
+    `starts`, only those stats are walked. A scene starts from the highest high and
+    the lowest low of the scenes before it (scenes_before), so a scene picked instead
+    of another does not start from that one's changes.
     """
-    walks = {}
+    begin: dict[str, tuple[int | float, int | float]] = {}
     for name, d in game.declared.items():
         if d.kind != "number" or not ops[name] or (starts is not None and name not in starts):
             continue
-        low, high = starts[name] if starts is not None else (d.value, d.value)
-        walks[name] = _Walk(high, low, high, low)
+        begin[name] = starts[name] if starts is not None else (d.value, d.value)
+    walks = {name: _Walk(high, low, high, low) for name, (low, high) in begin.items()}
     by_scene: dict[str, dict[str, list[SetOp]]] = defaultdict(lambda: defaultdict(list))
     for name in walks:
         for op in ops[name]:
             by_scene[op.scene][name].append(op)
     best, _, why = scene_plan(game)
     labels = _entry_labels(game)
+    chain, before = chain_scenes(game), scenes_before(game)
 
-    for scene in chain_scenes(game):
-        touched = by_scene.get(scene)
-        if not touched or (skip_startup and scene == STARTUP):
-            continue
-        if scene in best:
-            entering = {name: (walks[name].high, walks[name].low) for name in touched}
-            ranges = start_ranges(game, scene, entering, labels.get(scene, ()))
-        else:  # summed after a back jump
-            ranges = {name: PathRange(None, None, LOOP, why) for name in touched}
-        for name, scene_ops in touched.items():
-            _step(walks[name], scene, scene_ops, ranges.get(name, PathRange(None, None)))
+    visits: dict[str, dict[str, _Visit]] = {}
+    for scene in chain:
+        visit = {name: _entering(visits, before[scene], name, walks[name]) for name in walks}
+        touched = by_scene.get(scene, {})
+        if touched and not (skip_startup and scene == STARTUP):
+            if scene in best:
+                entering = {name: (visit[name].high, visit[name].low) for name in touched}
+                ranges = start_ranges(game, scene, entering, labels.get(scene, ()))
+            else:  # summed after a back jump
+                ranges = {name: PathRange(None, None, LOOP, why) for name in touched}
+            for name, scene_ops in touched.items():
+                v = visit[name]
+                inside = _Walk(v.high, v.low, v.high, v.low)
+                path = ranges.get(name, PathRange(None, None))
+                sum_high, sum_low = _step(inside, scene, scene_ops, path)
+                walks[name].summed |= inside.summed
+                walks[name].reasons += inside.reasons
+                visit[name] = replace(
+                    v,
+                    high=inside.high,
+                    low=inside.low,
+                    top=inside.top,
+                    bottom=inside.bottom,
+                    high_summed=sum_high,
+                    low_summed=sum_low,
+                )
+        visits[scene] = visit
+    ends = [scene for scene in chain if not any(scene in before[s] for s in chain)]
+    for name, walk in walks.items():
+        _extremes(walk, name, visits, chain, ends)
     for scene in game.gosub_scenes:
         for name, scene_ops in by_scene.get(scene, {}).items():
             _step(walks[name], scene, scene_ops, None)
     _calls_into_chain(game, walks, by_scene)
     return walks
+
+
+def _entering(
+    visits: dict[str, dict[str, _Visit]], before: list[str], name: str, start: _Walk
+) -> _Visit:
+    """A stat's values on entering a scene: the highest high and the lowest low of the
+    scenes before it, the first in order on a tie, or the start for startup."""
+    if not before:
+        return _Visit(start.high, start.low, start.high, start.low)
+    high_from = max(before, key=lambda s: visits[s][name].high)
+    low_from = min(before, key=lambda s: visits[s][name].low)
+    high, low = visits[high_from][name].high, visits[low_from][name].low
+    return _Visit(high, low, high, low, high_from, low_from)
+
+
+def _extremes(
+    walk: _Walk, name: str, visits: dict[str, dict[str, _Visit]], chain: list[str], ends: list[str]
+) -> None:
+    """Set a walked stat's extremes, the parts of its basis and its end values.
+
+    The top is the highest value in any scene, and its parts name the scenes on the path
+    to the first scene that reaches it. The end values, which *gosub_scene sums start
+    from, are the widest of the scenes that the game can end in.
+    """
+    top_scene = max(chain, key=lambda s: visits[s][name].top)
+    bottom_scene = min(chain, key=lambda s: visits[s][name].bottom)
+    walk.high_parts = _path_parts(visits, name, top_scene, walk.top, high=True)
+    walk.low_parts = _path_parts(visits, name, bottom_scene, walk.bottom, high=False)
+    walk.top = max(walk.top, visits[top_scene][name].top)
+    walk.bottom = min(walk.bottom, visits[bottom_scene][name].bottom)
+    walk.high = max(visits[scene][name].high for scene in ends)
+    walk.low = min(visits[scene][name].low for scene in ends)
+
+
+def _path_parts(
+    visits: dict[str, dict[str, _Visit]], name: str, scene: str, start: int | float, high: bool
+) -> list[str]:
+    """Basis parts for the path from startup to `scene`: each scene that moved the
+    extreme along it, with the change, as `scene +3` or `scene -2 (summed)`."""
+    path: list[str] = []
+    at: str | None = scene
+    while at is not None:
+        path.append(at)
+        at = visits[at][name].high_from if high else visits[at][name].low_from
+    parts: list[str] = []
+    extreme = start
+    for at in reversed(path):
+        v = visits[at][name]
+        value, summed = (v.top, v.high_summed) if high else (v.bottom, v.low_summed)
+        if (value > extreme) if high else (value < extreme):
+            parts.append(f"{at} {_signed(value - extreme)}{' (summed)' if summed else ''}")
+            extreme = value
+    return parts
 
 
 def _entry_labels(game: Game) -> dict[str, list[str]]:
@@ -312,14 +427,15 @@ def _calls_into_chain(
                 walk.reasons.append(Reason("subroutine", text))
 
 
-def _step(walk: _Walk, scene: str, ops: list[SetOp], path: PathRange | None) -> None:
+def _step(walk: _Walk, scene: str, ops: list[SetOp], path: PathRange | None) -> tuple[bool, bool]:
     """Apply one scene: its best path when known, else the sum of its changes.
+    Return whether the high and the low side were summed.
 
     `path` is None for a scene reached only by *gosub_scene, which is always summed.
     A PathRange(None, None) without a code means the scene has no path effect.
     """
     if path is not None and path.code is None and path.high is None:
-        return  # no add, set or range on a reachable line
+        return False, False  # no add, set or range on a reachable line
     old_top, old_bottom = walk.top, walk.bottom
     sum_high = path is None or path.high is None
     sum_low = path is None or path.low is None
@@ -359,6 +475,7 @@ def _step(walk: _Walk, scene: str, ops: list[SetOp], path: PathRange | None) -> 
     if walk.bottom != old_bottom:
         change = _signed(walk.bottom - old_bottom)
         walk.low_parts.append(f"{scene} {change}{note if sum_low else ''}")
+    return sum_high, sum_low
 
 
 def _signed(value: int | float) -> str:
