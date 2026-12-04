@@ -853,7 +853,7 @@ House style:
 * deliverable: A GitHub repo named `choice-saves` that holds `main` and the `v1.0` tag.
 * done_when: `git ls-remote origin` lists `refs/heads/main` and `refs/tags/v1.0` at the same commits as the local refs.
 * verify: `gh repo view choice-saves` shows the visibility the owner chose and the README.
-* notes: Public at https://github.com/MrBelze/choice-saves. The remote uses HTTPS because the owner's SSH key is only for commit signing.
+* notes: Public at https://github.com/MrBelze/choice-saves, with a GitHub release for `v1.0`. The remote uses HTTPS because the owner's SSH key is only for commit signing.
 
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
