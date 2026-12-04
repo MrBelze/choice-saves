@@ -184,6 +184,27 @@ def test_stat_filter(game, capsys):
     assert "Not changed by played scenes" not in out
 
 
+def test_stat_filter_repeats_and_text_stats(game, capsys):
+    code, out, _ = run(
+        capsys,
+        "testgame",
+        "--games-dir",
+        game.games_dir,
+        "--stat",
+        "trust",
+        "--stat",
+        "Trust",
+        "--stat",
+        "name",
+    )
+    assert code == 0
+    assert list(table_rows(out)) == ["trust"]
+    assert sum(line.startswith("trust ") for line in out.splitlines()) == 1
+    assert out.count("  trust: counter;") == 1
+    assert "Not a numeric stat: name (text; --all shows it)" in out
+    assert "Not declared by the game: name" not in out
+
+
 def test_all_adds_text_and_true_false_stats(game, capsys):
     code, out, _ = run(capsys, "testgame", "--games-dir", game.games_dir, "--all")
     assert code == 0

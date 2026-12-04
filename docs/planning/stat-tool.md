@@ -45,7 +45,7 @@ New, all under `choicesaves/`:
 | `asar.py` | T22 | `read_index(path) -> dict[str, AsarEntry]` and `read_file(path, entry) -> bytes`. Checks that the header and every offset are inside the file. Refuses unpacked paths that leave `app.asar.unpacked/`. |
 | `gamefiles.py` | T22 | `load_scenes(install_dir) -> GameSource(description, scenes)`, where `scenes` maps a scene name without `.txt` to its text. See "Finding scenes". |
 | `choicescript.py` | T23 | Line parser and `parse_game(scenes) -> Game`: declared stats, `scene_list`, played and unplayed scenes, one `SetOp` per `*set` on a declared stat, `ChartRow` records and game-level warnings. `classify_set()` is shared with `flow.py`. |
-| `flow.py` | T24 | Control flow of one scene. `start_ranges(game, scene="startup", starts=None) -> dict[stat, PathRange(high, low, code, detail, top, bottom)]`; `starts` gives each stat's (high, low) on entering the scene, and `top`/`bottom` are the extremes at any point of the path (T38). `high` or `low` is `None` when the path analysis cannot bound it; `code` says why (`loop`, `flow`, `expr`, `fairmath`) and the caller falls back to the sum. |
+| `flow.py` | T24 | Control flow of one scene. `start_ranges(game, scene="startup", starts=None, labels=()) -> dict[stat, PathRange(high, low, code, detail, top, bottom)]`; `starts` gives each stat's (high, low) on entering the scene, `labels` are other ways into the scene (T44), and `top`/`bottom` are the extremes at any point of the path (T38). `high` or `low` is `None` when the path analysis cannot bound it; `code` says why (`loop`, `flow`, `expr`, `fairmath`) and the caller falls back to the sum. |
 | `statlimits.py` | T25, T28 | `suggest(game, start=None) -> dict[stat, Suggestion(stat, kind, min, max, start, basis, reasons)]`, where each reason is `Reason(code, text)`, and in T28 `compare_config(specs, declared, suggestions, saves) -> list[Finding(stat, kind, text)]` and `outside_suggested(suggestions, saves) -> list[Finding]`. |
 | `statcli.py` | T26-T28 | Arguments, game and save lookup, the report table, `--draft` and the config check section. |
 | `cli.py` | T26 | If `argv[0] == "stats"`, runs `statcli.main(argv[1:])`, otherwise `gui.main(argv)`. Imports `gui` lazily, so `stats` needs no display. |
@@ -108,7 +108,7 @@ Any other value gives kind unknown and a warning.
 
 The scene list is the indented lines after `*scene_list`, each stripped of a leading `$` (purchase marker) and whitespace.
 
-Played scenes are the scene list plus every scene reached from a played scene by `*goto_scene`, `*gosub_scene` or `*redirect_scene` (the first word of the arguments), repeated until no new scene is found. A computed target (`{…}`) gives a game warning, and so does a target scene that does not exist. Only played scenes count for limits. The report lists the others as "not used for limits".
+Played scenes are the scene list plus every scene reached from a played scene by `*goto_scene`, `*gosub_scene` or `*redirect_scene` (the first word of the arguments) or listed under `*goto_random_scene` (each indented line, after any `*allow_reuse` and `*if (…)` prefixes), repeated until no new scene is found. A computed target (`{…}`) gives a game warning, and so does a target scene that does not exist. Only played scenes count for limits. The report lists the others as "not used for limits".
 
 ### `*set`
 
@@ -158,13 +158,14 @@ First built for `startup.txt` (T24); since T38 it runs on every played scene.
 
 The tool builds a tree from the indentation, then a graph with one node per executable line.
 
-- `*if`, `*elseif`, `*else`: an edge to each branch. Without `*else`, also an edge past the chain. The end of a branch goes past the whole chain.
+- `*if`, `*elseif` (also spelled `*elsif`, as the interpreter allows), `*else`: an edge to each branch. Without `*else`, also an edge past the chain. The end of a branch goes past the whole chain.
 - `*choice`, `*fake_choice`: an edge to each `#` option. An option can be wrapped in `*if (c) #…`, `*selectable_if (c) #…`, `*hide_reuse`, `*disable_reuse` or `*allow_reuse`, or sit inside an `*if` block within the choice. The end of an option body goes past the choice block. This also covers `implicit_control_flow`.
 - `*goto L`: an edge to `*label L`. A missing label, `*goto {…}` or `*gotoref` makes the flow unclear.
 - `*gosub L`: one node whose effect is the best path from L to a `*return`, worked out once per label. Recursion makes the flow unclear.
-- `*finish`, `*goto_scene`, `*ending`, `*restart`, `*redirect_scene`, `*restore_game` and `*restore_checkpoint` end the path, and so does the end of the file. `*gosub_scene` returns to the next line, so the path goes on; the called scene's changes are counted with the other scenes.
+- `*finish`, `*goto_scene`, `*goto_random_scene`, `*ending`, `*restart`, `*redirect_scene`, `*restore_game` and `*restore_checkpoint` end the path, and so does the end of the file. `*gosub_scene` returns to the next line, so the path goes on; the called scene's changes are counted with the other scenes.
 - A `*gosub` whose subroutine can end the scene also leads into the subroutine, so paths that end there count too.
-- Conditions are ignored, so every branch counts as possible. Lines the start of the scene cannot reach are ignored.
+- A `*goto_scene` or `*redirect_scene` from a played scene to `<scene> <label>` is another way into the scene (T44). The path starts at the top and at each such label, and the result is the highest high and the lowest low of those starts. A label that does not exist makes the flow unclear.
+- Conditions are ignored, so every branch counts as possible. Lines that no start of the scene can reach are ignored.
 - Guards still count on the low side (T31). After a guarded decrease, the low value is the higher of the path's value and the guard floor, and a loop whose decreases are all guarded is bounded by those floors. Inside a `*gosub` subroutine the stat's value is not known, so guards there are left out, which can only make the low value lower.
 - Effects, for each stat that the scene changes: add d, absolute c, range [a, b]. An expression makes the stat's result unknown, and the stat falls back to the sum.
 - The tool finds strongly connected components without recursion, because the scene can be thousands of lines long. A cycle that contains a positive add makes the high value unbounded, and a negative add makes the low value unbounded. Either case falls back to the sum and gets the `loop` mark. Inside a loop, steps that move the stat in the safe direction are left out, so the other bound can be one or more steps looser than the true value. Otherwise a max-plus pass and a min-plus pass in topological order give the high and low values, starting from the `*create` value.
@@ -190,7 +191,7 @@ Before T38, only `startup.txt` got a best path and every other scene was summed.
 - A scene whose path gives no bound for a side (a loop, unclear flow, an expression or computed amount) is summed on that side, as before T38: the max adds all its increases to the higher of the current value and its literal sets, and the min follows its guard floors, or subtracts all its decreases if one is unguarded.
 - Scenes reached only by `*gosub_scene` are summed after the walk, each change counted once per call site.
 - A `*gosub_scene` into a walked scene (Blood Money calls `1-casimira` labels such as `silviancommit` from other scenes) runs code the walk does not reach from the top. The lines reachable from the called label are summed after the walk, once per call site, with the `subroutine` mark.
-- If a `*goto_scene` or `*redirect_scene` goes back to the same or an earlier walked scene, scenes could repeat, so every scene after `startup` is summed, marked `loop`.
+- If a `*goto_scene`, `*redirect_scene` or `*goto_random_scene` goes back to the same or an earlier walked scene, scenes could repeat, so every scene after `startup` is summed, marked `loop`.
 - Checked on 2026-12-01 against every backup: no value of a stat that was never edited lies above the new max, except Book Three `falk` and `scombat`, which came from an imported save (see T29).
 
 | Kind | When | Suggested min and max |

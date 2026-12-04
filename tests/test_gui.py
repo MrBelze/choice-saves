@@ -127,6 +127,18 @@ def test_restore_with_pre_restore_backup(env, app):
     assert [r[3] for r in rows(app)] == ["Pre-restore", "Manual"]
 
 
+def test_restore_into_empty_folder_with_pre_restore_ticked(env, app):
+    target = create_backup(env.game, label="target", root=env.root, now=datetime(2026, 1, 1))
+    for p in env.save_dir.iterdir():
+        p.unlink()
+    app.refresh(select=target.id)
+    app.pre_restore_var.set(True)
+    app.on_restore()
+    assert [c[0] for c in app.calls] == ["confirm", "info"], app.calls
+    assert "save folder was empty" in app.calls[-1][2]
+    assert [r[3] for r in rows(app)] == ["Manual"]
+
+
 def test_restore_declined_changes_nothing(env, app):
     target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
     (env.save_dir / (PREFIX + "state")).write_bytes(b"PStestgamePSstate\n{}")
@@ -268,6 +280,23 @@ def test_last_game_write_failure_shows_in_status(make_app, two_games, last_game_
     assert app.game.id == "other"
     assert "Could not remember the selected game" in app.status.cget("text")
     assert app.calls == []
+
+
+def test_unreadable_folder_status_clears_on_other_game_and_after_fix(env, make_app, two_games):
+    create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    junk = env.root / "testgame" / "junk"
+    junk.mkdir()
+    app = make_app(two_games)
+    assert "1 folder(s) could not be read" in app.status.cget("text")
+    app.game_box.current(1)
+    app.on_game_selected()
+    assert app.status.cget("text") == ""
+    app.game_box.current(0)
+    app.on_game_selected()
+    assert "could not be read" in app.status.cget("text")
+    junk.rmdir()
+    app.refresh()
+    assert app.status.cget("text") == ""
 
 
 def test_edit_dialog_shows_group_headings(env, app):

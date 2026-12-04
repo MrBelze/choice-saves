@@ -142,12 +142,16 @@ def chain_scenes(game: Game) -> list[str]:
     return [s for s in game.played if s not in game.gosub_scenes]
 
 
+_ENTERS = ("goto_scene", "redirect_scene", "goto_random_scene")  # jumps that do not come back
+
+
 def back_jump(game: Game) -> str:
-    """The first *goto_scene or *redirect_scene to the same or an earlier scene, or ""."""
+    """The first *goto_scene, *redirect_scene or *goto_random_scene to the same or an
+    earlier scene, or ""."""
     chain = chain_scenes(game)
     position = {scene: i for i, scene in enumerate(chain)}
     for i, scene in enumerate(chain):
-        for line, target, _ in scene_jumps(game.lines[scene], ("goto_scene", "redirect_scene")):
+        for line, target, _ in scene_jumps(game.lines[scene], _ENTERS):
             if target in position and position[target] <= i:
                 return f"{scene}:{line.number} goes back to {target}"
     return ""
@@ -177,7 +181,7 @@ class _Walk:
     bottom: int | float
     high_parts: list[str] = field(default_factory=list)
     low_parts: list[str] = field(default_factory=list)
-    summed: set[str] = field(default_factory=set)  # scenes summed on either side
+    summed: set[tuple[str, int]] = field(default_factory=set)  # (scene, line) of summed ops
     reasons: list[Reason] = field(default_factory=list)
 
 
@@ -203,6 +207,7 @@ def _walk(
         for op in ops[name]:
             by_scene[op.scene][name].append(op)
     best, _, why = scene_plan(game)
+    labels = _entry_labels(game)
 
     for scene in chain_scenes(game):
         touched = by_scene.get(scene)
@@ -210,7 +215,7 @@ def _walk(
             continue
         if scene in best:
             entering = {name: (walks[name].high, walks[name].low) for name in touched}
-            ranges = start_ranges(game, scene, entering)
+            ranges = start_ranges(game, scene, entering, labels.get(scene, ()))
         else:  # summed after a back jump
             ranges = {name: PathRange(None, None, LOOP, why) for name in touched}
         for name, scene_ops in touched.items():
@@ -220,6 +225,17 @@ def _walk(
             _step(walks[name], scene, scene_ops, None)
     _calls_into_chain(game, walks, by_scene)
     return walks
+
+
+def _entry_labels(game: Game) -> dict[str, list[str]]:
+    """Labels that played scenes enter a scene at (*goto_scene / *redirect_scene <scene>
+    <label>), per target scene. The walk starts the scene's best path at each of them too."""
+    labels: dict[str, list[str]] = defaultdict(list)
+    for scene in game.played:
+        for _, target, label in scene_jumps(game.lines[scene], ("goto_scene", "redirect_scene")):
+            if label and target in game.lines and label not in labels[target]:
+                labels[target].append(label)
+    return dict(labels)
 
 
 def _calls_into_chain(
@@ -294,7 +310,7 @@ def _step(walk: _Walk, scene: str, ops: list[SetOp], path: PathRange | None) -> 
         walk.low = path.low
     walk.bottom = min(walk.bottom, walk.low if sum_low else path.bottom)
     if sum_high or sum_low:
-        walk.summed.add(scene)
+        walk.summed.update((op.scene, op.line) for op in ops)
         if path is not None and path.code != FLOW_EXPR:  # an expression is already a reason
             why = f"{path.code} at {path.detail}"
             walk.reasons.append(
@@ -400,7 +416,7 @@ def _counter(
     reasons: list[Reason],
 ) -> Suggestion:
     reasons += walk.reasons
-    subs = [op for op in ops if op.subroutine and op.scene in walk.summed]
+    subs = [op for op in ops if op.subroutine and (op.scene, op.line) in walk.summed]
     if subs:
         reasons.append(
             Reason(
@@ -416,7 +432,7 @@ def _counter(
         and op.amount
         and op.amount < 0
         and op.guard is None
-        and op.scene in walk.summed
+        and (op.scene, op.line) in walk.summed
     ]
     if unguarded:
         reasons.append(

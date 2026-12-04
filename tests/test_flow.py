@@ -190,6 +190,30 @@ def test_long_scene_without_recursion_limits():
     assert time.perf_counter() - began < 5
 
 
+def test_elsif_is_a_branch():
+    body = "*if y\n\t*set x +1\n*elsif y\n\t*set x +5\n*else\n\t*set x -1\n"
+    assert x_range(body) == (5, -1, None)
+
+
+def test_goto_random_scene_ends_the_scene():
+    assert x_range("*goto_random_scene\n\tch1\n\tch2\n*set x +3\n") == (0, 0, None)
+
+
+def test_labels_other_scenes_jump_to_are_entries():
+    game = parse_game(
+        {
+            "startup": "*scene_list\n\tstartup\n\tch1\n*create x 0\n*finish\n",
+            "ch1": "*set x -5\n*label mid\n*set x +2\n*finish\n*label late\n*set x +9\n",
+        }
+    )
+    assert start_ranges(game, "ch1")["x"] == PathRange(-3, -3)
+    r = start_ranges(game, "ch1", labels=["Mid", "late", "mid"])["x"]
+    assert (r.high, r.low, r.top, r.bottom, r.code) == (9, -3, 9, -5, None)
+    missing = start_ranges(game, "ch1", labels=["nowhere"])["x"]
+    detail = "ch1: no *label nowhere, which another scene jumps to"
+    assert missing == PathRange(None, None, FLOW, detail)
+
+
 # --- guard floors (T31) -----------------------------------------------------------
 
 

@@ -27,7 +27,7 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v10
+* plan_version: v11
 * plan_status: active
 * project_status: done
 * planning_mode: single_session_plan
@@ -35,7 +35,7 @@ House style:
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
 * updated_on: 2026-12-04
 * source_docs: [README.md, docs/planning/stat-tool.md, docs/planning/rename.md]
-* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, caps for sequels that import a save, and a game list limited to installed games that remembers the last pick.
+* notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, caps for sequels that import a save, and a game list limited to installed games that remembers the last pick, and fixes from a whole-repo code review.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -113,6 +113,11 @@ House style:
 ### M13 — Game list
 * outcome: The window lists only the supported games installed on this PC and opens on the game picked last time.
 * task_ids: [T42, T43]
+* notes: none
+
+### M14 — Code review fixes
+* outcome: The bugs found by the 2026-12-04 whole-repo code review are fixed and covered by tests.
+* task_ids: [T44]
 * notes: none
 
 ## TASKS
@@ -718,12 +723,32 @@ House style:
 * verify: `python3 -m pytest -q tests/test_prefs.py tests/test_gui.py -k last_game`
 * notes: The file is not in the backup folder, because creating ~/.local/share/choice-saves would end the fallback to the old cog-saves folder.
 
+### T44 — Fix the code review findings
+* milestone: M14
+* recommended_model: Claude Code / Opus
+* depends_on: [none]
+* status: done
+* completed_on: 2026-12-04
+* blocked_reason: none
+* updated_on: 2026-12-04
+* goal: A whole-repo review found nine bugs, from a backup list that crashes the window to stats-report limits that miss whole branches without a mark.
+* deliverable: Fixes in backups, config, restore, the scene parser and flow, the stats report and the window, with docs updated where behavior changes.
+* done_when: Each of the nine findings has a test that failed before the fix and passes after it.
+* verify: `python3 -m pytest -q tests/test_backups.py tests/test_config.py tests/test_restore.py tests/test_choicescript.py tests/test_flow.py tests/test_statlimits.py tests/test_statcli.py tests/test_gui.py`
+* notes: Findings: naive backup timestamps, non-UTF-8 configs, pre-restore of an empty save folder, `*elsif`, `*goto_random_scene`, labelled `*goto_scene`/`*redirect_scene`, a stale status line, `--stat` repeats and text stats, and marks for labelled `*gosub_scene` calls. Limits for the four configured games are unchanged; Blood Money's report gains two `subroutine` reason lines.
+
 ## DEFERRED_ITEMS
 ### D01 — Rename the project for any ChoiceScript game
 * status: done
 * reason: The repo folder, cogsaves package, cog-saves launcher and README are named for Choice of Games although the project targets any ChoiceScript game, and the rename is kept apart from the stats tool.
 * revisit_after: M09 is done.
 * notes: Promoted to M10 (T32-T37); T34 keeps existing backups in ~/.local/share/cog-saves visible after the rename.
+
+### D02 — Alternative scenes walked as if all were played
+* status: deferred
+* reason: The stats walk visits every played scene in order, so when a choice or random jump picks one of several scenes, a decrease in a later one starts from the value an earlier one raised and the suggested min is too high.
+* revisit_after: A game config needs a min below the one the stats report suggests.
+* notes: Found during T44: ch1 offers `*goto_scene a` (+40) or `*goto_scene b` (-4) from a start of 10; the report gives min 10, the game reaches 6.
 
 ## ORDERING_NOTES
 * Backup and restore come first because the in-game checks need a working restore.
@@ -732,6 +757,7 @@ House style:
 * T32-T35 rename code and docs first; T36 moves the backups only after main has the fallback, and T37 renames the repo folder last because it moves every checkout.
 * T38 changes the tool before T39 rechecks the configs against it; T40 builds T39's import rule into the tool.
 * T42 filters the game list before T43 remembers a pick from it, so a remembered game that is no longer installed falls back to the first game.
+* T44 depends on no other task; it fixes code that M01-M13 delivered.
 
 ## DOC_GAPS
-* none
+* 2026-12-04: docs/planning/stat-tool.md (draft section) says `--draft` leaves out stats that only an imported save sets, but README.md and `statcli.draft_names` include them.

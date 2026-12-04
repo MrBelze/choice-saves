@@ -291,6 +291,13 @@ def test_bad_json_rejected(tmp_path):
         load_game(write(tmp_path, "{not json"))
 
 
+def test_non_utf8_config_rejected(tmp_path):
+    p = tmp_path / "testgame.json"
+    p.write_bytes(b'{"name": "Caf\xe9"}')
+    with pytest.raises(ConfigError, match="cannot read"):
+        load_game(p)
+
+
 def test_bad_file_name_rejected(tmp_path):
     with pytest.raises(ConfigError, match="file name"):
         load_game(write(tmp_path, valid(), name="Bad Name.json"))

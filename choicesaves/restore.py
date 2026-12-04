@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from .backups import Backup, BackupError, create_backup, read_save_dir, verify_backup
+from .backups import Backup, BackupError, Files, create_backup, read_save_dir, verify_backup
 from .config import GameConfig
 from .fsutil import FsError, atomic_write, fsync_dir, read_flat_dir
 from .gamecheck import PROC, GameCheckError, is_running
@@ -63,24 +63,28 @@ def restore(
         raise RestoreError(f"save folder not found: {game.save_dir}")
 
     pre: Backup | None = None
+    pre_files: Files | None = None  # the save folder as read for the pre-restore backup
+    keep = "No pre-restore backup was taken."
     if pre_restore:
         try:
             pre_files = read_save_dir(game)
-            pre = create_backup(
-                game,
-                kind="pre-restore",
-                label=f"before restoring {backup.describe()}",
-                files=pre_files,
-                root=root,
-                now=now,
-            )
+            if pre_files:  # an empty folder has nothing to keep
+                pre = create_backup(
+                    game,
+                    kind="pre-restore",
+                    label=f"before restoring {backup.describe()}",
+                    files=pre_files,
+                    root=root,
+                    now=now,
+                )
         except (BackupError, OSError) as e:
             raise RestoreError(
                 f"could not take the pre-restore backup, nothing restored: {e}"
             ) from e
-        keep = f"Your saves from before the restore are in backup {pre.id} ({pre.describe()})."
-    else:
-        keep = "No pre-restore backup was taken."
+        if pre is not None:
+            keep = f"Your saves from before the restore are in backup {pre.id} ({pre.describe()})."
+        else:
+            keep = "The save folder was empty, so no pre-restore backup was taken."
 
     check_not_running(game, proc_root)
     try:
@@ -91,7 +95,7 @@ def restore(
     removed: list[str] = []
     unchanged: list[str] = []
     try:
-        if pre is not None and current != pre_files:
+        if pre_files is not None and current != pre_files:
             raise RestoreError("the save folder changed while the pre-restore backup was taken")
         for name, (data, mode) in files.items():
             if current.get(name) == (data, mode):

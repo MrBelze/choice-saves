@@ -5,7 +5,7 @@ A small desktop tool to back up, restore and edit saves for ChoiceScript games o
 What it does:
 
 - **Back up** copies the whole save folder into a new timestamped backup, with an optional label.
-- **Restore** makes the save folder match a backup exactly. It is blocked while the game is running. Tick **Back up current saves first** to take a "pre-restore" backup of the current saves before it. The box is off each time the app starts.
+- **Restore** makes the save folder match a backup exactly. It is blocked while the game is running. Tick **Back up current saves first** to take a "pre-restore" backup of the current saves before it; an empty save folder has nothing to keep, so the restore then goes ahead without one. The box is off each time the app starts.
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
 - **Delete** removes a backup after you confirm.
 - **Open save file** opens the main save (`state`) in the real save folder with your default app, for hand edits that Edit stats doesn't cover. Quit the game before you save changes, then use **Back up now** if you want to keep the result.
@@ -106,7 +106,7 @@ This prints only a JSON `stats` list, one stat per line, ready to paste into `ga
 
 Limits come from this game's own scenes. The game's own `*restore_game` import is not followed, so without `imports_from` a stat that only an imported save sets keeps its start value. For a sequel, set `imports_from` (see [Sequels that import a save](#sequels-that-import-a-save)) so the limits also allow an imported save.
 
-- Only played scenes count: those in `*scene_list` and those they reach by `*goto_scene`, `*gosub_scene` or `*redirect_scene`.
+- Only played scenes count: those in `*scene_list` and those they reach by `*goto_scene`, `*gosub_scene`, `*redirect_scene` or `*goto_random_scene`. A `*goto_scene` or `*redirect_scene` to a label also starts that scene's path at the label.
 - **Fairmath stats**: 0 to 100. The game keeps fairmath results between 1 and 99 and stops with an error if fairmath meets a value outside 0 to 100, so never allow more than 100.
 - **Counters**: the tool walks the played scenes in order and, in each one, follows the single path that gives the highest (and lowest) value. Options of one choice are alternatives, so they are not added together. The limits are the highest and lowest value at any point of that walk. Guards count: a decrease under `*if stat > 0` stops at 0, one under `*if stat >= 0` at −1. A scene the path cannot follow (a loop, an unclear `*goto`, an expression) is summed instead, and so are `*gosub_scene` calls, once per call site.
 - **Never changed**: the start value for both limits.
@@ -140,7 +140,7 @@ A sequel can start from a save imported from the earlier game. Set `"imports_fro
 | `unguarded` | A decrease with no `stat > n` guard in a summed scene, so the min subtracts all of that scene's decreases. |
 | `subroutine` | Changed by a `*gosub_scene` call, or in a `*gosub` subroutine of a summed scene, counted once per call site. |
 | `loop` | A loop in a scene changes the stat, or a scene jump goes back to an earlier scene, so those changes are summed. |
-| `flow` | A scene's flow is unclear (a computed or missing `*goto` target), so its changes are summed. |
+| `flow` | A scene's flow is unclear (a computed or missing `*goto` target, or a missing label that another scene jumps to), so its changes are summed. |
 | `shadow` | A `*temp` with the same name hides the stat in a scene. |
 
 ### Known gaps

@@ -257,6 +257,53 @@ def test_gosub_scene_into_a_walked_scene_is_summed_per_call():
     )
 
 
+def test_labelled_goto_scene_enters_the_walk_at_the_label():
+    game = parse_game(
+        {
+            "startup": "*scene_list\n\tstartup\n\tch1\n\tch2\n*create x 10\n*finish\n",
+            "ch1": "*choice\n\t#A\n\t\t*goto_scene ch2\n\t#B\n\t\t*redirect_scene ch2 alt\n",
+            "ch2": "*set x -5\n*finish\n*label alt\n*set x +50\n*finish\n",
+        }
+    )
+    s = suggest(game)["x"]
+    assert summary(s) == (COUNTER, 5, 60, ())
+    assert s.basis == "max 60 = start 10, ch2 +50; min 5 = start 10, ch2 -5"
+
+
+def test_goto_scene_to_a_missing_label_sums_the_scene():
+    s = limits("*create x 0\n", "*goto_scene ch2 nowhere\n", ch2="*set x +3\n")
+    # ch2 is played but not in *scene_list, so limits() walks it after ch1
+    assert summary(s["x"]) == (COUNTER, 0, 3, ("flow",))
+
+
+def test_goto_random_scene_back_to_an_earlier_scene_is_a_loop():
+    game = parse_game(
+        {
+            "startup": "*scene_list\n\tstartup\n\tch1\n\tch2\n*create x 0\n*finish\n",
+            "ch1": "*choice\n\t#A\n\t\t*set x +1\n\t#B\n\t\t*set x +2\n",
+            "ch2": "*goto_random_scene\n\tch1\n",
+        }
+    )
+    assert summary(suggest(game)["x"]) == (COUNTER, 0, 3, ("loop",))
+
+
+def test_labelled_gosub_scene_sums_are_marked_unguarded():
+    game = parse_game(
+        {
+            "startup": "*scene_list\n\tstartup\n\tch1\n\tch2\n*create x 10\n*finish\n",
+            "ch1": "*gosub_scene ch2 sub\n*gosub_scene ch2 sub\n*finish\n",
+            "ch2": "*set x -1\n*finish\n*label sub\n*set x -3\n*return\n",
+        }
+    )
+    s = suggest(game)["x"]
+    assert summary(s) == (COUNTER, 3, 10, ("subroutine", "unguarded"))
+    unguarded = [r.text for r in s.reasons if r.code == "unguarded"]
+    assert unguarded == [
+        '1 decrease with no "x > n" guard in a summed scene (first at ch2:4); '
+        "the min subtracts all of that scene's decreases"
+    ]
+
+
 # --- imported saves (T40) ----------------------------------------------------------
 
 

@@ -97,7 +97,7 @@ def load_game(path: Path) -> GameConfig:
         raise ConfigError(f"{where}: file name must be lowercase letters, digits, - or _")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         raise ConfigError(f"{where}: cannot read: {e}") from e
     except json.JSONDecodeError as e:
         raise ConfigError(f"{where}: not valid JSON: {e}") from e

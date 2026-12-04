@@ -78,6 +78,29 @@ def test_no_pre_restore_by_default(env, proc):
     assert [b.id for b in scan_backups(env.game, env.root).backups] == [target.id]
 
 
+def test_pre_restore_into_an_empty_save_folder(env, proc):
+    """Nothing to keep: the restore goes ahead without a pre-restore backup."""
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    files = verify_backup(target)
+    for p in env.save_dir.iterdir():
+        p.unlink()
+    result = restore(env.game, target, pre_restore=True, root=env.root, proc_root=proc)
+    assert result.pre_restore is None
+    assert sorted(result.written) == sorted(files)
+    now = {p.name: (p.read_bytes(), p.stat().st_mode & 0o777) for p in env.save_dir.iterdir()}
+    assert now == files
+    assert [b.id for b in scan_backups(env.game, env.root).backups] == [target.id]
+
+
+def test_failure_after_empty_pre_restore_says_so(env, proc, monkeypatch):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    for p in env.save_dir.iterdir():
+        p.unlink()
+    fail_second_write(monkeypatch)
+    with pytest.raises(RestoreError, match="disk full.*save folder was empty"):
+        restore(env.game, target, pre_restore=True, root=env.root, proc_root=proc)
+
+
 def test_restore_keeps_backup_modes(env, proc):
     target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
     (env.save_dir / STATE).chmod(0o600)

@@ -22,6 +22,8 @@ from choicesaves.choicescript import (
     lower_bound,
     parse_game,
     parse_lines,
+    scene_jumps,
+    unwrap,
 )
 from choicesaves.gamefiles import load_scenes
 
@@ -137,6 +139,30 @@ def test_played_scenes():
         "ch2:3: scene 'nowhere' not found",
     ]
     assert [op.scene for op in g.ops] == ["sub"]  # screenshots is not played
+
+
+def test_elsif_is_read_as_elseif():
+    lines = parse_lines("*if x\n\t*set x 1\n*ElsIf y\n\t*set x 2\n*hide_reuse *elsif z\n")
+    assert [line.command for line in lines] == ["if", "set", "elseif", "set", "hide_reuse"]
+    assert unwrap(lines[4]) == ("elseif", "z")
+    g = game("*create x 5\n*if y\n\t*set x 1\n*elsif x > 2\n\t*set x -1\n")
+    assert [(op.line, op.guard) for op in ops_of(g, "x")] == [(3, None), (5, 2)]
+
+
+def test_goto_random_scene_targets_are_played():
+    g = game(
+        "*scene_list\n\tstartup\n\tch1\n*create x 0\n",
+        ch1="*goto_random_scene\n\ta\n\t*allow_reuse b\n\t*if (x > 1) c\n"
+        "\t*allow_reuse *if ((x > 2) and (x < 9)) d\n*set x 1\n",
+        a="",
+        b="",
+        c="",
+        d="",
+        e="",
+    )
+    assert g.played == ("startup", "ch1", "a", "b", "c", "d")
+    assert g.unplayed == ("e",)
+    assert [t for _, t, _ in scene_jumps(g.lines["ch1"])] == ["a", "b", "c", "d"]
 
 
 def test_scene_reached_by_goto_scene_is_not_a_subroutine():

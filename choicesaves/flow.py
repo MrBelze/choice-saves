@@ -14,7 +14,7 @@ it; the caller then falls back to summing the scene's changes.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from .choicescript import (
@@ -38,6 +38,7 @@ RETURN = -2  # a *return
 _ENDS = (
     "finish",
     "goto_scene",
+    "goto_random_scene",
     "ending",
     "restart",
     "redirect_scene",
@@ -105,11 +106,14 @@ def start_ranges(
     game: Game,
     scene: str = STARTUP,
     starts: dict[str, tuple[int | float, int | float]] | None = None,
+    labels: Iterable[str] = (),
 ) -> dict[str, PathRange]:
     """Highest and lowest value along one path, per numeric stat the scene changes.
 
     Without `starts`, every such stat starts at its *create value. With it, only the
     stats in `starts` are analysed, each from its given (high, low) on entering.
+    `labels` are labels other scenes jump to (*goto_scene <scene> <label>). Each is
+    another way into the scene, so the result covers the top and every label.
     """
     lines = game.lines[scene]
     graph = _build(lines)
@@ -117,7 +121,15 @@ def start_ranges(
     for op in game.ops:
         if op.scene == scene and game.declared[op.stat].kind == "number":
             by_line.setdefault(op.line, []).append(op)
-    reachable = _reach(graph, graph.entry)
+    entries = [graph.entry]
+    for label in dict.fromkeys(label.lower() for label in labels):
+        node = graph.labels.get(label)
+        if node in graph.succ:  # a wired *label line
+            entries.append(node)
+        else:
+            # shown after "<scene>:", like the line-numbered reasons
+            _unclear_at(graph, f" no *label {label}, which another scene jumps to")
+    reachable = set().union(*(_reach(graph, entry) for entry in entries))
 
     effects: dict[str, dict[int, _Effect]] = {}
     unknown: dict[str, tuple[str, str]] = {}
@@ -147,8 +159,31 @@ def start_ranges(
         else:
             create = game.declared[stat].value
             high, low = starts[stat] if starts is not None else (create, create)
-            results[stat] = analysis.path_range(effects[stat], high, low, scene)
+            results[stat] = _merge(
+                [analysis.path_range(effects[stat], high, low, scene, e) for e in entries]
+            )
     return results
+
+
+def _merge(ranges: list[PathRange]) -> PathRange:
+    """One range covering every entry into a scene: the highest high, the lowest low."""
+    if len(ranges) == 1:
+        return ranges[0]
+
+    def pick(values: list, best: Callable) -> int | float | None:
+        return None if any(v is None for v in values) else best(values)
+
+    high = pick([r.high for r in ranges], max)
+    low = pick([r.low for r in ranges], min)
+    bad = next((r for r in ranges if r.code), None)
+    return PathRange(
+        high,
+        low,
+        bad.code if bad else None,
+        bad.detail if bad else "",
+        top=None if high is None else pick([r.top for r in ranges], max),
+        bottom=None if low is None else pick([r.bottom for r in ranges], min),
+    )
 
 
 # --- building the graph -----------------------------------------------------
@@ -179,8 +214,12 @@ def _build(lines: list[Line]) -> _Graph:
 
 
 def _unclear(graph: _Graph, line: Line, message: str) -> None:
+    _unclear_at(graph, f"{line.number}: {message}")
+
+
+def _unclear_at(graph: _Graph, text: str) -> None:
     if not graph.unclear:
-        graph.unclear = f"{line.number}: {message}"
+        graph.unclear = text
 
 
 def _is_chain(line: Line, command: str) -> bool:
@@ -397,16 +436,21 @@ class _Analysis:
         return out
 
     def path_range(
-        self, effects: dict[int, _Effect], high: int | float, low: int | float, scene: str
+        self,
+        effects: dict[int, _Effect],
+        high: int | float,
+        low: int | float,
+        scene: str,
+        entry: int | None = None,
     ) -> PathRange:
+        """Range from `entry` (default: the top of the scene) to the scene's end."""
+        entry = self.graph.entry if entry is None else entry
         results: list[int | float | None] = []
         peaks: list[int | float | None] = []
         code, detail = None, ""
         for mode, start in ((_HIGH, high), (_LOW, low)):
             try:
-                (a, b), (pa, pb) = self._propagate(
-                    self.graph.entry, effects, mode, {EXIT, RETURN}, {}, start
-                )
+                (a, b), (pa, pb) = self._propagate(entry, effects, mode, {EXIT, RETURN}, {}, start)
             except _Unbounded as e:
                 results.append(None)
                 peaks.append(None)

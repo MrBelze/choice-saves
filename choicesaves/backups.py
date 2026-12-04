@@ -172,10 +172,15 @@ def load_backup(path: Path) -> Backup:
             name: FileInfo(size=int(f["size"]), sha256=str(f["sha256"]), mode=int(f["mode"]))
             for name, f in meta["files"].items()
         }
+        created = datetime.fromisoformat(meta["created"])
+        if created.tzinfo is None:
+            # A time without an offset (e.g. a hand edit) is local time. Sorting it
+            # next to the app's own times would raise if it stayed naive.
+            created = created.astimezone()
         return Backup(
             path=path,
             game=str(meta["game"]),
-            created=datetime.fromisoformat(meta["created"]),
+            created=created,
             label=str(meta["label"]),
             kind=meta["kind"],
             chapter=meta["chapter"],

@@ -183,8 +183,12 @@ class App:
         if keep in self.backups:
             self.tree.selection_set(keep)
             self.tree.see(keep)
+        # Always set, so a problem of another game or one fixed since does not linger.
+        # Actions that report a result set the status after their refresh.
         if scan.problems:
             self.set_status(f"{len(scan.problems)} folder(s) could not be read: {scan.problems[0]}")
+        else:
+            self.set_status("")
         self._update_buttons()
 
     def check_running(self) -> None:
@@ -281,6 +285,8 @@ class App:
         if r.pre_restore is not None:
             status += f" Previous saves: {r.pre_restore.describe()}."
             message += f"\n\nYour previous saves are in the backup\n{r.pre_restore.describe()}."
+        elif take_pre:
+            message += "\n\nThe save folder was empty, so no pre-restore backup was taken."
         self.set_status(status)
         self.info("Restored", message)
 

@@ -59,6 +59,20 @@ def test_scan_newest_first_and_skips_partial(env):
     assert len(scan.problems) == 1 and "junk" in scan.problems[0]
 
 
+def test_scan_lists_a_backup_whose_time_has_no_offset(env):
+    """A hand-edited backup.json without a UTC offset is read as local time, not a crash."""
+    aware = create_backup(env.game, label="aware", root=env.root, now=datetime(2026, 1, 1, 10, 0))
+    naive = create_backup(env.game, label="naive", root=env.root, now=datetime(2026, 2, 1, 10, 0))
+    meta_path = naive.path / "backup.json"
+    meta = json.loads(meta_path.read_text())
+    meta["created"] = "2026-02-01T10:00:00"
+    meta_path.write_text(json.dumps(meta))
+    scan = scan_backups(env.game, root=env.root)
+    assert [b.id for b in scan.backups] == [naive.id, aware.id]
+    assert scan.problems == []
+    assert scan.backups[0].created.tzinfo is not None
+
+
 def test_scan_without_backups(env):
     assert scan_backups(env.game, root=env.root).backups == []
 

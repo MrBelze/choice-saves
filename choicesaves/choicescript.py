@@ -32,7 +32,8 @@ _STRING_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
 _WORD_RE = re.compile(r"[A-Za-z_]\w*")
 _REUSE = ("hide_reuse", "disable_reuse", "allow_reuse")
 CONDITIONAL = ("if", "elseif", "else")
-_SCENE_JUMPS = ("goto_scene", "gosub_scene", "redirect_scene")
+_ALIASES = {"elsif": "elseif"}  # other names the interpreter accepts for a command
+_SCENE_JUMPS = ("goto_scene", "gosub_scene", "redirect_scene", "goto_random_scene")
 _CHART_ROW_RE = re.compile(r"(text|percent|opposed_pair)\s+(.*)$", re.I | re.S)
 _MARKUP_RE = re.compile(r"\[/?[bi]\]", re.I)
 
@@ -46,7 +47,7 @@ class Line:
     number: int  # 1-based line number in the file
     indent: int  # count of leading spaces or tabs
     text: str  # the line without surrounding whitespace
-    command: str | None  # lowercased command name for "*command" lines, else None
+    command: str | None  # lowercased name for "*command" lines ("elseif" for *elsif), else None
     args: str  # text after the command, stripped
 
 
@@ -150,11 +151,17 @@ def parse_lines(text: str) -> list[Line]:
             continue
         indent = len(_INDENT_RE.match(raw).group())
         m = _COMMAND_RE.match(content)
-        command, args = (m.group(1).lower(), m.group(2).strip()) if m else (None, "")
+        command, args = (_command_name(m), m.group(2).strip()) if m else (None, "")
         if command == "comment":
             continue
         lines.append(Line(number, indent, content, command, args))
     return lines
+
+
+def _command_name(m: re.Match) -> str:
+    """Lowercased command name of a _COMMAND_RE match, with aliases such as *elsif resolved."""
+    name = m.group(1).lower()
+    return _ALIASES.get(name, name)
 
 
 def unwrap(line: Line) -> tuple[str | None, str]:
@@ -164,7 +171,7 @@ def unwrap(line: Line) -> tuple[str | None, str]:
         m = _COMMAND_RE.match(args)
         if not m:
             break
-        command, args = m.group(1).lower(), m.group(2).strip()
+        command, args = _command_name(m), m.group(2).strip()
     return command, args
 
 
@@ -177,11 +184,44 @@ def scene_jumps(
     lines: list[Line], commands: tuple[str, ...] = _SCENE_JUMPS
 ) -> Iterator[tuple[Line, str, str]]:
     """(line, target scene, label) for each line whose command is in `commands`, by
-    default every *goto_scene, *gosub_scene and *redirect_scene. Missing parts are ""."""
-    for line in lines:
-        if line.command in commands:
-            target, label = (*line.args.split(None, 2), "", "")[:2]
-            yield line, target, label
+    default every *goto_scene, *gosub_scene, *redirect_scene and *goto_random_scene.
+    A *goto_random_scene gives one item per listed scene. Missing parts are ""."""
+    for i, line in enumerate(lines):
+        if line.command not in commands:
+            continue
+        if line.command == "goto_random_scene":
+            for target in _random_scenes(lines, i):
+                yield line, target, ""
+            continue
+        target, label = (*line.args.split(None, 2), "", "")[:2]
+        yield line, target, label
+
+
+def _random_scenes(lines: list[Line], i: int) -> list[str]:
+    """Scenes listed on the indented lines below the *goto_random_scene at lines[i].
+
+    Each line is a scene name, optionally after *allow_reuse or *if (condition)
+    prefixes (Scene.prototype.parseGotoRandomScene).
+    """
+    head = lines[i]
+    names: list[str] = []
+    for line in lines[i + 1 :]:
+        if line.indent <= head.indent:
+            break
+        text = line.text
+        while True:
+            m = re.match(r"\*allow_reuse\b\s*", text, re.I)
+            if m:
+                text = text[m.end() :]
+                continue
+            m = re.match(r"\*if\s*(?=\()", text, re.I)
+            end = matching_paren(text, m.end()) if m else None
+            if end is not None:
+                text = text[end + 1 :].strip()
+                continue
+            break
+        names.append(first_word(text))
+    return names
 
 
 def matching_paren(text: str, start: int) -> int | None:

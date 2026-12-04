@@ -292,8 +292,11 @@ def format_report(report: Report, stats: list[str] | None = None, show_all: bool
 
     rows = report.rows()
     missing: list[str] = []
+    not_numeric: list[str] = []
     if stats:
+        stats = list(dict.fromkeys(stats))  # a stat named twice is shown once
         missing = [s for s in stats if s not in declared]
+        not_numeric = [s for s in stats if s in declared and s not in report.suggestions]
         rows = [n for n in stats if n in report.suggestions]
     chart = report.chart
     configured = {s.name: s for s in inputs.config.stats} if inputs.config else {}
@@ -319,6 +322,8 @@ def format_report(report: Report, stats: list[str] | None = None, show_all: bool
         out.append("No numeric stats to show.")
     for name in missing:
         out.append(f"Not declared by the game: {name}")
+    for name in not_numeric:
+        out.append(f"Not a numeric stat: {name} ({declared[name].kind}; --all shows it)")
     if not stats:
         unchanged = report.unchanged()
         if unchanged:
@@ -501,7 +506,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.draft:
         text, uncertain = draft(report, args.stat)
-        unknown = [s for s in args.stat if s not in report.suggestions]
+        unknown = [s for s in dict.fromkeys(args.stat) if s not in report.suggestions]
         if unknown:
             print(f"Not numeric stats of the game, left out: {', '.join(unknown)}", file=sys.stderr)
         count = len(draft_names(report, args.stat))
