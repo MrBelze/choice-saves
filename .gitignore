@@ -9,3 +9,7 @@ reference/
 # Session handoffs stay local
 docs/session_logs/
 SESSION_LOG_LATEST.md
+
+# Claude Code: worktrees and personal settings
+.claude/worktrees/
+.claude/settings.local.json
