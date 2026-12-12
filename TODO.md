@@ -118,15 +118,15 @@ House style:
 * milestone: M19
 * recommended_model: Claude Code / Opus
 * depends_on: [T52, T53, T54]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-12
 * blocked_reason: none
 * updated_on: 2026-12-12
 * goal: T52-T54 can change the suggested limits of the four configured games, and a config min above a new suggestion makes the editor refuse values the game reaches.
 * deliverable: docs/evidence/T55-guard-limits.md with a verdict for every config limit that now differs from the suggestion, and games/*.json updated where the tool is right.
 * done_when: Every difference between games/*.json and the suggestions for the four games has a verdict backed by scene lines.
 * verify: The `./choice-saves stats <id>` config check for bloodmoney, wayhaven1, wayhaven2 and wayhaven3 lists only differences that the evidence file gives a verdict for.
-* notes: docs/evidence/T39-reachable-limits.md shows the form of the verdicts.
+* notes: No suggested limit changed, so games/*.json are unchanged; every save value above a cap comes from an edit, Book Three sin from a hand edit. See docs/evidence/T55-guard-limits.md.
 
 ### T56 — Review M19 changes
 * milestone: M19
