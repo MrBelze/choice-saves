@@ -129,7 +129,9 @@ ChoiceScript has no token for a negative number, so `*set x -1` subtracts 1. An 
 
 3. `*input_number var a b` and `*rand var a b` with literal bounds are a range set [a, b]. With other bounds they are an expression.
 4. If a scene declares `*temp` with a stat's name, sets in that scene change the temp. The op is skipped and the stat gets the `shadow` mark.
-5. **Guard.** For a subtract, walk up the enclosing lines with less indent: `*if`, `*elseif`, and option conditions in `*if (c) #…` and `*selectable_if (c) #…`. Split each condition on top-level `and` and strip parentheses. Look for `stat > k`, `stat >= k`, `stat = k`, `k < stat` or `k <= stat`, where `k` is an integer. The floor after subtracting `d` is `k+1-d` for `>` and `k-d` for `>=` and `=`. The highest floor wins. An `or` part, an `*else` branch or no match gives no floor; with no floor from any enclosing line, the subtract is unguarded.
+5. **Guard.** For a subtract, walk up the enclosing lines with less indent: `*if`, `*elseif`, and option conditions in `*if (c) #…` and `*selectable_if (c) #…`. Split each condition on top-level `and` and strip parentheses. Look for `stat > k`, `stat >= k`, `stat = k`, `k < stat` or `k <= stat`, where `k` is an integer. The floor is `k+1-d` for `>` and `k-d` for `>=` and `=`. The highest floor wins. An `or` part, an `*else` branch or no match gives no floor; with no floor from any enclosing line, the subtract is unguarded.
+   - `d` is the most the stat can fall from the condition line through this subtract, because the game checks the condition once (T52). It counts every subtract of the stat in the condition's block that can run first, this one included. An `*if` chain counts as its largest branch and a `*choice` as its largest option. Earlier branches of the same chain and other options of the same choice are left out, because they cannot run on the same pass. Increases are left out, which can only lower the floor.
+   - A change of the stat on the way that is not a literal add, such as a literal `*set`, `*rand` or `*input_number`, gives no floor from that condition.
 6. **Subroutines.** An op in the label section of a `*gosub` target counts once per static `*gosub` call site of that label. The label section runs from `*label L` to the next label at the same or lower indent and must contain a `*return`. An op in a scene reached only by `*gosub_scene` counts once per call site. Both get the `subroutine` mark.
 
 ### `*stat_chart`
@@ -263,7 +265,7 @@ Game-level warnings cover computed `*set` and `*goto_scene` targets and missing 
 - On the stats screen, `${}` in labels is shown as written, definitions are ignored, and stats shown in other ways (plain text, pages chosen by `*if`) appear only when they are `*stat_chart` rows or conditions.
 - In the best path through a scene, guards inside `*gosub` subroutines are left out, so a guarded decrease there can give a min below its floor.
 - Guards are found only as `and` parts of a condition with a literal number. A decrement in the `*else` branch of `*if stat <= 0`, or in an `*elseif` after `*if stat <= 0`, counts as unguarded.
-- Each subtract under a guard gets the guard's floor on its own. Two subtracts under one `*if stat > 0` can together go one step lower than the floor shown.
+- When a guard's floor counts the subtracts before it (T52), a `*gosub` inside the guarded block and a `*goto` back to an earlier line of the block are not followed, so the floor can be higher than the game allows.
 
 ## Sample output
 

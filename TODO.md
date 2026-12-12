@@ -76,15 +76,15 @@ House style:
 * milestone: M19
 * recommended_model: Claude Code / Opus
 * depends_on: [none]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-12
 * blocked_reason: none
 * updated_on: 2026-12-12
 * goal: Each subtract under a guard gets that guard's floor on its own, so two subtracts under one `*if x > 0` reach one step below the suggested min, and the editor refuses a value the game reaches.
 * deliverable: Guard floors that count the earlier subtracts of the same stat under the same guard, in summed scenes and on the best path, with the Known gaps in docs/planning/stat-tool.md and README.md updated.
 * done_when: A synthetic scene with two `*set x -1` under one `*if x > 0` suggests a min of -1, not 0.
 * verify: `python3 -m pytest -q tests/test_choicescript.py tests/test_flow.py tests/test_statlimits.py`
-* notes: This is the only guard gap that makes a min too high; T53 and T54 only make mins lower than they need to be.
+* notes: No guard floor in the four configured games changed. A change of the stat after the guard that is not a literal add removes that guard's floor, and a `*gosub` or backward `*goto` in the block is not followed (D03).
 
 ### T53 — Guards from earlier branches of an if
 * milestone: M19
@@ -255,6 +255,11 @@ House style:
 * notes: Push and publish only on the owner's yes.
 
 ## DEFERRED_ITEMS
+### D03 — Gosub and goto inside a guarded block
+* status: deferred
+* reason: A guard's floor counts the subtracts that can run after it in its block, but not those in a `*gosub` called there or repeated by a `*goto` back inside the block, so that floor can be higher than the game allows.
+* revisit_after: A game's scenes have a `*gosub` or a backward `*goto` inside a block guarded on a stat that the block subtracts from.
+* notes: None of the four configured games had one on 2026-12-12. The gap is listed in docs/planning/stat-tool.md (Known gaps).
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md

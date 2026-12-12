@@ -231,6 +231,14 @@ def test_unguarded_steps_before_and_after_a_guard():
     assert x_range("*if x > 0\n\t*set x -1\n*set x -1\n") == (-1, -1, None)
 
 
+def test_two_subtracts_under_one_guard():
+    # T52: the guard is checked once, so the second subtract goes one step below 0
+    assert x_range("*if x > 0\n\t*set x -1\n\t*set x -1\n", start=1)[1] == -1
+    # in a loop that checks the guard each time round, the floor counts both subtracts
+    body = "*label top\n*if x > 0\n\t*set x -1\n\t*set x -1\n*if y\n\t*goto top\n"
+    assert x_range(body, start=3) == (3, -1, None)
+
+
 def test_guard_floor_below_a_literal_set():
     body = "*if y\n\t*set x 5\n*if x > 3\n\t*set x -2\n"
     assert x_range(body) == (5, 0, None)

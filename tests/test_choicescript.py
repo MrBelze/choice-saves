@@ -347,6 +347,63 @@ def test_guards():
     ]
 
 
+SHARED_GUARDS = """\
+*create x 5
+*create y 0
+*if x > 0
+\t*set x -1
+\t*set x +3
+\t*set x -2
+*if x > 1
+\t*if y = 1
+\t\t*set x -1
+\t*set x -1
+*if x > 2
+\t*choice
+\t\t#One.
+\t\t\t*set x -1
+\t\t#Two.
+\t\t\t*set x -2
+\t*if y = 0
+\t\t*set x -1
+\t*elseif y = 1
+\t\t*set x -2
+\t*else
+\t\t*set x -3
+\t*set x -1
+*if x > 0
+\t*set x 1
+\t*set x -1
+*if x > 0
+\t*rand x 0 3
+\t*set x -1
+"""
+
+
+def test_subtracts_under_one_guard_share_its_floor():
+    # T52: a guard is checked once, so every subtract that can run after it on one pass
+    # through its block counts against its floor; increases are left out.
+    g = game(SHARED_GUARDS)
+    guards = [(op.line, op.amount, op.guard) for op in ops_of(g, "x")]
+    assert guards == [
+        (4, -1, 0),
+        (5, 3, None),
+        (6, -2, -2),  # 1 - (1 + 2)
+        (9, -1, 1),  # inside an *if with no bound on x
+        (10, -1, 0),  # after that *if, which can run first
+        (14, -1, 2),
+        (16, -2, 1),  # another option of the same *choice does not run first
+        (18, -1, 0),  # after the *choice: at most its larger option, 2
+        (20, -2, -1),  # the earlier *if branch of the same chain does not run first
+        (22, -3, -2),
+        (23, -1, -3),  # 3 - (2 + 3 + 1): the *choice, the chain's largest branch, itself
+        (25, 1, None),
+        (26, -1, None),  # a literal *set after the guard: its floor no longer holds
+        (28, None, None),
+        (29, -1, None),  # likewise *rand
+    ]
+
+
 # --- subroutines -------------------------------------------------------------
 
 

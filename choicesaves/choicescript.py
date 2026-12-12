@@ -32,6 +32,7 @@ _STRING_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
 _WORD_RE = re.compile(r"[A-Za-z_]\w*")
 _REUSE = ("hide_reuse", "disable_reuse", "allow_reuse")
 CONDITIONAL = ("if", "elseif", "else")
+_CHOICES = ("choice", "fake_choice")
 _ALIASES = {"elsif": "elseif"}  # other names the interpreter accepts for a command
 _SCENE_JUMPS = ("goto_scene", "gosub_scene", "redirect_scene", "goto_random_scene")
 _CHART_ROW_RE = re.compile(r"(text|percent|opposed_pair)\s+(.*)$", re.I | re.S)
@@ -404,19 +405,149 @@ def lower_bound(conj: str, stat: str) -> int | None:
     return None
 
 
-def _guard(stat: str, decrease: int | float, ancestors: list[Line]) -> int | float | None:
-    """Lowest value after a subtract, from the conditions of enclosing lines."""
+def _tree(lines: list[Line]) -> tuple[list[int | None], list[list[int]]]:
+    """Each line's parent and children by indentation, as indexes into `lines`."""
+    parents: list[int | None] = []
+    children: list[list[int]] = [[] for _ in lines]
+    stack: list[int] = []
+    for i, line in enumerate(lines):
+        while stack and lines[stack[-1]].indent >= line.indent:
+            stack.pop()
+        parent = stack[-1] if stack else None
+        parents.append(parent)
+        if parent is not None:
+            children[parent].append(i)
+        stack.append(i)
+    return parents, children
+
+
+def _guard(
+    stat: str, idx: int, lines: list[Line], parents: list[int | None], children: list[list[int]]
+) -> int | float | None:
+    """Lowest value after the subtract on line `idx`, from the conditions of enclosing
+    lines. A condition is checked once, so every subtract of the stat that can run
+    between it and `idx` lowers its floor (T52)."""
     best: int | float | None = None
-    for line in ancestors:
-        cond = condition(line)
-        if cond is None:
-            continue
-        for conj in conjuncts(cond):
-            bound = lower_bound(conj, stat)
-            if bound is not None:
-                floor = bound - decrease
+    chain = [idx]  # from a child of `node` down to `idx`
+    node = parents[idx]
+    while node is not None:
+        cond = condition(lines[node])
+        bounds = [lower_bound(conj, stat) for conj in conjuncts(cond)] if cond else []
+        bounds = [b for b in bounds if b is not None]
+        if bounds:
+            drop = _drop_to(stat, node, chain, lines, children)
+            if drop is not None:
+                floor = max(bounds) - drop
                 best = floor if best is None else max(best, floor)
+        chain.insert(0, node)
+        node = parents[node]
     return best
+
+
+def _drop_to(
+    stat: str, guard: int, chain: list[int], lines: list[Line], children: list[list[int]]
+) -> int | float | None:
+    """Most that `stat` can fall from the line after `guard` through the subtract at
+    chain[-1], on one pass through the guard's block; None when a line on the way
+    changes the stat other than by adding a literal amount.
+
+    Increases are left out, which can only lower the floor. A *goto back to an
+    earlier line of the block and a *gosub are not followed."""
+    total = _line_drop(stat, lines[chain[-1]])
+    if total is None:
+        return None
+    parent = guard
+    for node in chain:
+        siblings = children[parent]
+        before = siblings[: siblings.index(node)]
+        if unwrap(lines[parent])[0] in _CHOICES or is_option(lines[node]):
+            before = []  # the other options of the same *choice
+        elif _chain_command(lines[node]) in ("elseif", "else"):
+            k = len(before)  # leave out the earlier branches of the same *if chain
+            while k and _chain_command(lines[before[k - 1]]) in ("elseif", "else"):
+                k -= 1
+            if k and _chain_command(lines[before[k - 1]]) == "if":
+                k -= 1
+            before = before[:k]
+        drop = _block_drop(stat, before, lines, children)
+        if drop is None:
+            return None
+        total += drop
+        parent = node
+    return total
+
+
+def _chain_command(line: Line) -> str | None:
+    """The command of a line in an *if chain (if, elseif or else); None for other
+    lines, options written "*if (c) #text" included."""
+    command = unwrap(line)[0]
+    return command if command in CONDITIONAL and not is_option(line) else None
+
+
+def _line_drop(stat: str, line: Line) -> int | float | None:
+    """How far a *set, *input_number or *rand line can lower `stat`: 0 when it does not
+    change it or adds to it, None when the change is not a literal amount."""
+    if line.command == "set":
+        spec = classify_set(line.args)
+    elif line.command in ("input_number", "rand"):
+        spec = classify_range(line.args)
+    else:
+        return 0
+    if spec.target != stat:
+        return 0
+    if spec.kind == ADD and spec.amount is not None:
+        return max(0, -spec.amount)
+    return None
+
+
+def _block_drop(
+    stat: str, nodes: list[int], lines: list[Line], children: list[list[int]]
+) -> int | float | None:
+    """Most that `stat` can fall over sibling lines run in order, with each *if chain
+    counted as its largest branch."""
+    total: int | float = 0
+    i = 0
+    while i < len(nodes):
+        j = i + 1
+        if _chain_command(lines[nodes[i]]) in ("if", "elseif"):
+            while j < len(nodes) and _chain_command(lines[nodes[j]]) in ("elseif", "else"):
+                j += 1
+            drops = [_block_drop(stat, children[n], lines, children) for n in nodes[i:j]]
+        else:
+            drops = [_node_drop(stat, nodes[i], lines, children)]
+        if None in drops:
+            return None
+        total += max(drops)
+        i = j
+    return total
+
+
+def _node_drop(
+    stat: str, node: int, lines: list[Line], children: list[list[int]]
+) -> int | float | None:
+    """Most that `stat` can fall over one line and the block under it."""
+    own = _line_drop(stat, lines[node])
+    if own is None:
+        return None
+    if unwrap(lines[node])[0] in _CHOICES:
+        inner = _options_drop(stat, node, lines, children)
+    else:
+        inner = _block_drop(stat, children[node], lines, children)
+    return None if inner is None else own + inner
+
+
+def _options_drop(
+    stat: str, node: int, lines: list[Line], children: list[list[int]]
+) -> int | float | None:
+    """Most that `stat` can fall in one option of a *choice, or of an *if that wraps
+    options inside one."""
+    drops = [
+        _block_drop(stat, children[c], lines, children)
+        if is_option(lines[c])
+        else _options_drop(stat, c, lines, children)
+        for c in children[node]
+    ]
+    return None if None in drops else max(drops, default=0)
 
 
 def names_in(expr: str) -> list[str]:
@@ -564,12 +695,8 @@ def _scene_ops(
             temps.add(name)
             shadows.append(Shadow(name, scene, line.number))
     sections = _subroutine_sections(lines)
-    stack: list[Line] = []
+    parents, children = _tree(lines)
     for idx, line in enumerate(lines):
-        while stack and stack[-1].indent >= line.indent:
-            stack.pop()
-        ancestors = list(stack)
-        stack.append(line)
         if line.command == "setref":
             notes.append(Note(scene, line.number, "*setref: any stat may change here"))
             continue
@@ -588,7 +715,7 @@ def _scene_ops(
             continue
         guard = None
         if spec.kind == ADD and spec.amount is not None and spec.amount < 0:
-            guard = _guard(spec.target, -spec.amount, ancestors)
+            guard = _guard(spec.target, idx, lines, parents, children)
         calls, subroutine = 1, None
         if scene in gosub_scenes:
             calls, subroutine = gosub_scenes[scene], scene

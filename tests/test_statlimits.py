@@ -269,6 +269,15 @@ def test_guarded_decreases():
     assert summary(only_above_zero) == (COUNTER, 0, 2, ())
 
 
+def test_two_subtracts_under_one_guard():
+    # T52: before, each subtract got the floor 0 on its own and the min was 0
+    chapter = "*if x > 0\n\t*set x -1\n\t*set x -1\n"
+    s = limits("*create x 1\n", chapter)["x"]
+    assert summary(s) == (COUNTER, -1, 1, ())
+    summed = limits("*create x 1\n", chapter + "*goto {where}\n")["x"]
+    assert summary(summed) == (COUNTER, -1, 1, ("flow",))
+
+
 def test_unguarded_decreases_follow_the_path():
     chapter = "*set x +2\n*if x > 0\n\t*set x -1\n*if y\n\t*set x -2\n"
     s = limits("*create x 3\n*create y 0\n", chapter)["x"]
