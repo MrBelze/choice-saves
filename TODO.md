@@ -28,12 +28,12 @@ House style:
 ## PLAN_METADATA
 * workflow_version: 2
 * plan_version: v15
-* plan_status: active
+* plan_status: archived
 * project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: dependency_first_with_in_game_checks_before_editor
-* updated_on: 2026-12-04
+* updated_on: 2026-12-12
 * source_docs: [README.md, docs/planning/stat-tool.md, docs/planning/rename.md]
 * notes: Blood Money first, then more games, each as one config file, a read-only tool that finds a game's stats and limits, a rename to Choice Saves, reachable caps from the stats tool, caps for sequels that import a save, a game list limited to installed games that remembers the last pick, fixes from a whole-repo code review, a stats walk that follows the order the game can play scenes in, the Steam account number kept out of the repo, an MIT license, and a README for outside readers before the repo goes on GitHub.
 
