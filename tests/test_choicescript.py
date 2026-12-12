@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from conftest import SCENES, tree_snapshot
 
@@ -496,6 +498,33 @@ def test_guards_from_earlier_branches_of_a_chain():
         (32, -1, None),  # an *if before the chain is not part of it
         (39, -1, 0),  # options inside an *else of a *choice
     ]
+
+
+def test_guards_in_malformed_chains_follow_the_flow_graph():
+    # *if chains are grouped as flow.py groups them: a chain needs an *if head and ends
+    # at its *else, so a second *else and a stray *elseif have no earlier branches
+    text = (
+        "*create x 5\n*create y 0\n"
+        "*if x <= 0\n\t*set y 1\n*else\n\t*set x -1\n*else\n\t*set x -1\n"
+        "*elseif x <= 0\n\t*set x -1\n"
+    )
+    assert guards(text) == [(6, -1, 0), (8, -1, None), (10, -1, None)]
+    # inside a guard, the second *else is a statement of its own, so its -1 adds on
+    inner = (
+        "*create x 5\n*create y 0\n*if x > 0\n"
+        "\t*if y\n\t\t*set x -1\n\t*else\n\t\t*set x -1\n\t*else\n\t\t*set x -1\n"
+        "\t*set x -1\n"
+    )
+    assert guards(inner)[-1] == (10, -1, -2)  # 1 - (1 + 1 + 1)
+
+
+def test_large_guarded_block_is_fast():
+    # each statement's drop is worked out once, not again for every later subtract
+    body = "*if x > 0\n" + "\t*set x -1\n\t*if y\n\t\t*set y 0\n" * 1000
+    began = time.perf_counter()
+    floors = [guard for _, _, guard in guards("*create x 5\n*create y 0\n" + body)]
+    assert time.perf_counter() - began < 1
+    assert floors[0] == 0 and floors[-1] == 1 - 1000
 
 
 # --- subroutines -------------------------------------------------------------

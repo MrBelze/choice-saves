@@ -122,6 +122,13 @@ def test_recursive_gosub_is_unclear():
     assert ranges(body)["x"].code == FLOW
 
 
+def test_recursive_gosub_with_a_guard_is_unclear():
+    # the low pass runs each call from a new value, so recursion is caught by label
+    body = "*gosub dec\n*finish\n*label dec\n*if x > 0\n\t*set x -1\n\t*gosub dec\n*return\n"
+    r = ranges(body, "*create x 3\n")["x"]
+    assert (r.code, r.detail) == (FLOW, "startup: recursive *gosub")
+
+
 def test_loop_that_raises_a_stat_is_unbounded_high():
     body = "*label top\n*set x +1\n*choice\n\t#Again\n\t\t*goto top\n\t#Stop\n\t\t*finish\n"
     # Inside a loop, steps in the safe direction are left out: low is 0, not the true 1.
