@@ -90,15 +90,15 @@ House style:
 * milestone: M19
 * recommended_model: Claude Code / Opus
 * depends_on: [T52]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-12
 * blocked_reason: none
 * updated_on: 2026-12-12
 * goal: A decrease in the `*else` of `*if x <= 0`, or in an `*elseif` after it, counts as unguarded, so its scene's min subtracts every decrease of that stat.
 * deliverable: Guard floors taken from the negated conditions of the earlier `*if` and `*elseif` lines in the same chain, with the Known gaps in docs/planning/stat-tool.md and README.md updated.
 * done_when: A synthetic `*set x -1` in the `*else` of `*if x <= 0` gets a floor of 0 and no `unguarded` mark.
 * verify: `python3 -m pytest -q tests/test_choicescript.py tests/test_statlimits.py`
-* notes: Negating an `or` condition gives `and` parts that can guard; negating an `and` condition gives none.
+* notes: No guard floor in the four configured games changed. `not(…)` conditions are still not read.
 
 ### T54 — Guards inside gosub subroutines
 * milestone: M19

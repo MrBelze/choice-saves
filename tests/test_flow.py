@@ -239,6 +239,11 @@ def test_two_subtracts_under_one_guard():
     assert x_range(body, start=3) == (3, -1, None)
 
 
+def test_guard_from_an_earlier_branch():
+    # T53: the *else of *if x <= 0 runs only when x > 0, so its -1 stops at 0
+    assert x_range("*if x <= 0\n\t*finish\n*else\n\t*set x -1\n") == (0, 0, None)
+
+
 def test_guard_floor_below_a_literal_set():
     body = "*if y\n\t*set x 5\n*if x > 3\n\t*set x -2\n"
     assert x_range(body) == (5, 0, None)

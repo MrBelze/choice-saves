@@ -278,6 +278,16 @@ def test_two_subtracts_under_one_guard():
     assert summary(summed) == (COUNTER, -1, 1, ("flow",))
 
 
+def test_decrease_in_the_else_of_a_guard_is_guarded():
+    # T53: before, the *else decrease was unguarded, so the summed min was 2 - 3 = -1
+    chapter = (
+        "*if x > 0\n\t*set x -1\n*if x > 0\n\t*set x -1\n"
+        "*if x <= 0\n\t*set y 1\n*else\n\t*set x -1\n*goto {where}\n"
+    )
+    s = limits("*create x 2\n*create y 0\n", chapter)["x"]
+    assert summary(s) == (COUNTER, 0, 2, ("flow",))
+
+
 def test_unguarded_decreases_follow_the_path():
     chapter = "*set x +2\n*if x > 0\n\t*set x -1\n*if y\n\t*set x -2\n"
     s = limits("*create x 3\n*create y 0\n", chapter)["x"]

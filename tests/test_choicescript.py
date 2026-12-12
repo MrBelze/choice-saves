@@ -18,8 +18,10 @@ from choicesaves.choicescript import (
     classify_set,
     condition,
     conjuncts,
+    disjuncts,
     literal,
     lower_bound,
+    lower_bound_if_false,
     parse_game,
     parse_lines,
     scene_jumps,
@@ -292,6 +294,41 @@ def test_lower_bound(conj, bound):
     assert lower_bound(conj, "x") == bound
 
 
+@pytest.mark.parametrize(
+    ("cond", "parts"),
+    [
+        ("x <= 0", ["x <= 0"]),
+        ("(x <= 0) or (y = 1)", ["x <= 0", "y = 1"]),
+        ("((x < 1) OR (y)) or (z = 2)", ["x < 1", "y", "z = 2"]),
+        ("(x <= 0) and (y = 1)", []),
+        ("(x <= 0) or ((y = 1) and (z))", ["x <= 0"]),  # the "and" part rules out nothing
+        ('(name = "a or b") or (x < 1)', ['name = "a or b"', "x < 1"]),
+    ],
+)
+def test_disjuncts(cond, parts):
+    assert disjuncts(cond) == parts
+
+
+@pytest.mark.parametrize(
+    ("conj", "bound"),
+    [
+        ("x <= 0", 1),
+        ("x < 0", 0),
+        ("x<1", 1),
+        ("X != 3", 3),
+        ("0 >= x", 1),
+        ("2 > x", 2),
+        ("(x <= -1)", 0),
+        ("x > 5", None),
+        ("x = 0", None),
+        ("y <= 0", None),
+        ("x <= y", None),
+    ],
+)
+def test_lower_bound_if_false(conj, bound):
+    assert lower_bound_if_false(conj, "x") == bound
+
+
 GUARDS = """\
 *create x 5
 *create y 0
@@ -401,6 +438,65 @@ def test_subtracts_under_one_guard_share_its_floor():
         (26, -1, None),  # a literal *set after the guard: its floor no longer holds
         (28, None, None),
         (29, -1, None),  # likewise *rand
+    ]
+
+
+ELSE_GUARDS = """\
+*create x 5
+*create y 0
+*if x <= 0
+\t*set y 1
+*else
+\t*set x -1
+*if x < 1
+\t*set y 1
+*elseif y = 1
+\t*set x -1
+*elseif x != 4
+\t*set y 1
+*else
+\t*set x -2
+*if (x <= 2) or (y = 1)
+\t*set y 1
+*else
+\t*set x -1
+*if (x <= 2) and (y = 1)
+\t*set y 1
+*else
+\t*set x -1
+*if 3 >= x
+\t*set y 1
+*elseif x > 5
+\t*set x -1
+*if x <= 0
+\t*set y 1
+*if y = 1
+\t*set y 2
+*else
+\t*set x -1
+*choice
+\t*if x <= 0
+\t\t#Rest.
+\t\t\t*finish
+\t*else
+\t\t#Spend.
+\t\t\t*set x -1
+"""
+
+
+def test_guards_from_earlier_branches_of_a_chain():
+    # T53: in an *elseif or *else, the earlier conditions of the chain are false
+    g = game(ELSE_GUARDS)
+    guards = [(op.line, op.amount, op.guard) for op in ops_of(g, "x")]
+    assert guards == [
+        (6, -1, 0),  # x <= 0 is false
+        (10, -1, 0),  # x < 1 is false
+        (14, -2, 2),  # x < 1 and x != 4 are false, so x = 4
+        (18, -1, 2),  # both "or" parts are false
+        (22, -1, None),  # a false "and" rules out nothing
+        (26, -1, 5),  # its own x > 5 beats the false 3 >= x
+        (32, -1, None),  # an *if before the chain is not part of it
+        (39, -1, 0),  # options inside an *else of a *choice
     ]
 
 

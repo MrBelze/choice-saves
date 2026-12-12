@@ -391,32 +391,68 @@ def conjuncts(cond: str) -> list[str]:
     return out
 
 
-def lower_bound(conj: str, stat: str) -> int | None:
-    """Lowest value of `stat` when the comparison `conj` is true, if it bounds it."""
+def disjuncts(cond: str) -> list[str]:
+    """Parts of a condition that are all false when it is false; [] when an "and"
+    decides it."""
+    cond = _strip_parens(cond)
+    ors = _split_top(cond, "or")
+    if len(_split_top(cond, "and")) > 1:
+        return []
+    if len(ors) == 1:
+        return [cond]
+    out: list[str] = []
+    for part in ors:
+        out.extend(disjuncts(part))
+    return out
+
+
+_COMPARE = r"(>=|<=|!=|>|<|=)"
+_MIRROR = {">": "<", ">=": "<=", "<": ">", "<=": ">=", "=": "=", "!=": "!="}
+# lowest value of the stat, minus k, when "stat <op> k" is true or false
+_FLOOR_IF_TRUE = {">": 1, ">=": 0, "=": 0}
+_FLOOR_IF_FALSE = {"<": 0, "<=": 1, "!=": 0}
+
+
+def _comparison(conj: str, stat: str) -> tuple[str, int] | None:
+    """(op, k) when `conj` compares `stat` with a literal integer, as "stat <op> k"."""
     conj = _strip_parens(conj)
-    m = re.fullmatch(r"(\w+)\s*(>=|>|=)\s*(-?\d+)", conj)
+    m = re.fullmatch(r"(\w+)\s*" + _COMPARE + r"\s*(-?\d+)", conj)
     if m and m.group(1).lower() == stat:
-        k = int(m.group(3))
-        return k + 1 if m.group(2) == ">" else k
-    m = re.fullmatch(r"(-?\d+)\s*(<=|<|=)\s*(\w+)", conj)
+        return m.group(2), int(m.group(3))
+    m = re.fullmatch(r"(-?\d+)\s*" + _COMPARE + r"\s*(\w+)", conj)
     if m and m.group(3).lower() == stat:
-        k = int(m.group(1))
-        return k + 1 if m.group(2) == "<" else k
+        return _MIRROR[m.group(2)], int(m.group(1))
     return None
 
 
+def lower_bound(conj: str, stat: str) -> int | None:
+    """Lowest value of `stat` when the comparison `conj` is true, if it bounds it."""
+    found = _comparison(conj, stat)
+    if found is None or found[0] not in _FLOOR_IF_TRUE:
+        return None
+    return found[1] + _FLOOR_IF_TRUE[found[0]]
+
+
+def lower_bound_if_false(conj: str, stat: str) -> int | None:
+    """Lowest value of `stat` when the comparison `conj` is false, if it bounds it."""
+    found = _comparison(conj, stat)
+    if found is None or found[0] not in _FLOOR_IF_FALSE:
+        return None
+    return found[1] + _FLOOR_IF_FALSE[found[0]]
+
+
 def _tree(lines: list[Line]) -> tuple[list[int | None], list[list[int]]]:
-    """Each line's parent and children by indentation, as indexes into `lines`."""
+    """Each line's parent and children by indentation, as indexes into `lines`.
+    children has one extra entry at the end, children[-1], for the top-level lines."""
     parents: list[int | None] = []
-    children: list[list[int]] = [[] for _ in lines]
+    children: list[list[int]] = [[] for _ in range(len(lines) + 1)]
     stack: list[int] = []
     for i, line in enumerate(lines):
         while stack and lines[stack[-1]].indent >= line.indent:
             stack.pop()
         parent = stack[-1] if stack else None
         parents.append(parent)
-        if parent is not None:
-            children[parent].append(i)
+        children[-1 if parent is None else parent].append(i)
         stack.append(i)
     return parents, children
 
@@ -431,9 +467,7 @@ def _guard(
     chain = [idx]  # from a child of `node` down to `idx`
     node = parents[idx]
     while node is not None:
-        cond = condition(lines[node])
-        bounds = [lower_bound(conj, stat) for conj in conjuncts(cond)] if cond else []
-        bounds = [b for b in bounds if b is not None]
+        bounds = _bounds(stat, node, lines, parents, children)
         if bounds:
             drop = _drop_to(stat, node, chain, lines, children)
             if drop is not None:
@@ -442,6 +476,36 @@ def _guard(
         chain.insert(0, node)
         node = parents[node]
     return best
+
+
+def _bounds(
+    stat: str, node: int, lines: list[Line], parents: list[int | None], children: list[list[int]]
+) -> list[int]:
+    """Lowest values of `stat` inside the block of line `node`: from its own condition,
+    and in an *elseif or *else from the earlier conditions of its chain, which are
+    false there (T53)."""
+    found: list[int | None] = []
+    cond = condition(lines[node])
+    if cond is not None:
+        found += [lower_bound(conj, stat) for conj in conjuncts(cond)]
+    if _chain_command(lines[node]) in ("elseif", "else"):
+        parent = parents[node]
+        siblings = children[-1 if parent is None else parent]
+        for earlier in _earlier_branches(siblings[: siblings.index(node)], lines):
+            cond = condition(lines[earlier]) or ""
+            found += [lower_bound_if_false(part, stat) for part in disjuncts(cond)]
+    return [bound for bound in found if bound is not None]
+
+
+def _earlier_branches(before: list[int], lines: list[Line]) -> list[int]:
+    """The *if and *elseif lines that start the chain ending just before an *elseif
+    or *else; [] when the lines before it do not end in such a chain."""
+    k = len(before)
+    while k and _chain_command(lines[before[k - 1]]) == "elseif":
+        k -= 1
+    if k and _chain_command(lines[before[k - 1]]) == "if":
+        return before[k - 1 :]
+    return []
 
 
 def _drop_to(
@@ -463,12 +527,8 @@ def _drop_to(
         if unwrap(lines[parent])[0] in _CHOICES or is_option(lines[node]):
             before = []  # the other options of the same *choice
         elif _chain_command(lines[node]) in ("elseif", "else"):
-            k = len(before)  # leave out the earlier branches of the same *if chain
-            while k and _chain_command(lines[before[k - 1]]) in ("elseif", "else"):
-                k -= 1
-            if k and _chain_command(lines[before[k - 1]]) == "if":
-                k -= 1
-            before = before[:k]
+            # leave out the earlier branches of the same *if chain
+            before = before[: len(before) - len(_earlier_branches(before, lines))]
         drop = _block_drop(stat, before, lines, children)
         if drop is None:
             return None

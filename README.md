@@ -123,7 +123,7 @@ Limits come from this game's own scenes. The game's own `*restore_game` import i
 
 - Only played scenes count: those in `*scene_list` and those they reach by `*goto_scene`, `*gosub_scene`, `*redirect_scene` or `*goto_random_scene`. A `*goto_scene` or `*redirect_scene` to a label also starts that scene's path at the label.
 - **Fairmath stats**: 0 to 100. The game keeps fairmath results between 1 and 99 and stops with an error if fairmath meets a value outside 0 to 100, so never allow more than 100.
-- **Counters**: the tool walks the played scenes in the order the game can play them and, in each one, follows the single path that gives the highest (and lowest) value. Options of one choice are alternatives, so they are not added together. Scenes that a choice or a random jump picks between are alternatives too: each starts from the scenes before it, not from the other. The limits are the highest and lowest value at any point of that walk. Guards count: a decrease under `*if stat > 0` stops at 0, one under `*if stat >= 0` at −1. The game checks a guard once, so two decreases of 1 under one `*if stat > 0` can reach −1. A scene the path cannot follow (a loop, an unclear `*goto`, an expression) is summed instead, and so are `*gosub_scene` calls, once per call site.
+- **Counters**: the tool walks the played scenes in the order the game can play them and, in each one, follows the single path that gives the highest (and lowest) value. Options of one choice are alternatives, so they are not added together. Scenes that a choice or a random jump picks between are alternatives too: each starts from the scenes before it, not from the other. The limits are the highest and lowest value at any point of that walk. Guards count: a decrease under `*if stat > 0`, or in the `*else` of `*if stat <= 0`, stops at 0, and one under `*if stat >= 0` at −1. The game checks a guard once, so two decreases of 1 under one `*if stat > 0` can reach −1. A scene the path cannot follow (a loop, an unclear `*goto`, an expression) is summed instead, and so are `*gosub_scene` calls, once per call site.
 - **Never changed**: the start value for both limits.
 
 The full rules and the parsing details are in [docs/planning/stat-tool.md](docs/planning/stat-tool.md). [docs/evidence/T29-stats-tool-real-games.md](docs/evidence/T29-stats-tool-real-games.md) compares the suggestions with the four configs.
@@ -162,7 +162,7 @@ A sequel can start from a save imported from the earlier game. Set `"imports_fro
 
 - Conditions are not evaluated, so the walk can combine options the story keeps apart, and a cap can be higher than any real playthrough reaches. Summed scenes and `*gosub_scene` calls make it higher still.
 - Expressions, computed `*set` targets, arrays and `*params` are not followed. Computed targets are listed under **Warnings**.
-- Guards are only recognized as `stat > n`, `stat >= n` or `stat = n` with a literal number, joined by `and`. Inside `*gosub` subroutines they are left out.
+- Guards are only recognized as comparisons of the stat with a literal number: `stat > n`, `stat >= n` or `stat = n` joined by `and`, or, in an `*elseif` or `*else`, an earlier `stat < n`, `stat <= n` or `stat != n` joined by `or`. Inside `*gosub` subroutines they are left out.
 - A guard's floor counts the decreases that can run after the guard in its block, but not decreases in a `*gosub` called there or repeated by a `*goto` back inside the block.
 - Only Electron `app.asar` builds, plain scene folders and compiled `.txt.json` scenes can be read.
 
