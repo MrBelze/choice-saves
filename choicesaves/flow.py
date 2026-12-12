@@ -19,15 +19,18 @@ from dataclasses import dataclass, field
 
 from .choicescript import (
     ADD,
-    CONDITIONAL,
+    CHOICES,
     FAIRMATH,
     RANGE,
     SET,
     STARTUP,
     Game,
     Line,
+    block_tree,
+    choice_options,
     first_word,
-    is_option,
+    is_chain,
+    statements,
     unwrap,
 )
 from .savefile import tidy
@@ -47,7 +50,6 @@ _ENDS = (
     "end_trial",
     "abort",
 )
-_BRANCHES = ("elseif", "else")
 
 # Reason codes
 LOOP = "loop"  # a cycle changes the stat, so a path can repeat it without limit
@@ -70,9 +72,6 @@ class PathRange:
 
 
 _State = tuple[float, float]  # (a, b): see "best path" below
-# Subroutine results, keyed by (label node, the stat's value at the call or None). A
-# label node on its own marks a subroutine that is being worked out, to catch recursion.
-_Memo = dict[int | tuple[int, float | None], tuple[_State, _State] | None]
 
 # Effect of one line on one stat: ("add", d, floor) or ("set", low, high). The floor is
 # the lowest value after a guarded decrease (see choicescript.SetOp.guard), else None.
@@ -82,6 +81,7 @@ _Effect = tuple
 @dataclass
 class _Graph:
     lines: list[Line]
+    children: list[list[int]] = field(default_factory=list)  # see choicescript.block_tree
     succ: dict[int, list[int]] = field(default_factory=dict)
     labels: dict[str, int] = field(default_factory=dict)
     gosubs: dict[int, int] = field(default_factory=dict)  # *gosub node -> label node
@@ -91,9 +91,12 @@ class _Graph:
 
 
 @dataclass
-class _Node:
-    index: int
-    children: list[_Node]
+class _Calls:
+    """Subroutine results for one pass over a scene, keyed by (label node, the stat's
+    value at the call or None), and the labels being worked out, to catch recursion."""
+
+    results: dict[tuple[int, float | None], tuple[_State, _State]] = field(default_factory=dict)
+    active: set[int] = field(default_factory=set)
 
 
 class _Unbounded(Exception):
@@ -192,24 +195,13 @@ def _merge(ranges: list[PathRange]) -> PathRange:
 # --- building the graph -----------------------------------------------------
 
 
-def _tree(lines: list[Line]) -> list[_Node]:
-    root: list[_Node] = []
-    stack: list[tuple[int, list[_Node]]] = [(-1, root)]
-    for index, line in enumerate(lines):
-        while len(stack) > 1 and stack[-1][0] >= line.indent:
-            stack.pop()
-        node = _Node(index, [])
-        stack[-1][1].append(node)
-        stack.append((line.indent, node.children))
-    return root
-
-
 def _build(lines: list[Line]) -> _Graph:
     graph = _Graph(lines)
     for index, line in enumerate(lines):
         if line.command == "label":
             graph.labels.setdefault(first_word(line.args).lower(), index)
-    graph.entry = _wire_seq(graph, _tree(lines), EXIT)
+    graph.children = block_tree(lines)[1]
+    graph.entry = _wire_seq(graph, graph.children[-1], EXIT)
     for node, label in graph.gosubs.items():
         if EXIT in _reach(graph, label, with_calls=False):
             graph.exit_calls[node] = label
@@ -225,46 +217,32 @@ def _unclear_at(graph: _Graph, text: str) -> None:
         graph.unclear = text
 
 
-def _is_chain(line: Line, command: str) -> bool:
-    return unwrap(line)[0] == command and not is_option(line)
-
-
-def _wire_seq(graph: _Graph, nodes: list[_Node], cont: int) -> int:
+def _wire_seq(graph: _Graph, nodes: list[int], cont: int) -> int:
     """Wire a list of sibling lines that continue at `cont`; return the first line's node."""
-    statements: list[list[_Node]] = []
-    for node in nodes:
-        line = graph.lines[node.index]
-        if statements and line.command in _BRANCHES and _is_chain(line, line.command):
-            head = graph.lines[statements[-1][0].index]
-            if _is_chain(head, "if") and graph.lines[statements[-1][-1].index].command != "else":
-                statements[-1].append(node)
-                continue
-        statements.append([node])
     nxt = cont
-    for statement in reversed(statements):
+    for statement in reversed(statements(nodes, graph.lines)):
         nxt = _wire_statement(graph, statement, nxt)
     return nxt
 
 
-def _wire_statement(graph: _Graph, statement: list[_Node], after: int) -> int:
+def _wire_statement(graph: _Graph, statement: list[int], after: int) -> int:
     node = statement[0]
-    line = graph.lines[node.index]
+    line = graph.lines[node]
     command, args = unwrap(line)
     succ: list[int]
 
-    if command == "if" and not is_option(line):
+    if is_chain(line, "if"):
         # *if / *elseif / *else chain: each test can go to its body or the next test
         nxt = after
         for branch in reversed(statement):
-            body = _wire_seq(graph, branch.children, after)
-            branch_line = graph.lines[branch.index]
-            graph.succ[branch.index] = [body] if branch_line.command == "else" else [body, nxt]
-            nxt = branch.index
-        return node.index
+            body = _wire_seq(graph, graph.children[branch], after)
+            graph.succ[branch] = [body] if graph.lines[branch].command == "else" else [body, nxt]
+            nxt = branch
+        return node
 
-    if command in ("choice", "fake_choice"):
-        options = _options(graph, node.children)
-        succ = [_wire_seq(graph, option.children, after) for option in options] or [after]
+    if command in CHOICES:
+        options = choice_options(graph.children[node], graph.lines, graph.children)
+        succ = [_wire_seq(graph, graph.children[o], after) for o in options] or [after]
     elif command == "goto":
         target = first_word(args).lower()
         if target in graph.labels:
@@ -278,7 +256,7 @@ def _wire_statement(graph: _Graph, statement: list[_Node], after: int) -> int:
     elif command == "gosub":
         target = first_word(args).lower()
         if target in graph.labels:
-            graph.gosubs[node.index] = graph.labels[target]
+            graph.gosubs[node] = graph.labels[target]
         else:
             _unclear(graph, line, f"*gosub to an unknown or computed label '{target}'")
         succ = [after]
@@ -288,20 +266,8 @@ def _wire_statement(graph: _Graph, statement: list[_Node], after: int) -> int:
         succ = [EXIT]
     else:
         succ = [after]  # includes *gosub_scene, which comes back to the next line
-    graph.succ[node.index] = succ
-    return node.index
-
-
-def _options(graph: _Graph, nodes: list[_Node]) -> list[_Node]:
-    """Options of a *choice, including options inside *if/*elseif/*else blocks."""
-    found: list[_Node] = []
-    for node in nodes:
-        line = graph.lines[node.index]
-        if is_option(line):
-            found.append(node)
-        elif unwrap(line)[0] in CONDITIONAL:
-            found.extend(_options(graph, node.children))
-    return found
+    graph.succ[node] = succ
+    return node
 
 
 def _successors(graph: _Graph, node: int) -> list[int]:
@@ -451,9 +417,13 @@ class _Analysis:
         results: list[int | float | None] = []
         peaks: list[int | float | None] = []
         code, detail = None, ""
+        guarded = any(effect[0] == "add" and effect[2] is not None for effect in effects.values())
         for mode, start in ((_HIGH, high), (_LOW, low)):
+            known = start if mode is _LOW and guarded else None  # only guard floors need it
             try:
-                (a, b), (pa, pb) = self._propagate(entry, effects, mode, {EXIT, RETURN}, {}, start)
+                (a, b), (pa, pb) = self._propagate(
+                    entry, effects, mode, {EXIT, RETURN}, _Calls(), known
+                )
             except _Unbounded as e:
                 results.append(None)
                 peaks.append(None)
@@ -474,16 +444,16 @@ class _Analysis:
         effects: dict[int, _Effect],
         mode: _Mode,
         sinks: set[int],
-        memo: _Memo,
+        calls: _Calls,
         start: int | float | None = None,
     ) -> tuple[_State, _State]:
         """Combined state at `sinks` over all paths from node `entry` (a=0, no set yet),
         and the peak: the best state at any point on the way, `entry` included.
 
-        `start` is the stat's lowest value at `entry` when it is known: in the scene's
-        own low pass, and in a subroutine called from it outside a loop (T54). Guard
-        floors need it. Without it guards are left out, which can only make the low
-        value lower, never wrong the other way.
+        `start` is the stat's lowest value at `entry`, given in the low pass of a stat
+        with a guarded decrease: from the scene's own pass, and into each subroutine
+        called outside a loop (T54). Guard floors need it. Without it guards are left
+        out, which can only make the low value lower, never wrong the other way.
         """
         sccs = self.sccs
         sink_components = {sccs.of[node] for node in sinks}
@@ -511,14 +481,14 @@ class _Analysis:
                     if effect and effect[0] == "set":
                         b = mode.better(b, effect[mode.pick])
                     if node in self.graph.gosubs:
-                        (sub_a, sub_b), (peak_a, peak_b) = self._call(node, effects, mode, memo)
+                        (sub_a, sub_b), (peak_a, peak_b) = self._call(node, effects, mode, calls)
                         if mode.grows(sub_a):
                             raise _Unbounded(node)
                         reach((a + peak_a, mode.better(b + peak_a, peak_b)))
                         b = mode.better(b, sub_b)
             else:
                 node = members[0]
-                a, b = self._apply(node, effects, mode, memo, a, b, start, reach)
+                a, b = self._apply(node, effects, mode, calls, a, b, start, reach)
             reach((a, b))
             if component in sink_components:
                 result = (mode.better(result[0], a), mode.better(result[1], b))
@@ -538,7 +508,7 @@ class _Analysis:
         node: int,
         effects: dict[int, _Effect],
         mode: _Mode,
-        memo: _Memo,
+        calls: _Calls,
         a: float,
         b: float,
         start: int | float | None,
@@ -549,24 +519,18 @@ class _Analysis:
             if effect[0] == "add":
                 a, b = a + effect[1], b + effect[1]
                 floor = _floor(effect, mode, start)
-                if floor is not None:
-                    low = mode.better(start + a, b)
-                    if not math.isinf(low):
-                        a, b = mode.none, max(low, floor)  # now a known value: keep it in b
+                low = None if floor is None else _known(mode, start, a, b)
+                if low is not None:
+                    a, b = mode.none, max(low, floor)  # now a known value: keep it in b
             else:
                 a, b = mode.none, effect[mode.pick]
         if node in self.graph.gosubs:
-            at = None  # the stat's value at the call, when the low pass knows it
-            if mode is _LOW and start is not None:
-                value = mode.better(start + a, b)
-                at = None if math.isinf(value) else value
-            (sub_a, sub_b), (peak_a, peak_b) = self._call(node, effects, mode, memo, at)
-            if at is None:
-                reach((a + peak_a, mode.better(b + peak_a, peak_b)))
-                a, b = a + sub_a, mode.better(b + sub_a, sub_b)
-            else:  # the subroutine ran from `at`: the result is a known value
-                reach((mode.none, mode.better(at + peak_a, peak_b)))
-                a, b = mode.none, mode.better(at + sub_a, sub_b)
+            # with the value at the call, the subroutine's guards count; its result is
+            # then relative to that value, which the same two lines add on
+            at = None if start is None else _known(mode, start, a, b)
+            (sub_a, sub_b), (peak_a, peak_b) = self._call(node, effects, mode, calls, at)
+            reach((a + peak_a, mode.better(b + peak_a, peak_b)))
+            a, b = a + sub_a, mode.better(b + sub_a, sub_b)
         return a, b
 
     def _call(
@@ -574,22 +538,28 @@ class _Analysis:
         node: int,
         effects: dict[int, _Effect],
         mode: _Mode,
-        memo: _Memo,
+        calls: _Calls,
         at: float | None = None,
     ) -> tuple[_State, _State]:
         """(a, b) and peak of the subroutine a *gosub calls, from its label to a *return,
         relative to `at`, the stat's value at the call, when it is given."""
         label = self.graph.gosubs[node]
-        found = memo.get((label, at))
-        if found is not None:
-            return found
-        if label in memo:
-            raise _Unclear()  # the subroutine calls itself
-        memo[label] = None
-        found = self._propagate(label, effects, mode, {RETURN}, memo, at)
-        del memo[label]
-        memo[(label, at)] = found
+        found = calls.results.get((label, at))
+        if found is None:
+            if label in calls.active:
+                raise _Unclear()  # the subroutine calls itself
+            calls.active.add(label)
+            found = self._propagate(label, effects, mode, {RETURN}, calls, at)
+            calls.active.discard(label)
+            calls.results[(label, at)] = found
         return found
+
+
+def _known(mode: _Mode, start: int | float, a: float, b: float) -> float | None:
+    """The stat's best value in state (a, b) when `start` is known; None when no path
+    reaches it."""
+    value = mode.better(start + a, b)
+    return None if math.isinf(value) else value
 
 
 def _floor(effect: _Effect, mode: _Mode, start: int | float | None) -> int | float | None:

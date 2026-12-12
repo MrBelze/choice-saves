@@ -132,7 +132,7 @@ House style:
 * milestone: M19
 * recommended_model: Claude Code / Opus
 * depends_on: [T52, T53, T54, T55]
-* status: pending
+* status: in_progress
 * completed_on: none
 * blocked_reason: none
 * updated_on: 2026-12-12
@@ -259,7 +259,13 @@ House style:
 * status: deferred
 * reason: A guard's floor counts the subtracts that can run after it in its block, but not those in a `*gosub` called there or repeated by a `*goto` back inside the block, so that floor can be higher than the game allows.
 * revisit_after: A game's scenes have a `*gosub` or a backward `*goto` inside a block guarded on a stat that the block subtracts from.
-* notes: None of the four configured games had one on 2026-12-12. The gap is listed in docs/planning/stat-tool.md (Known gaps).
+* notes: None of the four configured games had one on 2026-12-12, and D04 would remove the gap. It is listed in docs/planning/stat-tool.md (Known gaps).
+
+### D04 — Guards as clamps on the flow graph
+* status: deferred
+* reason: Guard floors come from the indentation tree, so a `*goto` loop inside a guarded block counts as bounded and an early exit such as `*if x <= 0` then `*finish` gives a later subtract no floor; clamping the stat on the condition's edges in flow.py handles both.
+* revisit_after: A game's limits depend on a guard that the indentation rules miss, or D03 comes up.
+* notes: Summed scenes read `SetOp.guard` without the flow graph, so the floors would be written back after parsing. Found in T56; see docs/evidence/T56-review-m19.md.
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md

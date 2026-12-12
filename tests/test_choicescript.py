@@ -21,7 +21,6 @@ from choicesaves.choicescript import (
     disjuncts,
     literal,
     lower_bound,
-    lower_bound_if_false,
     parse_game,
     parse_lines,
     scene_jumps,
@@ -36,6 +35,11 @@ def game(startup: str, **scenes: str):
 
 def ops_of(g, stat):
     return [op for op in g.ops if op.stat == stat]
+
+
+def guards(startup: str, stat: str = "x"):
+    """(line, amount, guard floor) of each op on `stat`."""
+    return [(op.line, op.amount, op.guard) for op in ops_of(game(startup), stat)]
 
 
 # --- lines -------------------------------------------------------------------
@@ -325,8 +329,8 @@ def test_disjuncts(cond, parts):
         ("x <= y", None),
     ],
 )
-def test_lower_bound_if_false(conj, bound):
-    assert lower_bound_if_false(conj, "x") == bound
+def test_lower_bound_when_false(conj, bound):
+    assert lower_bound(conj, "x", holds=False) == bound
 
 
 GUARDS = """\
@@ -365,9 +369,7 @@ GUARDS = """\
 
 
 def test_guards():
-    g = game(GUARDS)
-    guards = [(op.line, op.amount, op.guard) for op in ops_of(g, "x")]
-    assert guards == [
+    assert guards(GUARDS) == [
         (4, -1, 0),  # > 0
         (6, -1, -1),  # >= 0
         (8, -2, 1),  # and-part x > 2
@@ -420,9 +422,7 @@ SHARED_GUARDS = """\
 def test_subtracts_under_one_guard_share_its_floor():
     # T52: a guard is checked once, so every subtract that can run after it on one pass
     # through its block counts against its floor; increases are left out.
-    g = game(SHARED_GUARDS)
-    guards = [(op.line, op.amount, op.guard) for op in ops_of(g, "x")]
-    assert guards == [
+    assert guards(SHARED_GUARDS) == [
         (4, -1, 0),
         (5, 3, None),
         (6, -2, -2),  # 1 - (1 + 2)
@@ -486,9 +486,7 @@ ELSE_GUARDS = """\
 
 def test_guards_from_earlier_branches_of_a_chain():
     # T53: in an *elseif or *else, the earlier conditions of the chain are false
-    g = game(ELSE_GUARDS)
-    guards = [(op.line, op.amount, op.guard) for op in ops_of(g, "x")]
-    assert guards == [
+    assert guards(ELSE_GUARDS) == [
         (6, -1, 0),  # x <= 0 is false
         (10, -1, 0),  # x < 1 is false
         (14, -2, 2),  # x < 1 and x != 4 are false, so x = 4
