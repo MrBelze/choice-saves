@@ -162,7 +162,7 @@ A sequel can start from a save imported from the earlier game. Set `"imports_fro
 
 - Conditions are not evaluated, so the walk can combine options the story keeps apart, and a cap can be higher than any real playthrough reaches. Summed scenes and `*gosub_scene` calls make it higher still.
 - Expressions, computed `*set` targets, arrays and `*params` are not followed. Computed targets are listed under **Warnings**.
-- Guards are only recognized as comparisons of the stat with a literal number: `stat > n`, `stat >= n` or `stat = n` joined by `and`, or, in an `*elseif` or `*else`, an earlier `stat < n`, `stat <= n` or `stat != n` joined by `or`. Inside `*gosub` subroutines they are left out.
+- Guards are only recognized as comparisons of the stat with a literal number: `stat > n`, `stat >= n` or `stat = n` joined by `and`, or, in an `*elseif` or `*else`, an earlier `stat < n`, `stat <= n` or `stat != n` joined by `or`. Inside a `*gosub` subroutine called from a loop they are left out.
 - A guard's floor counts the decreases that can run after the guard in its block, but not decreases in a `*gosub` called there or repeated by a `*goto` back inside the block.
 - Only Electron `app.asar` builds, plain scene folders and compiled `.txt.json` scenes can be read.
 

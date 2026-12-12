@@ -288,6 +288,13 @@ def test_decrease_in_the_else_of_a_guard_is_guarded():
     assert summary(s) == (COUNTER, 0, 2, ("flow",))
 
 
+def test_guard_inside_a_subroutine():
+    # T54: before, each call subtracted 1 whatever x was, and the min was -1
+    chapter = "*gosub dec\n*gosub dec\n*finish\n*label dec\n*if x > 0\n\t*set x -1\n*return\n"
+    s = limits("*create x 1\n", chapter)["x"]
+    assert summary(s) == (COUNTER, 0, 1, ())
+
+
 def test_unguarded_decreases_follow_the_path():
     chapter = "*set x +2\n*if x > 0\n\t*set x -1\n*if y\n\t*set x -2\n"
     s = limits("*create x 3\n*create y 0\n", chapter)["x"]

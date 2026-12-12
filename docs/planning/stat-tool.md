@@ -164,12 +164,12 @@ The tool builds a tree from the indentation, then a graph with one node per exec
 - `*if`, `*elseif` (also spelled `*elsif`, as the interpreter allows), `*else`: an edge to each branch. Without `*else`, also an edge past the chain. The end of a branch goes past the whole chain.
 - `*choice`, `*fake_choice`: an edge to each `#` option. An option can be wrapped in `*if (c) #…`, `*selectable_if (c) #…`, `*hide_reuse`, `*disable_reuse` or `*allow_reuse`, or sit inside an `*if` block within the choice. The end of an option body goes past the choice block. This also covers `implicit_control_flow`.
 - `*goto L`: an edge to `*label L`. A missing label, `*goto {…}` or `*gotoref` makes the flow unclear.
-- `*gosub L`: one node whose effect is the best path from L to a `*return`, worked out once per label. Recursion makes the flow unclear.
+- `*gosub L`: one node whose effect is the best path from L to a `*return`, worked out once per label, and in the low pass once per value of the stat at the call (T54). Recursion makes the flow unclear.
 - `*finish`, `*goto_scene`, `*goto_random_scene`, `*ending`, `*restart`, `*redirect_scene`, `*restore_game` and `*restore_checkpoint` end the path, and so does the end of the file. `*gosub_scene` returns to the next line, so the path goes on; the called scene's changes are counted with the other scenes.
 - A `*gosub` whose subroutine can end the scene also leads into the subroutine, so paths that end there count too.
 - A `*goto_scene` or `*redirect_scene` from a played scene to `<scene> <label>` is another way into the scene (T44). The path starts at the top and at each such label, and the result is the highest high and the lowest low of those starts. A label that does not exist makes the flow unclear.
 - Conditions are ignored, so every branch counts as possible. Lines that no start of the scene can reach are ignored.
-- Guards still count on the low side (T31). After a guarded decrease, the low value is the higher of the path's value and the guard floor, and a loop whose decreases are all guarded is bounded by those floors. Inside a `*gosub` subroutine the stat's value is not known, so guards there are left out, which can only make the low value lower.
+- Guards still count on the low side (T31). After a guarded decrease, the low value is the higher of the path's value and the guard floor, and a loop whose decreases are all guarded is bounded by those floors. A `*gosub` outside a loop runs its subroutine from the stat's lowest value at the call, so guards inside the subroutine count too (T54). A `*gosub` inside a loop has no single value at the call, so its subroutine's guards are left out, which can only make the low value lower.
 - Effects, for each stat that the scene changes: add d, absolute c, range [a, b]. An expression makes the stat's result unknown, and the stat falls back to the sum.
 - The tool finds strongly connected components without recursion, because the scene can be thousands of lines long. A cycle that contains a positive add makes the high value unbounded, and a negative add makes the low value unbounded. Either case falls back to the sum and gets the `loop` mark. Inside a loop, steps that move the stat in the safe direction are left out, so the other bound can be one or more steps looser than the true value. Otherwise a max-plus pass and a min-plus pass in topological order give the high and low values, starting from the `*create` value.
 
@@ -264,7 +264,7 @@ Game-level warnings cover computed `*set` and `*goto_scene` targets and missing 
 - Numbers declared as quoted strings count as text.
 - Only Electron `app.asar` files, plain scene folders and `.txt.json` files are read. NW.js `package.nw`, single-file compiled HTML (`allScenes`) and encrypted builds are not.
 - On the stats screen, `${}` in labels is shown as written, definitions are ignored, and stats shown in other ways (plain text, pages chosen by `*if`) appear only when they are `*stat_chart` rows or conditions.
-- In the best path through a scene, guards inside `*gosub` subroutines are left out, so a guarded decrease there can give a min below its floor.
+- In the best path through a scene, guards inside a `*gosub` subroutine called from inside a loop are left out. When the subroutine can lower the stat, the loop is unbounded and the scene is summed instead.
 - Guards are found only in comparisons of the stat with a literal number, as `and` parts of a condition that holds or `or` parts of an earlier condition in the chain that does not. `not(…)` is not read.
 - When a guard's floor counts the subtracts before it (T52), a `*gosub` inside the guarded block and a `*goto` back to an earlier line of the block are not followed, so the floor can be higher than the game allows.
 

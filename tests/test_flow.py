@@ -254,11 +254,23 @@ def test_loop_with_only_guarded_decreases_is_bounded():
     assert x_range(body, start=3) == (3, 0, None)
 
 
-def test_guards_inside_subroutines_are_still_ignored():
-    # Known gap: a subroutine's summary does not know the stat's value, so its guard is
-    # left out and the low value can be lower than the game allows (here -1, not 0).
-    body = "*gosub dec\n*finish\n*label dec\n*if x > 0\n\t*set x -1\n*return\n"
-    assert x_range(body) == (0, -1, None)
+DEC = "*label dec\n*if x > 0\n\t*set x -1\n*return\n"
+
+
+def test_guards_inside_subroutines():
+    # T54: a subroutine runs from the stat's value at the call, so its guard counts
+    assert x_range("*gosub dec\n*finish\n" + DEC) == (0, 0, None)
+    assert x_range("*gosub dec\n*gosub dec\n*finish\n" + DEC, start=1) == (1, 0, None)
+    # a subroutine that calls another passes on its own value at that call
+    nested = "*gosub outer\n*finish\n*label outer\n*set x -1\n*gosub dec\n*return\n" + DEC
+    assert x_range(nested, start=1) == (0, 0, None)
+
+
+def test_guards_inside_a_subroutine_called_in_a_loop_are_ignored():
+    # Known gap: a call inside a loop has no single value, so the subroutine's guard is
+    # left out, its -1 repeats without limit, and the caller sums the scene instead
+    body = "*label top\n*gosub dec\n*if y\n\t*goto top\n*finish\n" + DEC
+    assert x_range(body, start=1) == (1, None, LOOP)
 
 
 # --- peaks and given start values (T38) --------------------------------------------

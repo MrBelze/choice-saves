@@ -70,6 +70,9 @@ class PathRange:
 
 
 _State = tuple[float, float]  # (a, b): see "best path" below
+# Subroutine results, keyed by (label node, the stat's value at the call or None). A
+# label node on its own marks a subroutine that is being worked out, to catch recursion.
+_Memo = dict[int | tuple[int, float | None], tuple[_State, _State] | None]
 
 # Effect of one line on one stat: ("add", d, floor) or ("set", low, high). The floor is
 # the lowest value after a guarded decrease (see choicescript.SetOp.guard), else None.
@@ -471,15 +474,16 @@ class _Analysis:
         effects: dict[int, _Effect],
         mode: _Mode,
         sinks: set[int],
-        memo: dict[int, tuple[_State, _State] | None],
+        memo: _Memo,
         start: int | float | None = None,
     ) -> tuple[_State, _State]:
         """Combined state at `sinks` over all paths from node `entry` (a=0, no set yet),
         and the peak: the best state at any point on the way, `entry` included.
 
-        `start` is the stat's value at `entry` when it is known (the scene's own pass).
-        Guard floors need it; subroutine summaries run without it and ignore guards,
-        which can only make the low value lower, never wrong the other way.
+        `start` is the stat's lowest value at `entry` when it is known: in the scene's
+        own low pass, and in a subroutine called from it outside a loop (T54). Guard
+        floors need it. Without it guards are left out, which can only make the low
+        value lower, never wrong the other way.
         """
         sccs = self.sccs
         sink_components = {sccs.of[node] for node in sinks}
@@ -534,7 +538,7 @@ class _Analysis:
         node: int,
         effects: dict[int, _Effect],
         mode: _Mode,
-        memo: dict[int, tuple[_State, _State] | None],
+        memo: _Memo,
         a: float,
         b: float,
         start: int | float | None,
@@ -552,9 +556,17 @@ class _Analysis:
             else:
                 a, b = mode.none, effect[mode.pick]
         if node in self.graph.gosubs:
-            (sub_a, sub_b), (peak_a, peak_b) = self._call(node, effects, mode, memo)
-            reach((a + peak_a, mode.better(b + peak_a, peak_b)))
-            a, b = a + sub_a, mode.better(b + sub_a, sub_b)
+            at = None  # the stat's value at the call, when the low pass knows it
+            if mode is _LOW and start is not None:
+                value = mode.better(start + a, b)
+                at = None if math.isinf(value) else value
+            (sub_a, sub_b), (peak_a, peak_b) = self._call(node, effects, mode, memo, at)
+            if at is None:
+                reach((a + peak_a, mode.better(b + peak_a, peak_b)))
+                a, b = a + sub_a, mode.better(b + sub_a, sub_b)
+            else:  # the subroutine ran from `at`: the result is a known value
+                reach((mode.none, mode.better(at + peak_a, peak_b)))
+                a, b = mode.none, mode.better(at + sub_a, sub_b)
         return a, b
 
     def _call(
@@ -562,18 +574,21 @@ class _Analysis:
         node: int,
         effects: dict[int, _Effect],
         mode: _Mode,
-        memo: dict[int, tuple[_State, _State] | None],
+        memo: _Memo,
+        at: float | None = None,
     ) -> tuple[_State, _State]:
-        """(a, b) and peak of the subroutine a *gosub calls, from its label to a *return."""
+        """(a, b) and peak of the subroutine a *gosub calls, from its label to a *return,
+        relative to `at`, the stat's value at the call, when it is given."""
         label = self.graph.gosubs[node]
-        if label in memo:
-            found = memo[label]
-            if found is None:
-                raise _Unclear()
+        found = memo.get((label, at))
+        if found is not None:
             return found
+        if label in memo:
+            raise _Unclear()  # the subroutine calls itself
         memo[label] = None
-        found = self._propagate(label, effects, mode, {RETURN}, memo)
-        memo[label] = found
+        found = self._propagate(label, effects, mode, {RETURN}, memo, at)
+        del memo[label]
+        memo[(label, at)] = found
         return found
 
 

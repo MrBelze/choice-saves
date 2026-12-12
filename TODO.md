@@ -104,15 +104,15 @@ House style:
 * milestone: M19
 * recommended_model: Claude Code / Opus
 * depends_on: [T52]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-12
 * blocked_reason: none
 * updated_on: 2026-12-12
 * goal: The best path through a scene leaves out guards inside `*gosub` subroutines, so a guarded decrease there can take the suggested min below its floor.
 * deliverable: A best path that applies the guard floors of decreases inside a `*gosub` subroutine from the stat's value at the call, with the Known gaps in docs/planning/stat-tool.md and README.md updated.
 * done_when: A synthetic scene that starts x at 1 and calls a subroutine holding `*if x > 0` and `*set x -1` twice suggests a min of 0, not -1.
 * verify: `python3 -m pytest -q tests/test_flow.py tests/test_statlimits.py`
-* notes: `flow.py` memoizes each subroutine's summary by label alone, without the value at the call.
+* notes: None of the four configured games subtracts inside a `*gosub` subroutine, so their limits are unchanged. Guards in a subroutine called from inside a loop are still left out.
 
 ### T55 — Recheck configs against the guard fixes
 * milestone: M19
