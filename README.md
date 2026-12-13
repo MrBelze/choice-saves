@@ -74,7 +74,7 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 - **Steam Cloud:** with Steam running and Steam Cloud off for the game, Steam notices the restored files ("SHA mismatch with cache - setting local changes") and keeps them.
   - Restores have not been tested with Cloud on. Turn Cloud off for the game before you restore (Steam → the game's Properties → General).
   - If you turn Cloud on again, Steam will do a full sync and may ask which copy to keep. Choose the local copy to keep your restored saves.
-- **Lords of Infinity checkpoints:** at each chapter checkpoint the game keeps its own copy of every stat (`swealth` for `wealth`, and so on). It loads those copies on "Restart the previous chapter" and after a bad ending, so an edit made after the last checkpoint is lost then. The edit stays once you pass the next checkpoint with "Save and continue to the next chapter".
+- **Lords of Infinity checkpoints:** at each chapter checkpoint the game keeps its own copy of every stat (`swealth` for `wealth`, and so on). It loads those copies on "Restart the previous chapter" and on "Restart from the last checkpoint" after a bad ending, so an edit made after the last checkpoint is lost then. The edit stays once you pass the next checkpoint with "Save and continue to the next chapter".
 
 ## Stats report
 

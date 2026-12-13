@@ -8,7 +8,7 @@ Date: 2026-12-13. Claude Code / Opus. Game build: Steam app 2169120, build id 21
 - `state`, `statetemp` and `statebackup` follow the format in README.md: line 1 is the storage key, line 2 is compact JSON with a `stats` object, and there is no trailing newline. `savefile.parse_state` reads all three and re-serializes them to the same bytes. Numbers are stored as text, for example `"soldiering":"30"`.
 - `statebackup` is not edited. In the game's `deploy/scene.js`, the game writes the `backup` slot when a scene starts. It loads that slot only from `checkSum()`, when a scene's CRC changed after a game update ("Restarting chapter"). So `edit_saves` is `["state", "statetemp"]`, as for the other games.
 - The game has no `chapter` stat, so `chapter_stat` is `sceneName`.
-- The game has its own checkpoints. After each chapter, `savegame` copies every stat to an `s` stat (`*set swealth wealth`, from `savegame:14`). It copies them back on "Restart the previous chapter" (`savegame:10`) and after a bad ending (`bad_ends:548`), at `savegame:445`. README.md "What to expect in the game" says so.
+- The game has its own checkpoints. After each chapter, `savegame` copies every stat to an `s` stat (`*set swealth wealth`, from `savegame:14`). It copies them back on "Restart the previous chapter" (`savegame:10`) and on "Restart from the last checkpoint" after a bad ending (`bad_ends:548`), at `savegame:445`. README.md "What to expect in the game" says so.
 - The stats screen ends at once while `lords_chargen = 0` (`choicescript_stats:1`), so it shows nothing until character creation ends.
 - The game imports a *Guns of Infinity* save (`startup:1296` `*restore_game`, then `save_guns`). That game has no config here, so `imports_from` is not set.
 
