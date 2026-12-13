@@ -72,6 +72,12 @@ def bundled(game_id):
     return next(g for g in load_games() if g.id == game_id)
 
 
+@pytest.mark.parametrize("game_id", ["lordsofinfinity", "wayhaven2", "wayhaven3"])
+def test_grouped_config_lists_groups_and_labels_a_to_z(account, game_id):
+    keys = [(s.group.lower(), s.label.lower()) for s in bundled(game_id).stats]
+    assert keys == sorted(keys)
+
+
 def test_bloodmoney_config_loads(fake_home, account):
     g = bundled("bloodmoney")
     assert g.name == "Blood Money"
@@ -140,8 +146,6 @@ def test_lordsofinfinity_config_loads(fake_home, account):
         ("Third Squadron", "third_morale", 0, 100),
         ("Third Squadron", "third_strength", 0, 40),
     ]
-    keys = [(s.group.lower(), s.label.lower()) for s in g.stats]
-    assert keys == sorted(keys)
     assert g.stat("soldiering").label == "Soldiering"
     assert g.stat("wealth").label == "Current Funds (Crown)"
     assert g.stat("idealism").label == "Idealism / Cynicism"
@@ -215,8 +219,6 @@ def test_wayhaven2_config_loads(fake_home, account):
         ("Team", "teamplayer", 0, 100),
         ("Team", "teamunity", 0, 100),
     ]
-    keys = [(s.group.lower(), s.label.lower()) for s in g.stats]
-    assert keys == sorted(keys)
     assert g.stat("agency").label == "Agency"
     assert g.stat("mayor").label == "Mayor"
     assert g.stat("mothernewr").label == "Mother (Current)"
@@ -278,8 +280,6 @@ def test_wayhaven3_config_loads(fake_home, account):
         ("Team", "teamplayer", 0, 100),
         ("Team", "teamunity", 0, 100),
     ]
-    keys = [(s.group.lower(), s.label.lower()) for s in g.stats]
-    assert keys == sorted(keys)
     assert g.stat("agency").label == "Agency"
     assert g.stat("bobbynewr").label == "Bobby"
     assert g.stat("mothernewr").label == "Mother (Current)"
