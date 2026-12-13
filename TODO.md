@@ -130,6 +130,24 @@ House style:
 * revisit_after: The stats tool is next worked on, or a new config needs counter limits from a game with such a jump.
 * notes: Found while planning T65; percent stats still come out 0 to 100.
 
+### D08 — Automatic backups while the game runs
+* status: deferred
+* reason: A choice made by mistake can only be undone from the last manual backup; an `auto` backup kind taken while the game runs, keeping only the newest N, would allow undoing recent pages, but v1.2 only adds Lords of Infinity.
+* revisit_after: The next version is planned, or the user loses progress to a choice they wanted to undo.
+* notes: Seen in https://github.com/yasirkula/UnityChoiceOfGamesSaveManager, which copies the save each time `state` changes. A copy must wait until `state` and `statetemp` stop changing and skip files that match an existing backup, for example right after a restore.
+
+### D09 — Mark the backup that matches the live save
+* status: deferred
+* reason: The backup list does not show which backup the live save matches or whether the user has played on since the last backup; comparing the live files with the SHA-256 hashes in each `backup.json` would show both.
+* revisit_after: The next version is planned, or D08 is taken up, since automatic backups make the list longer.
+* notes: The Unity save manager in D08 marks the matching save by file time, which a copy or restore can change; hashes do not.
+
+### D10 — Rename a backup's label
+* status: deferred
+* reason: A label can only be set when the backup is made, so a wrong or missing label stays; renaming would rewrite only that backup's `backup.json`.
+* revisit_after: The next version is planned, or the user wants to relabel a backup.
+* notes: Seen in https://github.com/cxcp/choicescript-save-manager, which renames saves in its manager.
+
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
 * history: T52-T64, M19-M22, D03-D06 belong to v1.1; read with git show v1.1-archive:TODO.md
