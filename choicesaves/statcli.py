@@ -13,7 +13,7 @@ import os
 import sys
 import textwrap
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import config as config_mod
@@ -101,21 +101,32 @@ def _path(value: Path | None) -> Path | None:
     return Path(os.path.expanduser(value)) if value is not None else None
 
 
+def game_inputs(cfg: GameConfig, games_dir: Path) -> Inputs:
+    """Default report inputs for the game selected in the window or on the command line."""
+    return Inputs(
+        title=f"{cfg.name} ({cfg.id})",
+        install=cfg.executable.parent,
+        save_dir=cfg.save_dir,
+        prefix=cfg.file_prefix,
+        main_slot=cfg.main_save,
+        other_slot=cfg.other_saves[0] if cfg.other_saves else None,
+        config=cfg,
+        config_path=games_dir / f"{cfg.id}.json",
+        import_from=cfg.imports_from,
+        games_dir=games_dir,
+    )
+
+
 def resolve(args: argparse.Namespace) -> Inputs:
     if args.game_id:
-        path = config_path(args.game_id, args.games_dir)
-        cfg = load_game(path)
-        return Inputs(
-            title=f"{cfg.name} ({cfg.id})",
-            install=_path(args.game_dir) or cfg.executable.parent,
-            save_dir=_path(args.save_dir) or cfg.save_dir,
-            prefix=args.prefix or cfg.file_prefix,
-            main_slot=cfg.main_save,
-            other_slot=cfg.other_saves[0] if cfg.other_saves else None,
-            config=cfg,
-            config_path=path,
-            import_from=args.import_from or cfg.imports_from,
-            games_dir=Path(args.games_dir),
+        cfg = load_game(config_path(args.game_id, args.games_dir))
+        defaults = game_inputs(cfg, Path(args.games_dir))
+        return replace(
+            defaults,
+            install=_path(args.game_dir) or defaults.install,
+            save_dir=_path(args.save_dir) or defaults.save_dir,
+            prefix=args.prefix or defaults.prefix,
+            import_from=args.import_from or defaults.import_from,
         )
     if args.game_dir is None:
         raise StatsError("give a game id, or --game-dir for a game without a config")

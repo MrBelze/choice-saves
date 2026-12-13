@@ -10,11 +10,13 @@ from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
 from . import config as config_mod
-from . import prefs
+from . import prefs, statcli
 from .backups import Backup, BackupError, create_backup, delete_backup, scan_backups
+from .choicescript import ChoiceScriptError
 from .config import ConfigError, GameConfig, installed_games, load_games
 from .editor import EditError, EditView, create_edited_backup, load_for_edit
 from .gamecheck import PROC, GameCheckError, is_running
+from .gamefiles import GameFilesError
 from .restore import RestoreError, restore
 from .savefile import fmt
 
@@ -29,9 +31,11 @@ class App:
         backup_root: Path | None = None,
         proc_root: Path = PROC,
         last_game_file: Path | None = None,
+        games_dir: Path = config_mod.GAMES_DIR,
     ):
         self.root = root
         self.games = games
+        self.games_dir = games_dir
         self.backup_root = backup_root or config_mod.backup_root()
         self.proc_root = proc_root
         self.last_game_file = last_game_file or prefs.last_game_path()
@@ -57,6 +61,8 @@ class App:
         )
         self.game_box.pack(side="left", padx=(4, 12))
         self.game_box.bind("<<ComboboxSelected>>", lambda e: self.on_game_selected())
+        self.stats_btn = ttk.Button(top, text="Stats…", command=self.on_stats)
+        self.stats_btn.pack(side="right")
         self.running_label = ttk.Label(top, text="")
         self.running_label.pack(side="left")
 
@@ -219,6 +225,30 @@ class App:
         self.restore_btn.state(["!disabled"] if can_restore else ["disabled"])
 
     # ---- actions
+
+    def on_stats(self) -> None:
+        try:
+            inputs = statcli.game_inputs(self.game, self.games_dir)
+            report = statcli.format_report(statcli.build_report(inputs))
+        except (statcli.StatsError, ConfigError, GameFilesError, ChoiceScriptError) as e:
+            self.error("Cannot show stats", str(e))
+            return
+
+        top = tk.Toplevel(self.root)
+        top.title(f"Stats – {self.game.name}")
+        top.rowconfigure(0, weight=1)
+        top.columnconfigure(0, weight=1)
+        text = tk.Text(top, font="TkFixedFont", wrap="none", width=110, height=32)
+        vertical = ttk.Scrollbar(top, orient="vertical", command=text.yview)
+        horizontal = ttk.Scrollbar(top, orient="horizontal", command=text.xview)
+        text.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+        text.grid(row=0, column=0, sticky="nsew")
+        vertical.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
+        text.insert("1.0", report)
+        text.configure(state="disabled")
+        text.focus_set()
+        top.bind("<Escape>", lambda e: top.destroy())
 
     def on_backup(self) -> None:
         label = self.ask_label()
@@ -479,6 +509,6 @@ def main(argv: list[str] | None = None) -> int:
             "Choice Saves", f"None of the supported games is installed on this PC:\n\n{names}"
         )
         return 1
-    App(root, games)
+    App(root, games, games_dir=args.games_dir)
     root.mainloop()
     return 0

@@ -11,7 +11,7 @@ What it does:
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
 - **Delete** removes a backup after you confirm.
 - **Open save file** opens the main save (`state`) in the real save folder with your default app, for hand edits that Edit stats doesn't cover. Quit the game before you save changes, then use **Back up now** if you want to keep the result.
-- **Stats report** (`choice-saves stats`, on the command line) lists a ChoiceScript game's stats with their save values and suggests a min and max for each. It can draft the `stats` list for a game config and check an existing config. It works for any ChoiceScript game, with or without a config. See [Stats report](#stats-report).
+- **Stats…** opens a read-only, scrollable report for the selected game with current save values and suggested limits. The `choice-saves stats` command also works without a config and can draft a config’s `stats` list. See [Stats report](#stats-report).
 
 Safety rules the code follows:
 
@@ -23,7 +23,7 @@ Safety rules the code follows:
 
 ## Prerequisites
 
-- Linux with `/proc`, and Python 3.12 with Tkinter (`python3-tk`). The app uses the standard library only. The stats report does not need Tkinter or a display.
+- Linux with `/proc`, and Python 3.12 with Tkinter (`python3-tk`). The app uses the standard library only. The command-line stats report does not need Tkinter or a display.
 - For tests: pytest (`apt install python3-pytest`). For linting: ruff.
 
 ## Install

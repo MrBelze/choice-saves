@@ -1,13 +1,16 @@
 """Smoke tests that drive the real Tk window with dialogs replaced. Skipped without a display."""
 
 import os
+import shutil
 import tkinter as tk
+import tkinter.font as tkfont
 from dataclasses import replace
 from datetime import datetime
 
 import pytest
-from conftest import PREFIX, snapshot
+from conftest import PREFIX, SCENES, snapshot
 
+from choicesaves import statcli
 from choicesaves.backups import create_backup, scan_backups, verify_backup
 from choicesaves.gui import App
 
@@ -218,6 +221,32 @@ def test_edit_dialog_without_changes(env, app):
     assert dialog.save() is None
     assert "no stat was changed" in app.calls[-1][2]
     dialog.top.destroy()
+
+
+def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, tmp_path, capsys):
+    shutil.copytree(SCENES, env.exe.parent / "scenes")
+    app = make_app(two_games[::-1])
+    app.games_dir = tmp_path / "games"
+    app.game_box.current(1)
+    app.game_box.event_generate("<<ComboboxSelected>>")
+    assert statcli.main([env.game.id, "--games-dir", str(app.games_dir)]) == 0
+    expected = capsys.readouterr().out.removesuffix("\n")
+
+    app.stats_btn.invoke()
+    app.root.update_idletasks()
+    assert not app.calls
+    (window,) = [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
+    (text,) = [w for w in window.winfo_children() if isinstance(w, tk.Text)]
+    assert text.get("1.0", "end-1c") == expected
+    assert text.cget("state") == "disabled"
+    assert tkfont.Font(root=app.root, font=text.cget("font")).metrics("fixed")
+    assert text.cget("yscrollcommand") and text.cget("xscrollcommand")
+    window.geometry("400x200")
+    window.update_idletasks()
+    text.yview_moveto(1)
+    text.xview_moveto(1)
+    assert text.yview()[0] > 0
+    assert text.xview()[0] > 0
 
 
 def test_open_save_file(env, app):

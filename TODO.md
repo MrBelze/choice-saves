@@ -202,10 +202,10 @@ House style:
 * milestone: M21
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T60]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
-* updated_on: 2026-12-12
+* updated_on: 2026-12-13
 * goal: The stats report is only available from a terminal, so someone who uses the app window cannot see a game's stats and suggested limits.
 * deliverable: A "Stats…" button that opens a read-only, scrollable window with the selected game's report in a fixed-width font, and a README line about it.
 * done_when: Clicking Stats… for the test game shows the same text that `choice-saves stats` prints for it.
