@@ -9,11 +9,12 @@ import tkinter as tk
 import tkinter.font as tkfont
 from dataclasses import replace
 from datetime import datetime
+from tkinter import ttk
 
 import pytest
 from conftest import PREFIX, SCENES, snapshot
 
-from choicesaves import gui, statcli
+from choicesaves import config, gui, statcli
 from choicesaves.backups import create_backup, scan_backups, verify_backup
 from choicesaves.gui import App
 
@@ -202,6 +203,97 @@ def test_edit_dialog_creates_edited_backup(env, app):
     assert app.tree.selection() == (new.id,)
     assert app.calls[-1][0] == "info" and "Forceful: 20 → 77" in app.calls[-1][2]
     assert snapshot(env.save_dir) == before
+
+
+def descendants(parent):
+    for child in parent.winfo_children():
+        yield child
+        yield from descendants(child)
+
+
+def open_long_editor(env, make_app, monkeypatch, game_id, height):
+    from choicesaves.savefile import StateSave
+
+    monkeypatch.setenv("STEAM_ACCOUNT_ID", "1")
+    monkeypatch.setattr(tk.Misc, "winfo_screenheight", lambda self: height)
+    game = config.load_game(config.config_path(game_id))
+    stats = {s.name: s.min for s in game.stats}
+    files = {}
+    for suffix in game.edit_saves:
+        name = game.file_name(suffix)
+        files[name] = (StateSave(name.encode(), {"stats": stats}).to_bytes(), 0o600)
+    source = create_backup(game, files=files, root=env.root)
+    app = make_app([game])
+    app.refresh(select=source.id)
+    dialog = app.on_edit()
+    top = dialog.top
+    top.transient("")  # Map only the editor, since the test app's root is hidden.
+    top.deiconify()
+    top.update()
+    return dialog
+
+
+@pytest.mark.parametrize("height", [720, 1080, 1440])
+@pytest.mark.parametrize("game_id", ["lordsofinfinity", "wayhaven3"])
+def test_long_editor_keeps_save_visible_and_edits_last_stat(
+    env, make_app, monkeypatch, game_id, height
+):
+    from choicesaves.savefile import parse_state
+
+    dialog = open_long_editor(env, make_app, monkeypatch, game_id, height)
+    original = verify_backup(dialog.backup)
+    game = dialog.app.game
+    top = dialog.top
+    assert top.winfo_height() <= int(height * 0.85)
+    boxes = [w for w in descendants(top) if isinstance(w, ttk.Spinbox)]
+    assert len(boxes) == len(game.stats)
+    stats = {s.name: s.min for s in game.stats}
+    assert list(dialog.vars) == list(stats)
+    buttons = {w.cget("text"): w for w in descendants(top) if isinstance(w, ttk.Button)}
+    save = buttons["Save as new backup"]
+    footer_y = save.winfo_rooty()
+    entry = next(w for w in descendants(dialog.footer) if isinstance(w, ttk.Entry))
+    bottom = top.winfo_rooty() + top.winfo_height()
+    for widget in (entry, save, buttons["Cancel"]):
+        assert widget.winfo_viewable()
+        assert widget.winfo_rooty() + widget.winfo_height() <= bottom
+
+    last = boxes[-1]
+    if height == 720:
+        assert dialog.canvas.yview()[1] < 1
+    last.event_generate("<FocusIn>")
+    top.update()
+    assert last.winfo_rooty() + last.winfo_height() <= (
+        dialog.canvas.winfo_rooty() + dialog.canvas.winfo_height()
+    )
+    assert save.winfo_rooty() == footer_y
+
+    stat = game.stats[-1]
+    last.set(str(stat.max))
+    entry.insert(0, "last stat")
+    save.invoke()
+    new = dialog.app.selected()
+    assert new.kind == "edited" and new.label == "last stat"
+    assert new.changes == {stat.name: [stat.min, stat.max]}
+    for name, (data, _) in verify_backup(new).items():
+        assert parse_state(data, name).stats == {**stats, stat.name: stat.max}
+    assert verify_backup(dialog.backup) == original
+
+
+def test_wheel_and_scrollbar_scroll_without_changing_stats(env, make_app, monkeypatch):
+    dialog = open_long_editor(env, make_app, monkeypatch, "lordsofinfinity", 720)
+    first = next(w for w in descendants(dialog.top) if isinstance(w, ttk.Spinbox))
+    first.event_generate("<Button-5>")
+    dialog.top.update()
+    assert dialog.canvas.yview()[0] > 0
+    first.event_generate("<MouseWheel>", delta=120)
+    dialog.top.update()
+    assert dialog.canvas.yview()[0] == 0
+    bar = dialog.scrollbar
+    bar.tk.call(bar.cget("command"), "moveto", 1)
+    dialog.top.update()
+    assert dialog.canvas.yview()[1] == 1
+    assert dialog.changed_values() == {}
 
 
 def test_edit_dialog_rejects_bad_text(env, app):
@@ -428,20 +520,18 @@ def test_unreadable_folder_status_clears_on_other_game_and_after_fix(env, make_a
 
 
 def test_edit_dialog_shows_group_headings(env, app):
-    from tkinter import ttk
-
     groups = {"forceful": "Body", "devious": "Body", "mystical": "Mind", "health": "Mind"}
     stats = tuple(replace(s, group=groups.get(s.name)) for s in env.game.stats)
     app.games[0] = replace(env.game, stats=stats)
     source = create_backup(app.game, root=env.root, now=datetime(2026, 1, 1))
     app.refresh(select=source.id)
     dialog = app.on_edit()
-    frame = dialog.top.winfo_children()[0]
+    frame = dialog.rows_frame
     labels = sorted(
         (w for w in frame.grid_slaves(column=0) if isinstance(w, ttk.Label)),
         key=lambda w: int(w.grid_info()["row"]),
     )
-    assert [w.cget("text") for w in labels][2:] == [
+    assert [w.cget("text") for w in labels] == [
         "Body",
         "Forceful",
         "Devious",
@@ -449,7 +539,6 @@ def test_edit_dialog_shows_group_headings(env, app):
         "Mystical",
         "Health",
         "Otavia",
-        "Label for the new backup:",
     ]
     bold = str(dialog.heading_font)
     assert [w.cget("text") for w in labels if str(w.cget("font")) == bold] == ["Body", "Mind"]

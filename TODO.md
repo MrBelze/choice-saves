@@ -28,7 +28,7 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v2
+* plan_version: v3
 * plan_status: active
 * project_status: in_progress
 * planning_mode: single_session_plan
@@ -58,7 +58,7 @@ House style:
 
 ### M24 — Backup list features
 * outcome: The user can undo recent choices from automatic backups, see which backup matches the live save, and rename a backup's label.
-* task_ids: [T68, T69, T70, T71, T72]
+* task_ids: [T73, T68, T69, T70, T71, T72]
 * notes: none
 
 ## TASKS
@@ -103,6 +103,20 @@ House style:
 * done_when: Every finding is fixed on the M23 branch or recorded as a deferred item.
 * verify: `docs/evidence/T67-review-m23.md` gives each finding with its fix commit or its D## ID.
 * notes: Steps are in structured-project-workflow-reference.md (Milestone review).
+
+### T73 — Keep stat editing controls visible
+* milestone: M24
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T67]
+* status: done
+* completed_on: 2026-12-13
+* blocked_reason: none
+* updated_on: 2026-12-13
+* goal: Long stat lists can push the save button off screen.
+* deliverable: A resizable editor with a scrolling stat list and fixed backup information and save controls.
+* done_when: The user can reach the last Lords of Infinity stat and save an edited backup on a 720p display.
+* verify: Exercise scrolling, keyboard navigation and saving with long and short lists at screen heights of 720, 1080 and 1440 pixels.
+* notes: none
 
 ### T68 — Rename a backup's label
 * milestone: M24
@@ -163,7 +177,7 @@ House style:
 ### T72 — Review M24 changes
 * milestone: M24
 * recommended_model: Claude Code / Opus
-* depends_on: [T68, T69, T70, T71]
+* depends_on: [T73, T68, T69, T70, T71]
 * status: pending
 * completed_on: none
 * blocked_reason: none

@@ -415,6 +415,7 @@ class EditDialog:
         game = app.game
 
         top = self.top = tk.Toplevel(app.root)
+        top.withdraw()  # Let the window manager place the fully sized dialog.
         top.title(f"Edit stats – {game.name}")
         top.transient(app.root)
         frame = ttk.Frame(top, padding=10)
@@ -440,9 +441,70 @@ class EditDialog:
                 foreground="firebrick",
             ).grid(row=2, column=0, columnspan=3, sticky="w")
 
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(3, weight=1)
+        canvas = self.canvas = tk.Canvas(
+            frame,
+            height=1,
+            highlightthickness=0,
+            background=ttk.Style().lookup("TFrame", "background"),
+        )
+        canvas.grid(row=3, column=0, columnspan=2, sticky="nsew")
+        self.scrollbar = ttk.Scrollbar(frame, orient="vertical", command=canvas.yview)
+        self.scrollbar.grid(row=3, column=2, sticky="ns")
+        canvas.configure(yscrollcommand=self.scrollbar.set)
+        self.rows_frame = ttk.Frame(canvas)
+        canvas.create_window(0, 0, window=self.rows_frame, anchor="nw")
+        self._build_rows(view)
+
+        footer = self.footer = ttk.Frame(frame)
+        footer.grid(row=4, column=0, columnspan=3, sticky="ew")
+        footer.columnconfigure(2, weight=1)
+        ttk.Label(footer, text="Label for the new backup:").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(10, 0)
+        )
+        self.label_var = tk.StringVar(value="")
+        ttk.Entry(footer, textvariable=self.label_var, width=40).grid(
+            row=0, column=2, sticky="we", pady=(10, 0)
+        )
+        buttons = ttk.Frame(footer)
+        buttons.grid(row=1, column=0, columnspan=3, sticky="e", pady=(10, 0))
+        ttk.Button(buttons, text="Cancel", command=top.destroy).pack(side="right")
+        ttk.Button(buttons, text="Save as new backup", command=self.save).pack(
+            side="right", padx=(0, 6)
+        )
+
+        # The scrollbar sets the minimum height of the list row during measurement.
+        top.update_idletasks()
+        fixed = frame.winfo_reqheight() - self.scrollbar.winfo_reqheight()
+        height = self.rows_frame.winfo_reqheight()
+        width = self.rows_frame.winfo_reqwidth()
+        canvas.configure(
+            width=width,
+            height=min(height, max(1, int(top.winfo_screenheight() * 0.85) - fixed)),
+            scrollregion=(0, 0, width, height),
+        )
+        top.update_idletasks()
+        top.minsize(frame.winfo_reqwidth(), fixed + self.scrollbar.winfo_reqheight())
+
+        # Handle the wheel before Tk's spinbox class can change a stat.
+        for widget in [self.rows_frame, *self.rows_frame.winfo_children()]:
+            widget.bindtags((str(canvas), *widget.bindtags()))
+        for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            canvas.bind(event, self._wheel)
+        top.bind("<Prior>", lambda _: canvas.yview_scroll(-1, "pages"))
+        top.bind("<Next>", lambda _: canvas.yview_scroll(1, "pages"))
+        top.deiconify()
+        try:
+            top.grab_set()
+        except tk.TclError:
+            pass  # not viewable yet (e.g. in tests); the dialog still works
+
+    def _build_rows(self, view: EditView) -> None:
+        frame = self.rows_frame
         self.heading_font = tkfont.nametofont("TkDefaultFont").copy()
         self.heading_font.configure(weight="bold")
-        i = 3
+        i = 0
         group = None
         for row in view.rows:
             spec = row.spec
@@ -459,6 +521,7 @@ class EditDialog:
                 frame, from_=spec.min, to=spec.max, increment=1, textvariable=var, width=6
             )
             box.grid(row=i, column=1, sticky="w", pady=1)
+            box.bind("<FocusIn>", self._reveal_stat)
             if row.editable:
                 self.vars[spec.name] = var
                 self.initial[spec.name] = text
@@ -473,24 +536,22 @@ class EditDialog:
             )
             i += 1
 
-        last = i
-        ttk.Label(frame, text="Label for the new backup:").grid(
-            row=last, column=0, columnspan=2, sticky="w", pady=(10, 0)
-        )
-        self.label_var = tk.StringVar(value="")
-        ttk.Entry(frame, textvariable=self.label_var, width=40).grid(
-            row=last, column=2, sticky="we", pady=(10, 0)
-        )
-        buttons = ttk.Frame(frame)
-        buttons.grid(row=last + 1, column=0, columnspan=3, sticky="e", pady=(10, 0))
-        ttk.Button(buttons, text="Cancel", command=top.destroy).pack(side="right")
-        ttk.Button(buttons, text="Save as new backup", command=self.save).pack(
-            side="right", padx=(0, 6)
-        )
-        try:
-            top.grab_set()
-        except tk.TclError:
-            pass  # not viewable yet (e.g. in tests); the dialog still works
+    def _wheel(self, event: tk.Event) -> str:
+        up = event.num == 4 or event.delta > 0
+        self.canvas.yview_scroll(-1 if up else 1, "units")
+        return "break"
+
+    def _reveal_stat(self, event: tk.Event) -> None:
+        """Keep the focused spinbox visible when tabbing through the list."""
+        canvas = self.canvas
+        y = event.widget.winfo_y()
+        bottom = y + event.widget.winfo_height()
+        if y < canvas.canvasy(0):
+            canvas.yview_moveto(y / self.rows_frame.winfo_reqheight())
+        elif bottom > canvas.canvasy(canvas.winfo_height()):
+            canvas.yview_moveto(
+                (bottom - canvas.winfo_height()) / self.rows_frame.winfo_reqheight()
+            )
 
     def changed_values(self) -> dict[str, int]:
         """Stats whose text the user changed, as whole numbers."""
