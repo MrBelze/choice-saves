@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import subprocess
+import sys
 import tkinter as tk
 import tkinter.font as tkfont
+import traceback
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Thread
@@ -24,12 +26,21 @@ POLL_MS = 2000
 STATS_POLL_MS = 50
 
 
-def _build_stats(inputs: statcli.Inputs, results: SimpleQueue[str | Exception]) -> None:
-    """Worker thread. Only the Tk thread can display the result or error."""
+def _build_stats(inputs: statcli.Inputs, results: SimpleQueue[tuple[bool, str]]) -> None:
+    """Worker thread: puts (True, report) or (False, error text). Only the Tk thread
+    shows them."""
     try:
-        results.put(statcli.format_report(statcli.build_report(inputs)))
-    except Exception as e:
-        results.put(e)
+        results.put((True, statcli.report_text(inputs)))
+    except statcli.REPORT_ERRORS as e:
+        results.put((False, str(e)))
+    except Exception:  # a bug: keep its traceback
+        trace = traceback.format_exc()
+        print(trace, file=sys.stderr)
+        results.put((False, trace))
+
+
+def _enable(widget: ttk.Widget, on: bool) -> None:
+    widget.state(["!disabled"] if on else ["disabled"])
 
 
 class App:
@@ -231,44 +242,38 @@ class App:
 
     def _update_buttons(self) -> None:
         has = self.selected() is not None
-        self.delete_btn.state(["!disabled"] if has else ["disabled"])
-        self.edit_btn.state(["!disabled"] if has else ["disabled"])
-        can_restore = has and self.game_state == "stopped"
-        self.restore_btn.state(["!disabled"] if can_restore else ["disabled"])
+        _enable(self.delete_btn, has)
+        _enable(self.edit_btn, has)
+        _enable(self.restore_btn, has and self.game_state == "stopped")
 
     # ---- actions
 
     def on_stats(self) -> None:
         game = self.game
         inputs = statcli.game_inputs(game, self.games_dir)
-        results: SimpleQueue[str | Exception] = SimpleQueue()
-        worker = Thread(target=_build_stats, args=(inputs, results), daemon=True)
-        try:
-            worker.start()
-        except RuntimeError as e:
-            self.error("Cannot show stats", str(e))
-            return
+        results: SimpleQueue[tuple[bool, str]] = SimpleQueue()
+        Thread(target=_build_stats, args=(inputs, results), daemon=True).start()
         self._set_stats_status(f"Building stats for {game.name}…")
         self.root.after(STATS_POLL_MS, self._check_stats, game.name, results)
 
     def _set_stats_status(self, message: str) -> None:
-        self.stats_btn.state(["disabled"] if message else ["!disabled"])
+        _enable(self.stats_btn, not message)
         self._stats_status = message
         # Keep any backup or refresh message set while the report was building.
         self.set_status(self._status_text)
 
-    def _check_stats(self, name: str, results: SimpleQueue[str | Exception]) -> None:
+    def _check_stats(self, name: str, results: SimpleQueue[tuple[bool, str]]) -> None:
         try:
-            result = results.get_nowait()
+            ok, text = results.get_nowait()
         except Empty:
             self.root.after(STATS_POLL_MS, self._check_stats, name, results)
             return
 
         self._set_stats_status("")
-        if isinstance(result, Exception):
-            self.error(f"Cannot show stats for {name}", str(result))
-            return
-        self._show_stats(name, result)
+        if ok:
+            self._show_stats(name, text)
+        else:
+            self.error(f"Cannot show stats for {name}", text)
 
     def _show_stats(self, name: str, report: str) -> None:
         top = tk.Toplevel(self.root)

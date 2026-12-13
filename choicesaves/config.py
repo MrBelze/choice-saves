@@ -293,9 +293,14 @@ def _load_stats(raw: object, where: str) -> tuple[StatSpec, ...]:
     return tuple(specs)
 
 
+def config_file(game_id: str, games_dir: Path = GAMES_DIR) -> Path:
+    """Path of games/<game_id>.json, whether or not it exists."""
+    return Path(games_dir) / f"{game_id}.json"
+
+
 def config_path(game_id: str, games_dir: Path = GAMES_DIR) -> Path:
     """Path of games/<game_id>.json. Raises ConfigError, naming the known ids, if missing."""
-    path = Path(games_dir) / f"{game_id}.json"
+    path = config_file(game_id, games_dir)
     if not path.is_file():
         known = sorted(p.stem for p in Path(games_dir).glob("*.json"))
         raise ConfigError(f"no config '{path}'; known game ids: {', '.join(known) or 'none'}")

@@ -233,6 +233,14 @@ def invoke_stats(app):
     app.stats_btn.invoke()
 
 
+def stats_windows(app):
+    return [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
+
+
+def add_scenes(env):
+    shutil.copytree(SCENES, env.exe.parent / "scenes")
+
+
 def wait_for_stats(app):
     deadline = time.monotonic() + 5
     while app.stats_btn.instate(["disabled"]):
@@ -243,7 +251,7 @@ def wait_for_stats(app):
 
 
 def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, capsys):
-    shutil.copytree(SCENES, env.exe.parent / "scenes")
+    add_scenes(env)
     app = make_app(two_games[::-1])
     app.game_box.current(1)
     app.game_box.event_generate("<<ComboboxSelected>>")
@@ -253,7 +261,7 @@ def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, 
     invoke_stats(app)
     wait_for_stats(app)
     assert not app.calls
-    (window,) = [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
+    (window,) = stats_windows(app)
     (text,) = [w for w in window.winfo_children() if isinstance(w, tk.Text)]
     assert text.get("1.0", "end-1c") == expected
     assert text.cget("state") == "disabled"
@@ -270,7 +278,7 @@ def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, 
 def test_stats_build_keeps_tk_responsive_and_reports_original_game(
     env, make_app, two_games, monkeypatch
 ):
-    shutil.copytree(SCENES, env.exe.parent / "scenes")
+    add_scenes(env)
     app = make_app(two_games)
     started = threading.Event()
     release = threading.Event()
@@ -291,13 +299,13 @@ def test_stats_build_keeps_tk_responsive_and_reports_original_game(
         assert app.game.id == "other"
         assert env.game.name in app.status.cget("text")
         assert app.stats_btn.instate(["disabled"])
-        assert not any(isinstance(w, tk.Toplevel) for w in app.root.winfo_children())
+        assert not stats_windows(app)
     finally:
         release.set()
         wait_for_stats(app)
 
     assert not app.calls
-    (window,) = [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
+    (window,) = stats_windows(app)
     assert env.game.name in window.title()
 
 
@@ -309,8 +317,25 @@ def test_stats_missing_scenes_shows_error_on_main_thread(app):
     ((thread, message),) = errors
     assert thread is threading.main_thread()
     assert "no ChoiceScript scenes found" in message
+    assert "Traceback" not in message
     assert app.status.cget("text") == ""
-    assert not any(isinstance(w, tk.Toplevel) for w in app.root.winfo_children())
+    assert not stats_windows(app)
+
+
+def test_stats_bug_shows_its_traceback(env, app, monkeypatch, capsys):
+    add_scenes(env)
+
+    def broken(inputs):
+        raise ZeroDivisionError("a bug")
+
+    monkeypatch.setattr(statcli, "build_report", broken)
+    invoke_stats(app)
+    wait_for_stats(app)
+    ((kind, title, message),) = app.calls
+    assert kind == "error" and env.game.name in title
+    assert "Traceback" in message and "ZeroDivisionError: a bug" in message
+    assert "ZeroDivisionError: a bug" in capsys.readouterr().err
+    assert not stats_windows(app)
 
 
 def test_open_save_file(env, app):

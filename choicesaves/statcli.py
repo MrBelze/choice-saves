@@ -111,7 +111,7 @@ def game_inputs(cfg: GameConfig, games_dir: Path) -> Inputs:
         main_slot=cfg.main_save,
         other_slot=cfg.other_saves[0] if cfg.other_saves else None,
         config=cfg,
-        config_path=games_dir / f"{cfg.id}.json",
+        config_path=config_mod.config_file(cfg.id, games_dir),
         import_from=cfg.imports_from,
         games_dir=games_dir,
     )
@@ -120,7 +120,7 @@ def game_inputs(cfg: GameConfig, games_dir: Path) -> Inputs:
 def resolve(args: argparse.Namespace) -> Inputs:
     if args.game_id:
         cfg = load_game(config_path(args.game_id, args.games_dir))
-        defaults = game_inputs(cfg, Path(args.games_dir))
+        defaults = game_inputs(cfg, args.games_dir)
         return replace(
             defaults,
             install=_path(args.game_dir) or defaults.install,
@@ -145,7 +145,7 @@ def resolve(args: argparse.Namespace) -> Inputs:
         config=None,
         config_path=None,
         import_from=args.import_from,
-        games_dir=Path(args.games_dir),
+        games_dir=args.games_dir,
     )
 
 
@@ -508,11 +508,20 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
+# Errors that come from the user's input or the game's files, not from a bug
+REPORT_ERRORS = (StatsError, ConfigError, GameFilesError, ChoiceScriptError)
+
+
+def report_text(inputs: Inputs) -> str:
+    """The report as `choice-saves stats <game id>` prints it with no other options."""
+    return format_report(build_report(inputs))
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
         report = build_report(resolve(args))
-    except (StatsError, ConfigError, GameFilesError, ChoiceScriptError) as e:
+    except REPORT_ERRORS as e:
         print(f"choice-saves stats: {e}", file=sys.stderr)
         return 1
     if args.draft:

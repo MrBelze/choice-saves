@@ -230,10 +230,10 @@ House style:
 * milestone: M21
 * recommended_model: Claude Code / Opus
 * depends_on: [T61, T62]
-* status: pending
+* status: in_progress
 * completed_on: none
 * blocked_reason: none
-* updated_on: 2026-12-12
+* updated_on: 2026-12-13
 * goal: M21's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M21 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M21 branch or recorded as a deferred item.
@@ -272,6 +272,12 @@ House style:
 * reason: No real NW.js ChoiceScript build was available for T59, so the `package.nw` reader is tested only on hand-made zips and folders.
 * revisit_after: A ChoiceScript game packaged with NW.js is installed here, or someone reports one the stats tool cannot read.
 * notes: The method is in docs/evidence/T59-real-builds.md (NW.js build).
+
+### D06 — Command-line hints in the Stats window
+* status: deferred
+* reason: The Stats window shows the command's text, so lines such as "none given (--save-dir)" and "--all shows text and true/false" name options a window user cannot set.
+* revisit_after: The window gets its own options, or a user asks what those hints mean.
+* notes: Found in T63; the report text must stay the same as the command's (T61), so a fix needs a hint style for format_report.
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
