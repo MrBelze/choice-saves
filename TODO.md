@@ -94,7 +94,7 @@ House style:
 * milestone: M23
 * recommended_model: Claude Code / Opus
 * depends_on: [T65, T66]
-* status: pending
+* status: in_progress
 * completed_on: none
 * blocked_reason: none
 * updated_on: 2026-12-13
@@ -199,15 +199,15 @@ House style:
 * revisit_after: The window gets its own options, or a user asks what those hints mean.
 * notes: carried from v1.1; earlier notes at v1.1-archive. The report text must stay the same as the command's, so a fix needs a hint style for format_report.
 
-### D07 — Jump back to startup sums every scene
+### D07 — Checkpoint scene jumps sum every scene
 * status: deferred
-* reason: A `*goto_scene startup` from a later scene, such as the "Return to the starting menu" option in Lords of Infinity's `premade`, counts as a loop, so the stats tool sums every scene and its counter limits come out far too high.
-* revisit_after: The stats tool is next worked on, or a new config needs counter limits from a game with such a jump.
-* notes: Found while planning T65; percent stats still come out 0 to 100.
+* reason: Every Lords of Infinity chapter jumps back to the `savegame` checkpoint scene, which the walk counts as a loop, so the stats tool sums every scene and its counter limits come out far too high.
+* revisit_after: The stats tool is next worked on, or a new config needs counter limits from a game with a checkpoint scene.
+* notes: Found while planning T65; percent stats still come out 0 to 100. The T67 review found 35 back jumps (32 to `savegame`, 3 to `startup`), so skipping jumps to `startup` alone would not help; see docs/planning/stat-tool.md (Known gaps).
 
 ### D08 — Automatic backups while the game runs
 * status: done
-* reason: A choice made by mistake can only be undone from the last manual backup; an `auto` backup kind taken while the game runs, keeping only the newest N, would allow undoing recent pages, but v1.2 only adds Lords of Infinity.
+* reason: A choice made by mistake can only be undone from the last manual backup; an `auto` backup kind taken while the game runs, keeping only the newest N, would allow undoing recent pages.
 * revisit_after: The next version is planned, or the user loses progress to a choice they wanted to undo.
 * notes: Promoted to M24 (T70, T71); its copy rules are in T70's notes.
 

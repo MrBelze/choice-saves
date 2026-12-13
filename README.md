@@ -169,7 +169,7 @@ A sequel can start from a save imported from the earlier game. Set `"imports_fro
 - Expressions, computed `*set` targets, arrays and `*params` are not followed. Computed targets are listed under **Warnings**.
 - Guards are only recognized as comparisons of the stat with a literal number: `stat > n`, `stat >= n` or `stat = n` joined by `and`, or, in an `*elseif` or `*else`, an earlier `stat < n`, `stat <= n` or `stat != n` joined by `or`. Inside a `*gosub` subroutine called from a loop they are left out.
 - A guard's floor counts the decreases that can run after the guard in its block, but not decreases in a `*gosub` called there or repeated by a `*goto` back inside the block.
-- A `*goto_scene startup` from a later scene, such as the "Return to the starting menu" option in Lords of Infinity's character creation, counts as a loop. The walk then sums every scene, so counter limits come out far too high. `games/lordsofinfinity.json` sets those limits by hand.
+- A scene jump back to an earlier scene counts as a loop, and the walk then sums every scene after `startup`, so counter limits come out far too high. The report names only the first such jump. Lords of Infinity has 35, mostly chapters returning to its checkpoint scene `savegame`, so `games/lordsofinfinity.json` sets those limits by hand.
 - The tool reads Electron `app.asar` builds, NW.js `package.nw` zips and folders, plain scene folders and single-file HTML builds with an embedded `allScenes` JSON object. For separate scene files, it uses `.txt.json` when the corresponding `.txt` is missing.
 
 ## Configuration

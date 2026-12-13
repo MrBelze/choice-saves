@@ -270,7 +270,7 @@ Game-level warnings cover computed `*set` and `*goto_scene` targets and missing 
 - In the best path through a scene, guards inside a `*gosub` subroutine called from inside a loop are left out. When the subroutine can lower the stat, the loop is unbounded and the scene is summed instead.
 - Guards are found only in comparisons of the stat with a literal number, as `and` parts of a condition that holds or `or` parts of an earlier condition in the chain that does not. `not(…)` is not read.
 - When a guard's floor counts the subtracts before it (T52), a `*gosub` inside the guarded block and a `*goto` back to an earlier line of the block are not followed, so the floor can be higher than the game allows.
-- A jump back to `startup` from a menu, such as `*goto_scene startup` in Lords of Infinity's `premade`, makes every later scene summed (see Walking the scenes), so counter limits come out far too high. Deferred as D07 (Jump back to startup sums every scene).
+- A checkpoint scene that every chapter jumps back to makes every later scene summed (see Walking the scenes), so counter limits come out far too high. Lords of Infinity has 35 back jumps: 32 from the chapters to `savegame`, which sends the player on to the next chapter or back to the start of the previous one with the stats it saved, and 3 to `startup`, from character creation and a bad ending. The report names only the first, `premade:405`. Skipping jumps to `startup` would not help; the walk would have to treat `savegame` as a checkpoint instead of a loop. Deferred as D07 (Checkpoint scene jumps sum every scene).
 
 ## Sample output
 

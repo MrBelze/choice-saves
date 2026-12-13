@@ -14,7 +14,7 @@ Date: 2026-12-13. Claude Code / Opus. Game build: Steam app 2169120, build id 21
 
 ## Stats tool on this game
 
-`./choice-saves stats lordsofinfinity` reads 42 scenes from `resources/app.asar` (37 played). `premade:405` is the "Return to the starting menu" option, `*goto_scene startup`. The walk counts that jump as a loop. So every scene after `startup` is summed. For a fairmath stat this still gives 0 to 100. For a counter, it adds the steps of every scene and every choice option, for example wealth −144,655 to 2,544,325. D07 (Jump back to startup sums every scene) records the gap.
+`./choice-saves stats lordsofinfinity` reads 42 scenes from `resources/app.asar` (37 played). The report names `premade:405`, the "Return to the starting menu" option (`*goto_scene startup`), as the loop. The T67 review (Review M23 changes) found it is only the first of 35 back jumps: 32 go from the chapters to the checkpoint scene `savegame`. So every scene after `startup` is summed. For a fairmath stat this still gives 0 to 100. For a counter, it adds the steps of every scene and every choice option, for example wealth −144,655 to 2,544,325. D07 (Checkpoint scene jumps sum every scene) records the gap.
 
 ## Limits
 
