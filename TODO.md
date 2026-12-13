@@ -94,8 +94,8 @@ House style:
 * milestone: M23
 * recommended_model: Claude Code / Opus
 * depends_on: [T65, T66]
-* status: in_progress
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
 * updated_on: 2026-12-13
 * goal: M23's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
