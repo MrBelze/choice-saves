@@ -1,8 +1,7 @@
 import json
-import zipfile
 
 import pytest
-from conftest import make_asar, tree_snapshot
+from conftest import make_asar, make_zip, tree_snapshot
 
 from choicesaves.gamefiles import MAX_DEPTH, GameFilesError, load_scenes
 
@@ -24,8 +23,13 @@ def write_folder(folder, scenes):
 
 
 def write_html(path, scenes):
+    """A page laid out as ChoiceScript's compile.js writes it, from scene texts."""
+    objects = {n: {"crc": 1, "lines": t.split("\n"), "labels": {}} for n, t in scenes.items()}
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        f"<script>var allScenes = {json.dumps(scenes)}; startGame();</script>", encoding="utf-8"
+        "<html><head><title>Test</title><script>allScenes = "
+        f"{json.dumps(objects)}</script><script>var x = 1;</script></head></html>",
+        encoding="utf-8",
     )
 
 
@@ -42,10 +46,7 @@ def test_same_scenes_from_archives_folders_and_compiled_files(tmp_path):
     write_folder(folder_game / "resources/app/deploy/scenes", SCENES)
     # NW.js, packed and unpacked
     packed = tmp_path / "packed"
-    packed.mkdir()
-    with zipfile.ZipFile(packed / "package.nw", "w", zipfile.ZIP_DEFLATED) as archive:
-        for name, text in SCENES.items():
-            archive.writestr(f"web/scenes/{name}.txt", text)
+    make_zip(packed / "package.nw", {f"web/scenes/{n}.txt": t for n, t in SCENES.items()})
     unpacked = tmp_path / "unpacked"
     write_folder(unpacked / "package.nw/web/scenes", SCENES)
     # compiled .txt.json files only
@@ -54,9 +55,12 @@ def test_same_scenes_from_archives_folders_and_compiled_files(tmp_path):
     scenes_dir.mkdir(parents=True)
     for name, text in SCENES.items():
         (scenes_dir / f"{name}.txt.json").write_bytes(compiled(text))
+    # one compiled HTML page
+    html_game = tmp_path / "html"
+    write_html(html_game / "story.html", SCENES)
 
     results = {}
-    for game in (asar_game, folder_game, packed, unpacked, json_game):
+    for game in (asar_game, folder_game, packed, unpacked, json_game, html_game):
         before = tree_snapshot(game)
         results[game.name] = load_scenes(game)
         assert tree_snapshot(game) == before
@@ -70,38 +74,30 @@ def test_same_scenes_from_archives_folders_and_compiled_files(tmp_path):
     assert "package.nw" in results["packed"].description
     assert results["unpacked"].description == str(unpacked / "package.nw/web/scenes")
     assert results["json"].compiled == tuple(sorted(SCENES))
+    assert results["html"].description == str(html_game / "story.html")
+    assert results["html"].compiled == ()
 
 
-def test_html_matches_plain_scenes_and_preserves_escaped_text(tmp_path):
+def test_html_preserves_escaped_text(tmp_path):
     scenes = {**SCENES, "extra": 'She said "}; café".\nA literal \\n\n'}
-    write_folder(tmp_path / "plain", scenes)
-    game = tmp_path / "html"
-    game.mkdir()
-    write_html(
-        game / "story.html", {name: {"lines": text.split("\n")} for name, text in scenes.items()}
-    )
-
-    before = tree_snapshot(game)
-    source = load_scenes(game)
-    assert tree_snapshot(game) == before
-    assert source.scenes == load_scenes(tmp_path / "plain").scenes
-    assert list(source.scenes) == sorted(scenes)
-    assert source.compiled == ()
-    assert "story.html" in source.description
+    write_html(tmp_path / "story.html", scenes)
+    assert load_scenes(tmp_path).scenes == scenes
 
 
 def test_html_skips_unrelated_pages_and_objects_without_startup(tmp_path):
-    (tmp_path / "about.html").write_text("<p>About the game</p>", encoding="utf-8")
-    write_html(tmp_path / "demo.html", {"other": {"lines": ["unused"]}})
-    (tmp_path / "story.html").write_text(
-        '<script>allScenes = {"startup":{"lines":["play"]}}</script>', encoding="utf-8"
+    (tmp_path / "about.html").write_text("<p>About allScenes</p>", encoding="utf-8")
+    write_html(tmp_path / "demo.html", {"other": "unused"})
+    # another tool's layout: a declared variable after other code, in a script with attributes
+    (tmp_path / "story.htm").write_bytes(
+        b'<script type="text/javascript">var a = 1;\nvar allScenes = '
+        b'{"startup":{"lines":["play"]}}; start();</script><p>caf\xe9</p>'
     )
     assert load_scenes(tmp_path).scenes == {"startup": "play"}
 
 
 def test_loose_scenes_win_over_html(tmp_path):
     write_folder(tmp_path / "scenes", {"startup": "loose"})
-    write_html(tmp_path / "story.html", {"startup": {"lines": ["html"]}})
+    write_html(tmp_path / "story.html", {"startup": "html"})
     assert load_scenes(tmp_path).scenes == {"startup": "loose"}
 
 
@@ -114,18 +110,25 @@ def test_html_reports_malformed_all_scenes_json(tmp_path):
 
 
 def test_html_rejects_malformed_scene_lines(tmp_path):
-    write_html(tmp_path / "story.html", {"startup": {"lines": ["start"]}, "ch1": {"lines": [1]}})
+    (tmp_path / "story.html").write_text(
+        '<script>allScenes = {"startup":{"lines":["start"]},"ch1":{"lines":[1]}}</script>',
+        encoding="utf-8",
+    )
     with pytest.raises(GameFilesError, match=r"story\.html.*ch1.*lines"):
         load_scenes(tmp_path)
 
 
 def test_package_zip_uses_shallowest_scenes_and_prefers_text(tmp_path):
-    with zipfile.ZipFile(tmp_path / "package.nw", "w") as archive:
-        archive.writestr("backup/web/scenes/startup.txt", "old")
-        archive.writestr("web/scenes/startup.txt.json", compiled("line 1\nline 2"))
-        archive.writestr("web/scenes/ch1.txt.json", b"invalid but unused")
-        archive.writestr("web/scenes/ch1.txt", "chapter")
-        archive.writestr("web/scenes/sub/other.txt", "ignored")
+    make_zip(
+        tmp_path / "package.nw",
+        {
+            "backup/web/scenes/startup.txt": "old",
+            "web/scenes/startup.txt.json": compiled("line 1\nline 2"),
+            "web/scenes/ch1.txt.json": b"invalid but unused",
+            "web/scenes/ch1.txt": "chapter",
+            "web/scenes/sub/other.txt": "ignored",
+        },
+    )
     source = load_scenes(tmp_path)
     assert source.scenes == {"startup": "line 1\nline 2", "ch1": "chapter"}
     assert source.compiled == ("startup",)
@@ -136,8 +139,7 @@ def test_package_root_wins_over_loose_scenes_but_yields_to_asar(tmp_path, packed
     write_folder(tmp_path / "scenes", {"startup": "loose"})
     package = tmp_path / "package.nw"
     if packed:
-        with zipfile.ZipFile(package, "w") as archive:
-            archive.writestr("startup.txt", "package")
+        make_zip(package, {"startup.txt": "package"})
     else:
         write_folder(package, {"startup": "package"})
     assert load_scenes(tmp_path).scenes == {"startup": "package"}
@@ -146,8 +148,7 @@ def test_package_root_wins_over_loose_scenes_but_yields_to_asar(tmp_path, packed
 
 
 def test_package_zip_without_startup_falls_back_to_loose_scenes(tmp_path):
-    with zipfile.ZipFile(tmp_path / "package.nw", "w") as archive:
-        archive.writestr("scenes/ch1.txt", "incomplete")
+    make_zip(tmp_path / "package.nw", {"scenes/ch1.txt": "incomplete"})
     write_folder(tmp_path / "scenes", {"startup": "loose"})
     assert load_scenes(tmp_path).scenes == {"startup": "loose"}
 
@@ -157,6 +158,25 @@ def test_broken_package_zip_is_reported(tmp_path):
     write_folder(tmp_path / "scenes", {"startup": "loose"})
     with pytest.raises(GameFilesError, match=r"package\.nw"):
         load_scenes(tmp_path)
+
+
+def test_damaged_zip_entry_names_the_scene(tmp_path):
+    package = make_zip(tmp_path / "package.nw", {"scenes/startup.txt": "x" * 200})
+    data = bytearray(package.read_bytes())
+    data[data.index(b"startup.txt") + len("startup.txt") + 2] ^= 0xFF  # inside the entry's data
+    package.write_bytes(bytes(data))
+    with pytest.raises(GameFilesError, match=r"package\.nw \(scenes/\): startup: cannot read"):
+        load_scenes(tmp_path)
+
+
+def test_asar_scenes_at_its_root(tmp_path):
+    make_asar(
+        tmp_path / "resources/app.asar",
+        {"startup.txt": b"root", "ch1.txt": b"c", "main.js": b"x", "scenes/startup.txt": b"deeper"},
+    )
+    source = load_scenes(tmp_path)
+    assert source.scenes == {"ch1": "c", "startup": "root"}
+    assert source.description == str(tmp_path / "resources/app.asar")
 
 
 def test_asar_mixes_txt_and_compiled_and_skips_other_files(tmp_path):

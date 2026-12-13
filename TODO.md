@@ -188,10 +188,10 @@ House style:
 * milestone: M20
 * recommended_model: Claude Code / Opus
 * depends_on: [T57, T58, T59]
-* status: pending
+* status: in_progress
 * completed_on: none
 * blocked_reason: none
-* updated_on: 2026-12-12
+* updated_on: 2026-12-13
 * goal: M20's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M20 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M20 branch or recorded as a deferred item.

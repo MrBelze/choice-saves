@@ -2,17 +2,17 @@
 
 Places tried, in order; the first with a startup scene wins:
 
-1. resources/app.asar (Electron builds): every entry in a folder named
-   "scenes", e.g. deploy/scenes/startup.txt.
-2. package.nw (NW.js builds): a zip or folder with scenes at its root
-   or in a folder named "scenes".
-3. A folder holding startup.txt (or startup.txt.json): the install folder
-   itself, or any folder named "scenes" at most MAX_DEPTH levels below it.
-   Symlinked folders are not followed.
-4. An HTML file in the install folder with an inline allScenes object.
+1. resources/app.asar (Electron builds).
+2. package.nw (NW.js builds), a zip or a folder.
+3. The install folder.
+4. An HTML file in the install folder with an inline allScenes object, as
+   ChoiceScript's compile.js writes it.
 
-Scenes are found by listing, never by name. A scene with only a compiled
-.txt.json file is read from its "lines" list. Files are only read.
+In an archive or folder, scenes sit at its root or in a folder named "scenes";
+the shallowest place with a startup scene wins. On disk the search goes at most
+MAX_DEPTH levels down and does not follow symlinked folders. Scenes are found
+by listing, never by name. A scene with only a compiled .txt.json file is read
+from its "lines" list. Files are only read, and no script in a page is run.
 """
 
 from __future__ import annotations
@@ -24,7 +24,6 @@ import zipfile
 import zlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from html.parser import HTMLParser
 from pathlib import Path
 
 from .asar import AsarError, read_file, read_index
@@ -32,6 +31,16 @@ from .asar import AsarError, read_file, read_index
 MAX_DEPTH = 6
 _TXT = ".txt"
 _COMPILED = ".txt.json"
+# What zipfile raises for a damaged or unreadable entry: a bad header or CRC
+# (BadZipFile), cut-off data (EOFError), bad deflate data (zlib.error), and an
+# encrypted entry or an unknown compression method (RuntimeError, which
+# includes NotImplementedError).
+_ZIP_ERRORS = (zipfile.BadZipFile, EOFError, zlib.error, RuntimeError)
+_READ_ERRORS = (OSError, AsarError, *_ZIP_ERRORS)
+_SCRIPT = re.compile(rb"<script\b[^>]*>(.*?)</script", re.S | re.I)
+# compile.js writes "<script>allScenes = {...}</script>"; a declared variable is allowed too
+_ASSIGNMENT = re.compile(r"(?:^|[;\n])\s*(?:(?:var|let|const)\s+|window\.)?allScenes\s*=\s*(?=\{)")
+_JSON = json.JSONDecoder()
 
 
 class GameFilesError(ValueError):
@@ -42,11 +51,12 @@ class GameFilesError(ValueError):
 class GameSource:
     description: str  # where the scenes came from, for the report
     scenes: dict[str, str]  # scene name without .txt -> text, sorted by name
-    compiled: tuple[str, ...] = ()  # scenes read from .txt.json because .txt is missing
+    # scenes read from .txt.json because .txt is missing; empty for an HTML build
+    compiled: tuple[str, ...] = ()
 
 
-# scene name -> {".txt" or ".txt.json": function returning the file's bytes}
-_Files = dict[str, dict[str, Callable[[], bytes]]]
+# scene name -> {".txt" or ".txt.json": what the read function takes for that file}
+_Files = dict[str, dict[str, object]]
 
 
 def load_scenes(install_dir: Path) -> GameSource:
@@ -54,94 +64,86 @@ def load_scenes(install_dir: Path) -> GameSource:
     if not install_dir.is_dir():
         raise GameFilesError(f"{install_dir}: folder not found")
     tried: list[str] = []
-
-    asar = install_dir / "resources" / "app.asar"
-    if asar.is_file():
-        source = _from_asar(asar)
-        if source is not None:
-            return source
-        tried.append(f"{asar}: no 'scenes' folder with a startup scene")
-    else:
-        tried.append(f"{asar}: not found")
-
-    package = install_dir / "package.nw"
-    if package.is_file():
-        source = _from_zip(package)
-        if source is not None:
-            return source
-        tried.append(f"{package}: no startup scene")
-    elif package.is_dir() and not package.is_symlink():
-        folder = _find_scenes_dir(package)
-        if folder is not None:
-            return _from_folder(folder)
-        tried.append(f"{package}: no startup scene within {MAX_DEPTH} levels")
-    else:
-        tried.append(f"{package}: not found")
-
-    folder = _find_scenes_dir(install_dir)
-    if folder is not None:
-        return _from_folder(folder)
-    tried.append(
-        f"{install_dir}: no folder named 'scenes' with startup.txt within {MAX_DEPTH} levels"
-    )
-
-    source = _from_html(install_dir)
-    if source is not None:
-        return source
-    tried.append(f"{install_dir}: no HTML file with a startup scene in allScenes")
+    for find in (_from_asar, _from_package, _from_tree, _from_html):
+        found = find(install_dir)
+        if isinstance(found, GameSource):
+            return found
+        tried.append(found)
     raise GameFilesError("no ChoiceScript scenes found:\n  " + "\n  ".join(tried))
 
 
-def _from_html(install_dir: Path) -> GameSource | None:
+# Each _from_* function returns the scenes, or why it found none.
+
+
+def _from_asar(install_dir: Path) -> GameSource | str:
+    asar = install_dir / "resources" / "app.asar"
+    if not asar.is_file():
+        return f"{asar}: not found"
     try:
-        for path in sorted(install_dir.iterdir()):
-            if path.suffix.lower() not in {".html", ".htm"} or not path.is_file():
+        index = read_index(asar)
+    except AsarError as e:
+        raise GameFilesError(str(e)) from e
+    found = _from_archive(asar, index, lambda name: read_file(asar, index[name]))
+    return found or f"{asar}: no startup scene at its root or in a 'scenes' folder"
+
+
+def _from_package(install_dir: Path) -> GameSource | str:
+    package = install_dir / "package.nw"
+    if package.is_dir() and not package.is_symlink():
+        return _from_tree(package)
+    if not package.is_file():
+        return f"{package}: not found"
+    try:
+        with zipfile.ZipFile(package) as archive:
+            found = _from_archive(package, archive.namelist(), archive.read)
+    except (OSError, *_ZIP_ERRORS) as e:
+        raise GameFilesError(f"{package}: cannot read zip: {e}") from e
+    return found or f"{package}: no startup scene at its root or in a 'scenes' folder"
+
+
+def _from_tree(root: Path) -> GameSource | str:
+    folder = _find_scenes_dir(root)
+    if folder is None:
+        return f"{root}: no startup scene in it or in a 'scenes' folder within {MAX_DEPTH} levels"
+    return _from_folder(folder)
+
+
+def _from_html(install_dir: Path) -> GameSource | str:
+    try:
+        for page in sorted(install_dir.iterdir()):
+            if page.suffix.lower() not in (".html", ".htm") or not page.is_file():
                 continue
-            data = path.read_bytes()
-            if b"allScenes" not in data:
-                continue
-            parser = _SceneParser(path)
-            parser.feed(_decode(data, str(path)))
-            parser.close()
-            if parser.source is not None:
-                return parser.source
+            data = page.read_bytes()
+            found = _html_scenes(page, data) if b"allScenes" in data else None
+            if found is not None:
+                return found
     except OSError as e:
         raise GameFilesError(f"{install_dir}: cannot read HTML: {e}") from e
-    return None
+    return f"{install_dir}: no HTML file with a startup scene in allScenes"
 
 
-class _SceneParser(HTMLParser):
-    """Read the compiler's inline assignment without executing game scripts."""
-
-    _assignment = re.compile(r"(?:^|;)\s*(?:(?:var|let|const)\s+|window\.)?allScenes\s*=\s*(?=\{)")
-
-    def __init__(self, path: Path):
-        super().__init__()
-        self.path = path
-        self.in_script = False
-        self.source: GameSource | None = None
-
-    def handle_starttag(self, tag, attrs):
-        self.in_script = tag == "script"
-
-    def handle_endtag(self, tag):
-        self.in_script = False
-
-    def handle_data(self, data):
-        if not self.in_script or self.source is not None:
-            return
-        for match in self._assignment.finditer(data):
+def _html_scenes(page: Path, data: bytes) -> GameSource | None:
+    """Scenes from the first allScenes object with a startup scene in an inline
+    script of the page. Only that script is decoded."""
+    for script in _SCRIPT.finditer(data):
+        body = script.group(1)
+        if b"allScenes" not in body:
+            continue
+        text = _decode(body, str(page))
+        for match in _ASSIGNMENT.finditer(text):
             try:
-                scenes, _ = json.JSONDecoder().raw_decode(data, match.end())
+                scenes, _ = _JSON.raw_decode(text, match.end())
             except json.JSONDecodeError as e:
-                raise GameFilesError(f"{self.path}: invalid allScenes JSON: {e}") from e
-            if "startup" in scenes:
-                texts = {
-                    name: _scene_lines(scenes[name], f"{self.path}: {name}")
-                    for name in sorted(scenes)
-                }
-                self.source = GameSource(str(self.path), texts)
-                return
+                raise GameFilesError(f"{page}: invalid allScenes JSON: {e}") from e
+            if isinstance(scenes, dict) and "startup" in scenes:
+                return GameSource(
+                    str(page),
+                    {
+                        name: _scene_lines(scenes[name], f"{page}: {name}")
+                        for name in sorted(scenes)
+                    },
+                )
+    return None
 
 
 def _split_name(file_name: str) -> tuple[str, str] | None:
@@ -152,41 +154,24 @@ def _split_name(file_name: str) -> tuple[str, str] | None:
     return None
 
 
-def _from_asar(asar: Path) -> GameSource | None:
-    try:
-        index = read_index(asar)
-    except AsarError as e:
-        raise GameFilesError(str(e)) from e
-    return _from_archive(asar, index, lambda name: read_file(asar, index[name]))
-
-
-def _from_zip(package: Path) -> GameSource | None:
-    try:
-        with zipfile.ZipFile(package) as archive:
-            return _from_archive(package, archive.namelist(), archive.read, allow_root=True)
-    except (zipfile.BadZipFile, OSError, EOFError, RuntimeError, zlib.error) as e:
-        raise GameFilesError(f"{package}: cannot read zip: {e}") from e
-
-
 def _from_archive(
-    path: Path, names: Iterable[str], read: Callable[[str], bytes], *, allow_root: bool = False
+    path: Path, names: Iterable[str], read: Callable[[str], bytes]
 ) -> GameSource | None:
-    """Read only the selected scene files, while the archive is still open."""
+    """Scenes at the archive's root or in its shallowest 'scenes' folder holding a
+    startup scene. Only those files are read, while the archive is still open."""
     groups: dict[str, _Files] = {}
     for inner in names:
         folder, _, file_name = inner.rpartition("/")
-        if folder.rpartition("/")[2] != "scenes" and not (allow_root and not folder):
-            continue
         split = _split_name(file_name)
-        if split is None:
+        if split is None or (folder and folder.rpartition("/")[2] != "scenes"):
             continue
         name, suffix = split
-        groups.setdefault(folder, {}).setdefault(name, {})[suffix] = lambda inner=inner: read(inner)
+        groups.setdefault(folder, {}).setdefault(name, {})[suffix] = inner
     with_startup = [folder for folder, files in groups.items() if "startup" in files]
     if not with_startup:
         return None
-    folder = min(with_startup, key=lambda f: (f.count("/"), f))
-    return _build(groups[folder], f"{path} ({folder}/)" if folder else str(path))
+    folder = min(with_startup, key=lambda f: (f.count("/"), f))  # the root "" sorts first
+    return _build(groups[folder], read, f"{path} ({folder}/)" if folder else str(path))
 
 
 def _has_startup(folder: Path) -> bool:
@@ -194,7 +179,7 @@ def _has_startup(folder: Path) -> bool:
 
 
 def _find_scenes_dir(root: Path) -> Path | None:
-    """The install folder or the shallowest 'scenes' folder holding a startup scene."""
+    """`root` or its shallowest 'scenes' folder holding a startup scene."""
     level = [root]
     for depth in range(MAX_DEPTH + 1):
         found = [d for d in level if (d == root or d.name == "scenes") and _has_startup(d)]
@@ -221,23 +206,23 @@ def _from_folder(folder: Path) -> GameSource:
             if split is None or not e.is_file():
                 continue
             name, suffix = split
-            files.setdefault(name, {})[suffix] = lambda p=Path(e.path): p.read_bytes()
-    return _build(files, str(folder))
+            files.setdefault(name, {})[suffix] = Path(e.path)
+    return _build(files, Path.read_bytes, str(folder))
 
 
-def _build(files: _Files, description: str) -> GameSource:
+def _build(files: _Files, read: Callable, description: str) -> GameSource:
     scenes: dict[str, str] = {}
     compiled: list[str] = []
     for name in sorted(files):
-        readers = files[name]
+        found = files[name]
         where = f"{description}: {name}"
         try:
-            if _TXT in readers:
-                scenes[name] = _decode(readers[_TXT](), where + _TXT)
+            if _TXT in found:
+                scenes[name] = _decode(read(found[_TXT]), where + _TXT)
             else:
-                scenes[name] = _compiled_text(readers[_COMPILED](), where + _COMPILED)
+                scenes[name] = _compiled_text(read(found[_COMPILED]), where + _COMPILED)
                 compiled.append(name)
-        except (OSError, AsarError) as e:
+        except _READ_ERRORS as e:
             raise GameFilesError(f"{where}: cannot read: {e}") from e
     return GameSource(description=description, scenes=scenes, compiled=tuple(compiled))
 

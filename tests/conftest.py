@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import struct
+import zipfile
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -158,4 +159,13 @@ def make_asar(
         folder(parts[:-1])[parts[-1]] = {"link": target}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(asar_bytes(index, bytes(data)))
+    return path
+
+
+def make_zip(path: Path, files: dict[str, str | bytes]) -> Path:
+    """Write a small zip archive, such as an NW.js package.nw."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for inner, content in files.items():
+            archive.writestr(inner, content)
     return path
