@@ -91,7 +91,7 @@ For a game without a config, give its install folder and, for save values, its s
 
 `<account id>` is the folder under `~/.local/share/Steam/userdata/` named after your Steam account.
 
-The tool finds the scenes inside `resources/app.asar` (Electron builds) or in a `scenes` folder, and the save files by the one `<prefix>state` file in the save folder. If there is more than one such file, add `--prefix`, for example `--prefix storePSbloodmoneyPS`. With a config, `--game-dir` and `--save-dir` override its folders, so `--save-dir ~/.local/share/choice-saves/<game id>/<backup>/remote` reads a backup instead of the live save.
+The tool looks for scenes in `resources/app.asar` (Electron), then `package.nw` (an NW.js zip or folder), then a plain scenes folder. It reads zip entries without extracting them. It finds the save files by the one `<prefix>state` file in the save folder. If there is more than one such file, add `--prefix`, for example `--prefix storePSbloodmoneyPS`. With a config, `--game-dir` and `--save-dir` override its folders, so `--save-dir ~/.local/share/choice-saves/<game id>/<backup>/remote` reads a backup instead of the live save.
 
 To see a few stats and how their limits were found:
 
@@ -164,7 +164,7 @@ A sequel can start from a save imported from the earlier game. Set `"imports_fro
 - Expressions, computed `*set` targets, arrays and `*params` are not followed. Computed targets are listed under **Warnings**.
 - Guards are only recognized as comparisons of the stat with a literal number: `stat > n`, `stat >= n` or `stat = n` joined by `and`, or, in an `*elseif` or `*else`, an earlier `stat < n`, `stat <= n` or `stat != n` joined by `or`. Inside a `*gosub` subroutine called from a loop they are left out.
 - A guard's floor counts the decreases that can run after the guard in its block, but not decreases in a `*gosub` called there or repeated by a `*goto` back inside the block.
-- Only Electron `app.asar` builds, plain scene folders and compiled `.txt.json` scenes can be read.
+- The tool reads Electron `app.asar` builds, NW.js `package.nw` zips and folders, and plain scene folders. It uses compiled `.txt.json` scenes when the corresponding `.txt` is missing.
 
 ## Configuration
 

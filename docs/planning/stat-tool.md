@@ -65,9 +65,11 @@ Tests never use real game files or saves. Local copies for comparison go in the 
 
 `load_scenes(install_dir)` tries these in order and uses the first that has a `startup` scene:
 
-1. `resources/app.asar`: every entry matching `*/scenes/*.txt`.
-2. A folder that holds `startup.txt` or `startup.txt.json`: the install folder itself, or a folder named `scenes` at most 6 levels below it. Symlinked folders are not followed, and the shallowest match wins.
-3. For each scene that has a `.txt.json` but no `.txt`, the `"lines"` list of the `.txt.json`.
+1. Electron builds use the shallowest `scenes` folder in `resources/app.asar`.
+2. NW.js builds use `package.nw` in the install folder. The tool checks the package root, then the shallowest `scenes` folder inside it. It reads zip entries directly with `zipfile`. An unpacked `package.nw` folder follows the same depth and symlink rules as a plain folder.
+3. Plain builds use the install folder itself or the shallowest `scenes` folder below it.
+
+On disk the search goes at most 6 levels below each root and skips symlinked folders. In every build, `.txt` wins over `.txt.json`. For a compiled-only scene, including `startup`, the tool reads the JSON `"lines"` list.
 
 Scenes are found by listing, never by name, because scene names differ per game (`chapterfive.txt`, `1-casimira.txt`). If no `startup` scene is found, the error lists every place that was tried.
 
@@ -262,7 +264,7 @@ Game-level warnings cover computed `*set` and `*goto_scene` targets and missing 
 - Save import (`*restore_game` and the save scenes of earlier books) is not followed, by design. An imported save counts only when `imports_from` or `--import-from` names the earlier game (T40).
 - Fairmath with a computed amount is assumed to stay in 0-100.
 - Numbers declared as quoted strings count as text.
-- Only Electron `app.asar` files, plain scene folders and `.txt.json` files are read. NW.js `package.nw`, single-file compiled HTML (`allScenes`) and encrypted builds are not.
+- The tool cannot read single-file compiled HTML (`allScenes`) or encrypted builds.
 - On the stats screen, `${}` in labels is shown as written, definitions are ignored, and stats shown in other ways (plain text, pages chosen by `*if`) appear only when they are `*stat_chart` rows or conditions.
 - In the best path through a scene, guards inside a `*gosub` subroutine called from inside a loop are left out. When the subroutine can lower the stat, the loop is unbounded and the scene is summed instead.
 - Guards are found only in comparisons of the stat with a literal number, as `and` parts of a condition that holds or `or` parts of an earlier condition in the chain that does not. `not(…)` is not read.

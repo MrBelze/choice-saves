@@ -4,7 +4,9 @@ Places tried, in order; the first with a startup scene wins:
 
 1. resources/app.asar (Electron builds): every entry in a folder named
    "scenes", e.g. deploy/scenes/startup.txt.
-2. A folder holding startup.txt (or startup.txt.json): the install folder
+2. package.nw (NW.js builds): a zip or folder with scenes at its root
+   or in a folder named "scenes".
+3. A folder holding startup.txt (or startup.txt.json): the install folder
    itself, or any folder named "scenes" at most MAX_DEPTH levels below it.
    Symlinked folders are not followed.
 
@@ -16,7 +18,9 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable
+import zipfile
+import zlib
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -57,6 +61,20 @@ def load_scenes(install_dir: Path) -> GameSource:
     else:
         tried.append(f"{asar}: not found")
 
+    package = install_dir / "package.nw"
+    if package.is_file():
+        source = _from_zip(package)
+        if source is not None:
+            return source
+        tried.append(f"{package}: no startup scene")
+    elif package.is_dir() and not package.is_symlink():
+        folder = _find_scenes_dir(package)
+        if folder is not None:
+            return _from_folder(folder)
+        tried.append(f"{package}: no startup scene within {MAX_DEPTH} levels")
+    else:
+        tried.append(f"{package}: not found")
+
     folder = _find_scenes_dir(install_dir)
     if folder is not None:
         return _from_folder(folder)
@@ -79,23 +97,36 @@ def _from_asar(asar: Path) -> GameSource | None:
         index = read_index(asar)
     except AsarError as e:
         raise GameFilesError(str(e)) from e
+    return _from_archive(asar, index, lambda name: read_file(asar, index[name]))
+
+
+def _from_zip(package: Path) -> GameSource | None:
+    try:
+        with zipfile.ZipFile(package) as archive:
+            return _from_archive(package, archive.namelist(), archive.read, allow_root=True)
+    except (zipfile.BadZipFile, OSError, EOFError, RuntimeError, zlib.error) as e:
+        raise GameFilesError(f"{package}: cannot read zip: {e}") from e
+
+
+def _from_archive(
+    path: Path, names: Iterable[str], read: Callable[[str], bytes], *, allow_root: bool = False
+) -> GameSource | None:
+    """Read only the selected scene files, while the archive is still open."""
     groups: dict[str, _Files] = {}
-    for inner, entry in index.items():
+    for inner in names:
         folder, _, file_name = inner.rpartition("/")
-        if folder.rpartition("/")[2] != "scenes":
+        if folder.rpartition("/")[2] != "scenes" and not (allow_root and not folder):
             continue
         split = _split_name(file_name)
         if split is None:
             continue
         name, suffix = split
-        groups.setdefault(folder, {}).setdefault(name, {})[suffix] = lambda entry=entry: read_file(
-            asar, entry
-        )
+        groups.setdefault(folder, {}).setdefault(name, {})[suffix] = lambda inner=inner: read(inner)
     with_startup = [folder for folder, files in groups.items() if "startup" in files]
     if not with_startup:
         return None
     folder = min(with_startup, key=lambda f: (f.count("/"), f))
-    return _build(groups[folder], f"{asar} ({folder}/)")
+    return _build(groups[folder], f"{path} ({folder}/)" if folder else str(path))
 
 
 def _has_startup(folder: Path) -> bool:

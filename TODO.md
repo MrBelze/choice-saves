@@ -146,10 +146,10 @@ House style:
 * milestone: M20
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T56]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
-* updated_on: 2026-12-12
+* updated_on: 2026-12-13
 * goal: The stats tool cannot read a game packaged with NW.js, whose scenes sit in a `package.nw` zip archive, so it reports that no scenes were found.
 * deliverable: Scene reading from a `package.nw` zip or folder in the install folder, without writing to it, with README.md and docs/planning/stat-tool.md listing it among the builds the tool reads.
 * done_when: Tests read the same scenes from a hand-made `package.nw` zip as from the plain test scenes folder, and the zip is unchanged afterwards.
