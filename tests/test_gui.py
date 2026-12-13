@@ -1,7 +1,10 @@
 """Smoke tests that drive the real Tk window with dialogs replaced. Skipped without a display."""
 
+import gc
 import os
 import shutil
+import threading
+import time
 import tkinter as tk
 import tkinter.font as tkfont
 from dataclasses import replace
@@ -39,6 +42,7 @@ def make_app(env, tmp_path, last_game_file):
             backup_root=env.root,
             proc_root=proc,
             last_game_file=last_game_file,
+            games_dir=tmp_path / "games",
         )
         a.calls = []
         a.answers = {"label": "", "confirm": True}
@@ -223,17 +227,31 @@ def test_edit_dialog_without_changes(env, app):
     dialog.top.destroy()
 
 
-def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, tmp_path, capsys):
+def invoke_stats(app):
+    # Finalize previous tests' Tk variables on this thread before starting a worker.
+    gc.collect()
+    app.stats_btn.invoke()
+
+
+def wait_for_stats(app):
+    deadline = time.monotonic() + 5
+    while app.stats_btn.instate(["disabled"]):
+        if time.monotonic() >= deadline:
+            pytest.fail("Stats button did not return to ready")
+        app.root.update()
+        time.sleep(0.005)
+
+
+def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, capsys):
     shutil.copytree(SCENES, env.exe.parent / "scenes")
     app = make_app(two_games[::-1])
-    app.games_dir = tmp_path / "games"
     app.game_box.current(1)
     app.game_box.event_generate("<<ComboboxSelected>>")
     assert statcli.main([env.game.id, "--games-dir", str(app.games_dir)]) == 0
     expected = capsys.readouterr().out.removesuffix("\n")
 
-    app.stats_btn.invoke()
-    app.root.update_idletasks()
+    invoke_stats(app)
+    wait_for_stats(app)
     assert not app.calls
     (window,) = [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
     (text,) = [w for w in window.winfo_children() if isinstance(w, tk.Text)]
@@ -247,6 +265,52 @@ def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, 
     text.xview_moveto(1)
     assert text.yview()[0] > 0
     assert text.xview()[0] > 0
+
+
+def test_stats_build_keeps_tk_responsive_and_reports_original_game(
+    env, make_app, two_games, monkeypatch
+):
+    shutil.copytree(SCENES, env.exe.parent / "scenes")
+    app = make_app(two_games)
+    started = threading.Event()
+    release = threading.Event()
+    build = statcli.build_report
+
+    def blocked_build(inputs):
+        started.set()
+        if not release.wait(5):
+            raise TimeoutError("Tk did not release the report build")
+        return build(inputs)
+
+    monkeypatch.setattr(statcli, "build_report", blocked_build)
+    try:
+        invoke_stats(app)
+        assert started.wait(2)
+        app.root.after(0, app.select_game, 1)
+        app.root.update()
+        assert app.game.id == "other"
+        assert env.game.name in app.status.cget("text")
+        assert app.stats_btn.instate(["disabled"])
+        assert not any(isinstance(w, tk.Toplevel) for w in app.root.winfo_children())
+    finally:
+        release.set()
+        wait_for_stats(app)
+
+    assert not app.calls
+    (window,) = [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
+    assert env.game.name in window.title()
+
+
+def test_stats_missing_scenes_shows_error_on_main_thread(app):
+    errors = []
+    app.error = lambda title, message: errors.append((threading.current_thread(), message))
+    invoke_stats(app)
+    wait_for_stats(app)
+    ((thread, message),) = errors
+    assert thread is threading.main_thread()
+    assert "no ChoiceScript scenes found" in message
+    assert app.status.cget("text") == ""
+    assert not any(isinstance(w, tk.Toplevel) for w in app.root.winfo_children())
 
 
 def test_open_save_file(env, app):

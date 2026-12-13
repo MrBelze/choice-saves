@@ -7,20 +7,29 @@ import subprocess
 import tkinter as tk
 import tkinter.font as tkfont
 from pathlib import Path
+from queue import Empty, SimpleQueue
+from threading import Thread
 from tkinter import messagebox, simpledialog, ttk
 
 from . import config as config_mod
 from . import prefs, statcli
 from .backups import Backup, BackupError, create_backup, delete_backup, scan_backups
-from .choicescript import ChoiceScriptError
 from .config import ConfigError, GameConfig, installed_games, load_games
 from .editor import EditError, EditView, create_edited_backup, load_for_edit
 from .gamecheck import PROC, GameCheckError, is_running
-from .gamefiles import GameFilesError
 from .restore import RestoreError, restore
 from .savefile import fmt
 
 POLL_MS = 2000
+STATS_POLL_MS = 50
+
+
+def _build_stats(inputs: statcli.Inputs, results: SimpleQueue[str | Exception]) -> None:
+    """Worker thread. Only the Tk thread can display the result or error."""
+    try:
+        results.put(statcli.format_report(statcli.build_report(inputs)))
+    except Exception as e:
+        results.put(e)
 
 
 class App:
@@ -42,6 +51,8 @@ class App:
         self.backups: dict[str, Backup] = {}
         self.game_state = "unknown"  # running / stopped / unknown
         self._poll_id: str | None = None
+        self._stats_status = ""
+        self._status_text = ""
 
         root.title("Choice Saves")
         root.minsize(720, 380)
@@ -172,7 +183,8 @@ class App:
         return self.backups.get(sel[0]) if sel else None
 
     def set_status(self, text: str) -> None:
-        self.status.config(text=text)
+        self._status_text = text
+        self.status.config(text="  ".join(filter(None, (self._stats_status, text))))
 
     def refresh(self, select: str | None = None) -> None:
         keep = select or (self.selected().id if self.selected() else None)
@@ -227,15 +239,40 @@ class App:
     # ---- actions
 
     def on_stats(self) -> None:
+        game = self.game
+        inputs = statcli.game_inputs(game, self.games_dir)
+        results: SimpleQueue[str | Exception] = SimpleQueue()
+        worker = Thread(target=_build_stats, args=(inputs, results), daemon=True)
         try:
-            inputs = statcli.game_inputs(self.game, self.games_dir)
-            report = statcli.format_report(statcli.build_report(inputs))
-        except (statcli.StatsError, ConfigError, GameFilesError, ChoiceScriptError) as e:
+            worker.start()
+        except RuntimeError as e:
             self.error("Cannot show stats", str(e))
             return
+        self._set_stats_status(f"Building stats for {game.name}…")
+        self.root.after(STATS_POLL_MS, self._check_stats, game.name, results)
 
+    def _set_stats_status(self, message: str) -> None:
+        self.stats_btn.state(["disabled"] if message else ["!disabled"])
+        self._stats_status = message
+        # Keep any backup or refresh message set while the report was building.
+        self.set_status(self._status_text)
+
+    def _check_stats(self, name: str, results: SimpleQueue[str | Exception]) -> None:
+        try:
+            result = results.get_nowait()
+        except Empty:
+            self.root.after(STATS_POLL_MS, self._check_stats, name, results)
+            return
+
+        self._set_stats_status("")
+        if isinstance(result, Exception):
+            self.error(f"Cannot show stats for {name}", str(result))
+            return
+        self._show_stats(name, result)
+
+    def _show_stats(self, name: str, report: str) -> None:
         top = tk.Toplevel(self.root)
-        top.title(f"Stats – {self.game.name}")
+        top.title(f"Stats – {name}")
         top.rowconfigure(0, weight=1)
         top.columnconfigure(0, weight=1)
         text = tk.Text(top, font="TkFixedFont", wrap="none", width=110, height=32)

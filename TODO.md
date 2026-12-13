@@ -216,10 +216,10 @@ House style:
 * milestone: M21
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T61]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
-* updated_on: 2026-12-12
+* updated_on: 2026-12-13
 * goal: The Book Three report takes about 3 seconds to build, and building it on the window's thread freezes the window until it is done.
 * deliverable: The report builds in the background with a status-line message, and errors such as no scenes found show in a message box.
 * done_when: A test whose report build waits until the test releases it shows the main window handling events before the report appears.
