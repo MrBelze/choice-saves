@@ -174,15 +174,15 @@ House style:
 * milestone: M20
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T57, T58]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
-* updated_on: 2026-12-12
+* updated_on: 2026-12-13
 * goal: The new readers are tested only on hand-made files, and real NW.js and compiled HTML builds may lay out their files differently.
 * deliverable: docs/evidence/T59-real-builds.md with the scenes read from one real build of each kind and the reader fixes those builds needed.
 * done_when: For one real build of each kind, the stats tool lists every scene that the build holds.
 * verify: Hash and mtime snapshots of each build's folder are identical before and after the runs.
-* notes: The user supplies the builds or approves each download.
+* notes: Only the HTML half ran: a build compiled by ChoiceScript's own compiler read in full with no fixes; no real NW.js build was available, so the user deferred that check as D05. See docs/evidence/T59-real-builds.md.
 
 ### T60 — Review M20 changes
 * milestone: M20
@@ -266,6 +266,12 @@ House style:
 * reason: Guard floors come from the indentation tree, so a `*goto` loop inside a guarded block counts as bounded and an early exit such as `*if x <= 0` then `*finish` gives a later subtract no floor; clamping the stat on the condition's edges in flow.py handles both.
 * revisit_after: A game's limits depend on a guard that the indentation rules miss, or D03 comes up.
 * notes: Summed scenes read `SetOp.guard` without the flow graph, so the floors would be written back after parsing. Found in T56; see docs/evidence/T56-review-m19.md.
+
+### D05 — Real NW.js build check
+* status: deferred
+* reason: No real NW.js ChoiceScript build was available for T59, so the `package.nw` reader is tested only on hand-made zips and folders.
+* revisit_after: A ChoiceScript game packaged with NW.js is installed here, or someone reports one the stats tool cannot read.
+* notes: The method is in docs/evidence/T59-real-builds.md (NW.js build).
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
