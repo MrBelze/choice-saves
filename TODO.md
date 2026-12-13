@@ -58,7 +58,7 @@ House style:
 
 ### M24 — Backup list features
 * outcome: The user can undo recent choices from automatic backups, see which backup matches the live save, and rename a backup's label.
-* task_ids: [T73, T68, T69, T70, T71, T72]
+* task_ids: [T73, T74, T68, T69, T70, T71, T72]
 * notes: none
 
 ## TASKS
@@ -116,6 +116,20 @@ House style:
 * deliverable: A resizable editor with a scrolling stat list and fixed backup information and save controls.
 * done_when: The user can reach the last Lords of Infinity stat and save an edited backup on a 720p display.
 * verify: Exercise scrolling, keyboard navigation and saving with long and short lists at screen heights of 720, 1080 and 1440 pixels.
+* notes: none
+
+### T74 — Clamp manually entered stat values
+* milestone: M24
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T73]
+* status: done
+* completed_on: 2026-12-13
+* blocked_reason: none
+* updated_on: 2026-12-13
+* goal: Typing a number outside a stat's limits causes an error when saving.
+* deliverable: The editor corrects typed numbers on focus loss, Enter and save, with GUI tests and a README update.
+* done_when: The edited backup contains the nearest allowed value for each out-of-range entry and preserves untouched stats.
+* verify: Run `python3 -m pytest -q tests/test_gui.py tests/test_editor.py` to check both limits and invalid input.
 * notes: none
 
 ### T68 — Rename a backup's label
@@ -177,7 +191,7 @@ House style:
 ### T72 — Review M24 changes
 * milestone: M24
 * recommended_model: Claude Code / Opus
-* depends_on: [T73, T68, T69, T70, T71]
+* depends_on: [T73, T74, T68, T69, T70, T71]
 * status: pending
 * completed_on: none
 * blocked_reason: none

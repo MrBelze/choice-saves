@@ -525,6 +525,8 @@ class EditDialog:
             if row.editable:
                 self.vars[spec.name] = var
                 self.initial[spec.name] = text
+                for event in ("<FocusOut>", "<Return>", "<KP_Enter>"):
+                    box.bind(event, lambda e, name=spec.name: self._stat_value(name))
                 hint = ", ".join(f"{s}: {fmt(v)}" for s, v in row.others.items())
                 if hint:
                     hint += " (the current page changes this stat again when it replays)"
@@ -553,18 +555,31 @@ class EditDialog:
                 (bottom - canvas.winfo_height()) / self.rows_frame.winfo_reqheight()
             )
 
+    def _stat_value(self, name: str, *, saving: bool = False) -> int | None:
+        """Clamp edited integers, leaving invalid text for the user to correct."""
+        var = self.vars[name]
+        text = var.get().strip()
+        if text == self.initial[name]:
+            return None  # Older saves can already exceed the configured limits.
+        spec = self.app.game.stat(name)
+        try:
+            value = int(text)
+        except ValueError:
+            if saving:
+                raise EditError(f"{spec.label}: '{text}' is not a whole number") from None
+            return None
+        bounded = max(spec.min, min(value, spec.max))
+        if bounded != value:
+            var.set(str(bounded))
+        return bounded
+
     def changed_values(self) -> dict[str, int]:
-        """Stats whose text the user changed, as whole numbers."""
+        """Read all edits, including a field that still has focus when saving."""
         values = {}
-        for name, var in self.vars.items():
-            text = var.get().strip()
-            if text == self.initial[name]:
-                continue
-            try:
-                values[name] = int(text)
-            except ValueError:
-                label = self.app.game.stat(name).label
-                raise EditError(f"{label}: '{text}' is not a whole number") from None
+        for name in self.vars:
+            value = self._stat_value(name, saving=True)
+            if value is not None:
+                values[name] = value
         return values
 
     def save(self) -> Backup | None:

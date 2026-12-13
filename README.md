@@ -62,7 +62,8 @@ If anything fails after a pre-restore backup was taken, the error names that bac
 
 1. Select a backup and click **Edit stats…**.
 2. Change values (each stat has a min and max from the config), enter a label, and click **Save as new backup**.
-   A stat already above its max, for example after an edit made with older, higher caps, can only be lowered.
+   If you type a whole number outside the allowed range, the editor sets it to the nearest limit when you leave the field, press Enter, or save.
+   Existing values outside the range stay unchanged unless you edit them.
 3. Restore the new backup.
 
 ### What to expect in the game

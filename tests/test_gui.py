@@ -222,7 +222,10 @@ def open_long_editor(env, make_app, monkeypatch, game_id, height):
     for suffix in game.edit_saves:
         name = game.file_name(suffix)
         files[name] = (StateSave(name.encode(), {"stats": stats}).to_bytes(), 0o600)
-    source = create_backup(game, files=files, root=env.root)
+    return open_mapped_editor(make_app, game, create_backup(game, files=files, root=env.root))
+
+
+def open_mapped_editor(make_app, game, source):
     app = make_app([game])
     app.refresh(select=source.id)
     dialog = app.on_edit()
@@ -296,6 +299,59 @@ def test_wheel_and_scrollbar_scroll_without_changing_stats(env, make_app, monkey
     assert dialog.changed_values() == {}
 
 
+@pytest.mark.parametrize(
+    ("event", "typed", "expected"),
+    [
+        ("<FocusOut>", "150", "87"),
+        ("<Return>", "-10", "-4"),
+        ("<Return>", "52", "52"),
+    ],
+)
+def test_edit_dialog_clamps_typed_values_on_field_exit_or_enter(
+    env, make_app, event, typed, expected
+):
+    stat = replace(env.game.stat("forceful"), min=-4, max=87)
+    game = replace(env.game, stats=(stat,))
+    dialog = open_mapped_editor(make_app, game, create_backup(game, root=env.root))
+    box = next(w for w in descendants(dialog.top) if isinstance(w, ttk.Spinbox))
+    box.focus_force()
+    dialog.top.update()
+    box.delete(0, tk.END)
+    box.insert(0, typed)
+    assert box.get() == typed
+    box.event_generate(event)
+    dialog.top.update()
+    assert box.get() == expected
+
+
+def test_edit_dialog_clamps_on_save_and_preserves_untouched_outlier(env, make_app):
+    from choicesaves.savefile import parse_state
+
+    # A lower cap puts the existing "devious" value above the new limit.
+    stats = tuple(replace(s, max=10) if s.name == "devious" else s for s in env.game.stats)
+    game = replace(env.game, stats=stats)
+    source = create_backup(game, root=env.root)
+    original = verify_backup(source)
+    dialog = open_mapped_editor(make_app, game, source)
+    boxes = [w for w in descendants(dialog.top) if isinstance(w, ttk.Spinbox)]
+    boxes[1].focus_force()
+    dialog.top.update()
+    boxes[0].focus_set()
+    dialog.top.update()
+    assert dialog.vars["devious"].get() == "20"
+    dialog.vars["forceful"].set("150")
+    dialog.vars["health"].set("-10")
+    new = dialog.save()
+    assert new is not None, dialog.app.calls
+    assert new.changes == {"forceful": ["20", "100"], "health": [54, 0]}
+    files = verify_backup(new)
+    for suffix in game.edit_saves:
+        name = game.file_name(suffix)
+        saved = parse_state(files[name][0], name).stats
+        assert (saved["forceful"], saved["health"], saved["devious"]) == ("100", 0, "20")
+    assert verify_backup(source) == original
+
+
 def test_edit_dialog_rejects_bad_text(env, app):
     source = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
     app.refresh(select=source.id)
@@ -303,9 +359,6 @@ def test_edit_dialog_rejects_bad_text(env, app):
     dialog.vars["forceful"].set("abc")
     assert dialog.save() is None
     assert app.calls[-1][0] == "error" and "not a whole number" in app.calls[-1][2]
-    dialog.vars["forceful"].set("150")
-    assert dialog.save() is None
-    assert "outside 0 to 100" in app.calls[-1][2]
     dialog.top.destroy()
     assert len(scan_backups(env.game, env.root).backups) == 1
 
