@@ -65,10 +65,10 @@ Tests never use real game files or saves. Local copies for comparison go in the 
 
 `load_scenes(install_dir)` tries these in order and uses the first that has a `startup` scene:
 
-1. Electron builds use the shallowest `scenes` folder in `resources/app.asar`.
-2. NW.js builds use `package.nw` in the install folder. The tool checks the package root, then the shallowest `scenes` folder inside it. It reads zip entries directly with `zipfile`. An unpacked `package.nw` folder follows the same depth and symlink rules as a plain folder.
+1. Electron builds use `resources/app.asar`: its root, or else its shallowest `scenes` folder that has a `startup` scene.
+2. NW.js builds use `package.nw` in the install folder, by the same rule. The tool reads zip entries directly with `zipfile`. An unpacked `package.nw` folder follows the same depth and symlink rules as a plain folder.
 3. Plain builds use the install folder itself or the shallowest `scenes` folder below it.
-4. For single-file builds, the tool checks `.html` and `.htm` files directly in the install folder in filename order. It reads the JSON object assigned to `allScenes` in an inline script without executing JavaScript. Each key is a scene name and each value contains a `"lines"` list.
+4. For single-file builds, the tool checks `.html` and `.htm` files directly in the install folder in filename order. It reads the JSON object assigned to `allScenes` in an inline script without executing JavaScript, and passes over assignments that are not JSON. Each key is a scene name and each value contains a `"lines"` list.
 
 On disk the search goes at most 6 levels below each root and skips symlinked folders. For separate scene files, `.txt` wins over `.txt.json`. For a compiled-only scene, including `startup`, the tool reads the JSON `"lines"` list.
 

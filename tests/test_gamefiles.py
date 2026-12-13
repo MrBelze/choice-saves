@@ -109,6 +109,16 @@ def test_html_reports_malformed_all_scenes_json(tmp_path):
         load_scenes(tmp_path)
 
 
+def test_html_passes_over_assignments_that_are_not_json(tmp_path):
+    # game code that assigns allScenes before the data, and minified data after a comma
+    (tmp_path / "story.html").write_text(
+        "<script>if (!window.allScenes) allScenes = {};\nallScenes = {startup: s};</script>"
+        '<script>var n=0,allScenes={"startup":{"lines":["play"]}}</script>',
+        encoding="utf-8",
+    )
+    assert load_scenes(tmp_path).scenes == {"startup": "play"}
+
+
 def test_html_rejects_malformed_scene_lines(tmp_path):
     (tmp_path / "story.html").write_text(
         '<script>allScenes = {"startup":{"lines":["start"]},"ch1":{"lines":[1]}}</script>',

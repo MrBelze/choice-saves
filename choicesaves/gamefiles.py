@@ -38,8 +38,8 @@ _COMPILED = ".txt.json"
 _ZIP_ERRORS = (zipfile.BadZipFile, EOFError, zlib.error, RuntimeError)
 _READ_ERRORS = (OSError, AsarError, *_ZIP_ERRORS)
 _SCRIPT = re.compile(rb"<script\b[^>]*>(.*?)</script", re.S | re.I)
-# compile.js writes "<script>allScenes = {...}</script>"; a declared variable is allowed too
-_ASSIGNMENT = re.compile(r"(?:^|[;\n])\s*(?:(?:var|let|const)\s+|window\.)?allScenes\s*=\s*(?=\{)")
+# compile.js writes "<script>allScenes = {...}</script>"; declared or minified forms count too
+_ASSIGNMENT = re.compile(r"(?<![\w.$])(?:(?:var|let|const)\s+|window\.)?allScenes\s*=\s*(?=\{)")
 _JSON = json.JSONDecoder()
 
 
@@ -124,7 +124,10 @@ def _from_html(install_dir: Path) -> GameSource | str:
 
 def _html_scenes(page: Path, data: bytes) -> GameSource | None:
     """Scenes from the first allScenes object with a startup scene in an inline
-    script of the page. Only that script is decoded."""
+    script of the page. Only scripts that mention allScenes are decoded. An
+    assignment that is not JSON, such as one in the game's own code, is passed
+    over; it is reported only when the page has no usable object."""
+    bad: json.JSONDecodeError | None = None
     for script in _SCRIPT.finditer(data):
         body = script.group(1)
         if b"allScenes" not in body:
@@ -134,7 +137,8 @@ def _html_scenes(page: Path, data: bytes) -> GameSource | None:
             try:
                 scenes, _ = _JSON.raw_decode(text, match.end())
             except json.JSONDecodeError as e:
-                raise GameFilesError(f"{page}: invalid allScenes JSON: {e}") from e
+                bad = bad or e
+                continue
             if isinstance(scenes, dict) and "startup" in scenes:
                 return GameSource(
                     str(page),
@@ -143,6 +147,8 @@ def _html_scenes(page: Path, data: bytes) -> GameSource | None:
                         for name in sorted(scenes)
                     },
                 )
+    if bad is not None:
+        raise GameFilesError(f"{page}: invalid allScenes JSON: {bad}") from bad
     return None
 
 
