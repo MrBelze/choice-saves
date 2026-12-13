@@ -35,8 +35,8 @@ def _build_stats(inputs: statcli.Inputs, results: SimpleQueue[tuple[bool, str]])
         results.put((False, str(e)))
     except Exception:  # a bug: keep its traceback
         trace = traceback.format_exc()
-        print(trace, file=sys.stderr)
         results.put((False, trace))
+        print(trace, file=sys.stderr)
 
 
 def _enable(widget: ttk.Widget, on: bool) -> None:
@@ -252,9 +252,10 @@ class App:
         game = self.game
         inputs = statcli.game_inputs(game, self.games_dir)
         results: SimpleQueue[tuple[bool, str]] = SimpleQueue()
-        Thread(target=_build_stats, args=(inputs, results), daemon=True).start()
+        worker = Thread(target=_build_stats, args=(inputs, results), daemon=True)
+        worker.start()
         self._set_stats_status(f"Building stats for {game.name}…")
-        self.root.after(STATS_POLL_MS, self._check_stats, game.name, results)
+        self.root.after(STATS_POLL_MS, self._check_stats, game.name, results, worker)
 
     def _set_stats_status(self, message: str) -> None:
         _enable(self.stats_btn, not message)
@@ -262,12 +263,19 @@ class App:
         # Keep any backup or refresh message set while the report was building.
         self.set_status(self._status_text)
 
-    def _check_stats(self, name: str, results: SimpleQueue[tuple[bool, str]]) -> None:
+    def _check_stats(
+        self, name: str, results: SimpleQueue[tuple[bool, str]], worker: Thread
+    ) -> None:
         try:
             ok, text = results.get_nowait()
         except Empty:
-            self.root.after(STATS_POLL_MS, self._check_stats, name, results)
-            return
+            if worker.is_alive():
+                self.root.after(STATS_POLL_MS, self._check_stats, name, results, worker)
+                return
+            try:  # it may have finished just after the first look
+                ok, text = results.get_nowait()
+            except Empty:
+                ok, text = False, "The report stopped without a result."
 
         self._set_stats_status("")
         if ok:

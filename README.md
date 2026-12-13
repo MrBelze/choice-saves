@@ -11,7 +11,7 @@ What it does:
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
 - **Delete** removes a backup after you confirm.
 - **Open save file** opens the main save (`state`) in the real save folder with your default app, for hand edits that Edit stats doesn't cover. Quit the game before you save changes, then use **Back up now** if you want to keep the result.
-- **Stats…** opens a read-only, scrollable report for the selected game with current save values and suggested limits. The `choice-saves stats` command also works without a config and can draft a config’s `stats` list. See [Stats report](#stats-report).
+- **Stats…** opens a read-only, scrollable report for the selected game with current save values and suggested limits. The `choice-saves stats` command also works without a config, can draft a config’s `stats` list and checks an existing config. See [Stats report](#stats-report).
 
 Safety rules the code follows:
 
@@ -76,6 +76,8 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
   - If you turn Cloud on again, Steam will do a full sync and may ask which copy to keep. Choose the local copy to keep your restored saves.
 
 ## Stats report
+
+In the window, **Stats…** (top right) shows the report for the selected game, with the values in its live save. The report builds in the background while the status line says so, and an error opens a message box. The text is the same as `choice-saves stats <game id>` prints.
 
 `choice-saves stats` reads a game's scene files and a save and prints a report. With a game id it uses that game's config:
 

@@ -13,7 +13,7 @@ from datetime import datetime
 import pytest
 from conftest import PREFIX, SCENES, snapshot
 
-from choicesaves import statcli
+from choicesaves import gui, statcli
 from choicesaves.backups import create_backup, scan_backups, verify_backup
 from choicesaves.gui import App
 
@@ -336,6 +336,16 @@ def test_stats_bug_shows_its_traceback(env, app, monkeypatch, capsys):
     assert "Traceback" in message and "ZeroDivisionError: a bug" in message
     assert "ZeroDivisionError: a bug" in capsys.readouterr().err
     assert not stats_windows(app)
+
+
+def test_stats_worker_that_ends_without_a_result_frees_the_button(env, app, monkeypatch):
+    monkeypatch.setattr(gui, "_build_stats", lambda inputs, results: None)  # queues nothing
+    invoke_stats(app)
+    wait_for_stats(app)
+    assert app.calls == [
+        ("error", f"Cannot show stats for {env.game.name}", "The report stopped without a result.")
+    ]
+    assert app.status.cget("text") == ""
 
 
 def test_open_save_file(env, app):
