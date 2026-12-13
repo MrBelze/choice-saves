@@ -188,15 +188,15 @@ House style:
 * milestone: M20
 * recommended_model: Claude Code / Opus
 * depends_on: [T57, T58, T59]
-* status: in_progress
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
 * updated_on: 2026-12-13
 * goal: M20's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M20 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M20 branch or recorded as a deferred item.
 * verify: `docs/evidence/T60-review-m20.md` gives each finding with its fix commit or its D## ID.
-* notes: Steps are in structured-project-workflow-reference.md (Milestone review).
+* notes: /simplify turned load_scenes into one finder per build type and dropped the HTMLParser class, /code-review led to three small fixes, and /security-review found nothing. See docs/evidence/T60-review-m20.md.
 
 ### T61 — Stats report window
 * milestone: M21
