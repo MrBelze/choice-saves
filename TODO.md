@@ -80,15 +80,15 @@ House style:
 * milestone: M23
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T65]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
 * updated_on: 2026-12-13
 * goal: It is unknown whether Lords of Infinity loads restored saves and shows edited stats the way Blood Money and Wayhaven do.
 * deliverable: An edited backup with one attribute, one relation, one squadron stat and wealth changed, restored, and the user's report from the stats screen.
 * done_when: The stats screen shows all four edited values.
 * verify: Read state and statetemp after the game quits and compare their hashes with the restored backup.
-* notes: The stats screen is empty until character creation ends, so the user plays past it first, with Steam Cloud off for app 2169120.
+* notes: Idealism replaced the squadron stat, which the stats screen shows only from aos_state 15. See docs/evidence/T66-lords-edited-stats-in-game.md.
 
 ### T67 — Review M23 changes
 * milestone: M23

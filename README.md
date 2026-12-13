@@ -67,14 +67,14 @@ If anything fails after a pre-restore backup was taken, the error names that bac
 
 ### What to expect in the game
 
-These results come from the in-game checks with Blood Money on 2026-11-28; details are in `docs/evidence/`. A check with Wayhaven on 2026-11-29 gave the same results for loading, edited stats and Steam Cloud.
+These results come from the in-game checks with Blood Money on 2026-11-28; details are in `docs/evidence/`. Checks with Wayhaven on 2026-11-29 and Lords of Infinity on 2026-12-13 gave the same results for loading, edited stats and Steam Cloud.
 
 - **Which file loads:** on start the game loads `state`. It replays the current page and then rewrites `statetemp`, which the stats screen reads. That's why the editor shows `state` values. It still writes changed stats to both files.
 - **Replayed pages:** if the current page changes a stat before its choice, that change happens again after a restore. For example, Mystical edited to 50 showed as 55 because the page adds a fairmath +10%. When `statetemp` differs from `state` for a stat, the edit dialog shows both values.
 - **Steam Cloud:** with Steam running and Steam Cloud off for the game, Steam notices the restored files ("SHA mismatch with cache - setting local changes") and keeps them.
   - Restores have not been tested with Cloud on. Turn Cloud off for the game before you restore (Steam → the game's Properties → General).
   - If you turn Cloud on again, Steam will do a full sync and may ask which copy to keep. Choose the local copy to keep your restored saves.
-- **Lords of Infinity checkpoints:** at each chapter checkpoint the game keeps its own copy of every stat (`swealth` for `wealth`, and so on). It loads those copies on "Restart the previous chapter" and after a bad ending, so an edit made after the last checkpoint is lost then. The edit stays once you pass the next checkpoint with "Save and continue to the next chapter". Lords of Infinity has not had an in-game check of edited stats yet.
+- **Lords of Infinity checkpoints:** at each chapter checkpoint the game keeps its own copy of every stat (`swealth` for `wealth`, and so on). It loads those copies on "Restart the previous chapter" and after a bad ending, so an edit made after the last checkpoint is lost then. The edit stays once you pass the next checkpoint with "Save and continue to the next chapter".
 
 ## Stats report
 
