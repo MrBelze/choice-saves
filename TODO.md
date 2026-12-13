@@ -230,15 +230,15 @@ House style:
 * milestone: M21
 * recommended_model: Claude Code / Opus
 * depends_on: [T61, T62]
-* status: in_progress
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
 * updated_on: 2026-12-13
 * goal: M21's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M21 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M21 branch or recorded as a deferred item.
 * verify: `docs/evidence/T63-review-m21.md` gives each finding with its fix commit or its D## ID.
-* notes: Steps are in structured-project-workflow-reference.md (Milestone review).
+* notes: /simplify shared the report and its errors with the command, /code-review freed the button when a worker ends without a result, and /security-review found nothing; D06 records the command-line hints. See docs/evidence/T63-review-m21.md.
 
 ### T64 — Release v1.1
 * milestone: M22
