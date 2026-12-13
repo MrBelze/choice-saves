@@ -223,6 +223,18 @@ House style:
 * revisit_after: The next version is planned, or the user wants to relabel a backup.
 * notes: Promoted to M24 (T68). Seen in https://github.com/cxcp/choicescript-save-manager, which renames saves in its manager.
 
+### D11 — Show a save's current page in the scene code
+* status: deferred
+* reason: The app cannot show the code of the page a save is on, so the user cannot see the stat checks behind the current choice; the scene reader and parser that the stats tool uses could show it with the save's values.
+* revisit_after: M24 is merged into `main`, or the user wants to see a choice's stat checks before picking an option.
+* notes: Seen as the Choice Explorer in https://github.com/yasirkula/UnityChoiceOfGamesSaveManager, which opens the save's `sceneName` at its `lineNum`. It shows spoilers, so it needs its own milestone and an opt-in window.
+
+### D12 — Draft a whole config for a new game
+* status: deferred
+* reason: Adding a game means finding its name, save folder and file prefix by hand, and `--draft` prints only the `stats` list; the `*PSstate` file in each Steam `remote/` folder and its `choice_title` give all three.
+* revisit_after: The user adds another game, or the next version is planned.
+* notes: The Unity save manager in D11 finds games this way at each start. The five supported games' saves all hold `choice_title`.
+
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
 * history: T52-T64, M19-M22, D03-D06 belong to v1.1; read with git show v1.1-archive:TODO.md
