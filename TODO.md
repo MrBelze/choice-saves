@@ -29,7 +29,7 @@ House style:
 ## PLAN_METADATA
 * workflow_version: 2
 * plan_version: v1
-* plan_status: active
+* plan_status: archived
 * project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
