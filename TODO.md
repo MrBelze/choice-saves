@@ -28,15 +28,15 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v1
+* plan_version: v2
 * plan_status: active
 * project_status: in_progress
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
-* ordering_strategy: config_then_in_game_check_then_review
+* ordering_strategy: lords_config_then_backup_list_features
 * updated_on: 2026-12-13
 * source_docs: [README.md, docs/planning/stat-tool.md]
-* notes: v1.2 adds Lords of Infinity to the supported games.
+* notes: v1.2 adds Lords of Infinity, automatic backups while the game runs, a mark on the backup that matches the live save, and renaming a backup's label.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -54,6 +54,11 @@ House style:
 ### M23 — Lords of Infinity
 * outcome: The user can back up, restore and edit Lords of Infinity saves in the app.
 * task_ids: [T65, T66, T67]
+* notes: none
+
+### M24 — Backup list features
+* outcome: The user can undo recent choices from automatic backups, see which backup matches the live save, and rename a backup's label.
+* task_ids: [T68, T69, T70, T71, T72]
 * notes: none
 
 ## TASKS
@@ -99,6 +104,76 @@ House style:
 * verify: `docs/evidence/T67-review-m23.md` gives each finding with its fix commit or its D## ID.
 * notes: Steps are in structured-project-workflow-reference.md (Milestone review).
 
+### T68 — Rename a backup's label
+* milestone: M24
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T67]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-13
+* goal: A label can only be set when the backup is made, so a wrong or missing label stays for the life of the backup.
+* deliverable: A "Rename…" button that changes the selected backup's label by rewriting only its `backup.json`, and a README line about it.
+* done_when: After Rename… on a test backup, the list shows the new label and `verify_backup` still passes on that backup.
+* verify: `python3 -m pytest -q tests/test_backups.py tests/test_gui.py -k rename`
+* notes: From D10. Every other field of `backup.json` stays as it is, because `verify_backup` checks the files against them.
+
+### T69 — Mark the backup that matches the live save
+* milestone: M24
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T68]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-13
+* goal: The backup list does not show which backup the live save matches, so the user cannot tell whether they have played on since the last backup.
+* deliverable: A mark in the backup list on every backup whose files match the live save folder, kept current while the window is open, and a README line about it.
+* done_when: In a GUI test, the backup just restored to the test save folder is marked, and no backup is marked after a save file changes.
+* verify: `python3 -m pytest -q tests/test_backups.py tests/test_gui.py -k match`
+* notes: From D09. Compare file names and the SHA-256 hashes in each `backup.json` with the live files, not file times, which a copy or restore changes.
+
+### T70 — Automatic backups while the game runs
+* milestone: M24
+* recommended_model: Claude Code / Opus
+* depends_on: [T69]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-13
+* goal: A choice made by mistake can only be undone from the last manual backup, which may be many pages back.
+* deliverable: While the window is open and the game runs, an `auto` backup each time the save files change and settle, keeping the newest 10 auto backups per game, plus README text.
+* done_when: In a GUI test with a fake running game, each settled change of the save folder adds exactly one auto backup, and the eleventh removes the oldest one.
+* verify: `python3 -m pytest -q tests/test_backups.py tests/test_gui.py -k auto`, including a case where the files match an existing backup and no auto backup is made.
+* notes: From D08 and https://github.com/yasirkula/UnityChoiceOfGamesSaveManager. A copy waits until `state` and `statetemp` stop changing, is skipped when the files match an existing backup (T69's comparison), and pruning never touches manual, pre-restore or edited backups.
+
+### T71 — In-game check: automatic backups
+* milestone: M24
+* recommended_model: Claude Code / Opus with the user
+* depends_on: [T70]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-13
+* goal: It is unknown whether real games write `state` and `statetemp` in a way that gives one complete automatic backup per page.
+* deliverable: docs/evidence/T71-auto-backups.md with the auto backups made while the user plays a few pages of one installed game, and the restore of one of them.
+* done_when: After a restore of the auto backup taken before the last choice, the game reopens on the page with that choice.
+* verify: The evidence file lists the auto backups made for each page played, and the window marks the restored backup as matching the live save before the game starts.
+* notes: Steam Cloud stays off for the game, as in T66, so Steam does not replace the restored files.
+
+### T72 — Review M24 changes
+* milestone: M24
+* recommended_model: Claude Code / Opus
+* depends_on: [T68, T69, T70, T71]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-13
+* goal: M24's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
+* deliverable: Fixes on the M24 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
+* done_when: Every finding is fixed on the M24 branch or recorded as a deferred item.
+* verify: `docs/evidence/T72-review-m24.md` gives each finding with its fix commit or its D## ID.
+* notes: Steps are in structured-project-workflow-reference.md (Milestone review).
+
 ## DEFERRED_ITEMS
 ### D03 — Gosub and goto inside a guarded block
 * status: deferred
@@ -131,29 +206,30 @@ House style:
 * notes: Found while planning T65; percent stats still come out 0 to 100.
 
 ### D08 — Automatic backups while the game runs
-* status: deferred
+* status: done
 * reason: A choice made by mistake can only be undone from the last manual backup; an `auto` backup kind taken while the game runs, keeping only the newest N, would allow undoing recent pages, but v1.2 only adds Lords of Infinity.
 * revisit_after: The next version is planned, or the user loses progress to a choice they wanted to undo.
-* notes: Seen in https://github.com/yasirkula/UnityChoiceOfGamesSaveManager, which copies the save each time `state` changes. A copy must wait until `state` and `statetemp` stop changing and skip files that match an existing backup, for example right after a restore.
+* notes: Promoted to M24 (T70, T71); its copy rules are in T70's notes.
 
 ### D09 — Mark the backup that matches the live save
-* status: deferred
+* status: done
 * reason: The backup list does not show which backup the live save matches or whether the user has played on since the last backup; comparing the live files with the SHA-256 hashes in each `backup.json` would show both.
 * revisit_after: The next version is planned, or D08 is taken up, since automatic backups make the list longer.
-* notes: The Unity save manager in D08 marks the matching save by file time, which a copy or restore can change; hashes do not.
+* notes: Promoted to M24 (T69).
 
 ### D10 — Rename a backup's label
-* status: deferred
+* status: done
 * reason: A label can only be set when the backup is made, so a wrong or missing label stays; renaming would rewrite only that backup's `backup.json`.
 * revisit_after: The next version is planned, or the user wants to relabel a backup.
-* notes: Seen in https://github.com/cxcp/choicescript-save-manager, which renames saves in its manager.
+* notes: Promoted to M24 (T68). Seen in https://github.com/cxcp/choicescript-save-manager, which renames saves in its manager.
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
 * history: T52-T64, M19-M22, D03-D06 belong to v1.1; read with git show v1.1-archive:TODO.md
 * carried: D03-D06
 * T66 needs T65's config to make the edited backup, and T67 reviews both before M23 merges into `main`.
-* M23 runs on its own branch from `main`.
+* Each milestone runs on its own branch from `main`, so T68 depends on T67.
+* T70 comes after T69 because it skips files that match an existing backup with T69's comparison, and T71 checks T70 in a real game before T72.
 
 ## DOC_GAPS
 * 2026-12-04: closed entries recorded up to 2026-12-04 are in docs/planning/DOC_GAPS_ARCHIVE.md
