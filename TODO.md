@@ -30,11 +30,11 @@ House style:
 * workflow_version: 2
 * plan_version: v1
 * plan_status: active
-* project_status: in_progress
+* project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: limit_fixes_then_new_builds_then_window_then_release
-* updated_on: 2026-12-12
+* updated_on: 2026-12-13
 * source_docs: [README.md, docs/planning/stat-tool.md]
 * notes: v1.1 closes three guard gaps in the stats tool, reads NW.js and single-file HTML builds, shows the stats report in the window, and ends with a GitHub release.
 
@@ -244,15 +244,15 @@ House style:
 * milestone: M22
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T63]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
-* updated_on: 2026-12-12
+* updated_on: 2026-12-13
 * goal: The v1.1 changes are only on `main`, so the GitHub release still offers v1.0.
 * deliverable: An annotated `v1.1` tag on `main`, pushed to GitHub, and a GitHub release for it that lists the changes since v1.0.
 * done_when: `gh release view v1.1` shows the release with its list of changes.
 * verify: `git ls-remote origin refs/tags/v1.1` prints the same hash as `git rev-parse v1.1`.
-* notes: Push and publish only on the owner's yes.
+* notes: Published on the owner's yes at https://github.com/MrBelze/choice-saves/releases/tag/v1.1; the tag is on `8b950c0`.
 
 ## DEFERRED_ITEMS
 ### D03 — Gosub and goto inside a guarded block
