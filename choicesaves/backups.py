@@ -15,6 +15,7 @@ import os
 import shutil
 import stat
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -91,6 +92,17 @@ def read_save_dir(game: GameConfig) -> Files:
         return read_flat_dir(game.save_dir)
     except FsError as e:
         raise BackupError(f"cannot read the save folder: {e}") from e
+
+
+def matching_backup_ids(files: Files, backups: Iterable[Backup]) -> set[str]:
+    """Compare names and contents with recorded hashes, ignoring permissions and times."""
+    hashes = {name: sha256(data) for name, (data, _) in files.items()}
+    return {
+        b.id
+        for b in backups
+        if hashes.keys() == b.files.keys()
+        and all(hashes[name] == info.sha256 for name, info in b.files.items())
+    }
 
 
 def _write_metadata(path: Path, meta: dict, mode: int) -> None:

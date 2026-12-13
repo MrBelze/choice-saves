@@ -15,7 +15,16 @@ from tkinter import messagebox, simpledialog, ttk
 
 from . import config as config_mod
 from . import prefs, statcli
-from .backups import Backup, BackupError, create_backup, delete_backup, rename_backup, scan_backups
+from .backups import (
+    Backup,
+    BackupError,
+    create_backup,
+    delete_backup,
+    matching_backup_ids,
+    read_save_dir,
+    rename_backup,
+    scan_backups,
+)
 from .config import ConfigError, GameConfig, installed_games, load_games
 from .editor import EditError, EditView, create_edited_backup, load_for_edit
 from .gamecheck import PROC, GameCheckError, is_running
@@ -61,7 +70,7 @@ class App:
         self.last_game_file = last_game_file or prefs.last_game_path()
         self.backups: dict[str, Backup] = {}
         self.game_state = "unknown"  # running / stopped / unknown
-        self._poll_id: str | None = None
+        self._live_matches: set[str] = set()
         self._stats_status = ""
         self._status_text = ""
 
@@ -69,7 +78,7 @@ class App:
         root.minsize(720, 380)
         self._build()
         self.select_game(self._start_index())
-        self._poll()
+        self._poll_id = self.root.after(POLL_MS, self._poll)
 
     # ---- layout
 
@@ -98,13 +107,14 @@ class App:
 
         mid = ttk.Frame(self.root)
         mid.pack(fill="both", expand=True, **pad)
-        cols = ("date", "label", "chapter", "kind")
+        cols = ("date", "label", "chapter", "kind", "live")
         self.tree = ttk.Treeview(mid, columns=cols, show="headings", selectmode="browse")
         for col, title, width, stretch in (
             ("date", "Date", 160, False),
             ("label", "Label", 300, True),
             ("chapter", "Chapter", 70, False),
             ("kind", "Kind", 100, False),
+            ("live", "Live", 55, False),
         ):
             self.tree.heading(col, text=title, anchor="w")
             self.tree.column(col, width=width, stretch=stretch, anchor="w")
@@ -214,8 +224,10 @@ class App:
                 "",
                 "end",
                 iid=b.id,
-                values=(b.when, b.label, _chapter(b), b.kind.capitalize()),
+                values=(b.when, b.label, _chapter(b), b.kind.capitalize(), ""),
             )
+        self._live_matches.clear()
+        self._update_live_matches()
         if keep in self.backups:
             self.tree.selection_set(keep)
             self.tree.see(keep)
@@ -243,8 +255,23 @@ class App:
         self.running_label.config(text=text, foreground=color)
         self._update_buttons()
 
+    def _update_live_matches(self) -> None:
+        if not self.backups:
+            return
+        try:
+            files = read_save_dir(self.game)
+        except (BackupError, OSError):
+            # The game may be replacing files. Clear stale marks and retry next poll.
+            matches = set()
+        else:
+            matches = matching_backup_ids(files, self.backups.values())
+        for backup_id in matches ^ self._live_matches:
+            self.tree.set(backup_id, "live", "Yes" if backup_id in matches else "")
+        self._live_matches = matches
+
     def _poll(self) -> None:
         self.check_running()
+        self._update_live_matches()
         self._poll_id = self.root.after(POLL_MS, self._poll)
 
     def _update_buttons(self) -> None:

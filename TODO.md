@@ -150,8 +150,8 @@ House style:
 * milestone: M24
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T68]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
 * updated_on: 2026-12-13
 * goal: The backup list does not show which backup the live save matches, so the user cannot tell whether they have played on since the last backup.

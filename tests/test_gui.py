@@ -79,15 +79,66 @@ def rows(app):
     return [app.tree.item(i, "values") for i in app.tree.get_children()]
 
 
-def test_lists_backups_newest_first(env, app):
+def test_lists_backups_newest_first_with_all_live_matches(env, app):
     create_backup(env.game, label="old", root=env.root, now=datetime(2026, 1, 1, 9, 0))
     create_backup(env.game, label="new", root=env.root, now=datetime(2026, 1, 2, 9, 0))
     app.refresh()
     assert rows(app) == [
-        ("2026-01-02 09:00:00", "new", "2", "Manual"),
-        ("2026-01-01 09:00:00", "old", "2", "Manual"),
+        ("2026-01-02 09:00:00", "new", "2", "Manual", "Yes"),
+        ("2026-01-01 09:00:00", "old", "2", "Manual", "Yes"),
     ]
     assert "not running" in app.running_label.cget("text")
+
+
+def poll_once(app):
+    app.root.after_cancel(app._poll_id)
+    app._poll()
+
+
+def test_live_match_follows_restore_then_same_size_change(env, app):
+    target = create_backup(env.game, root=env.root)
+    path = env.save_dir / (PREFIX + "state")
+    path.write_bytes(b"PStestgamePSstate\n{}")
+    other = create_backup(env.game, root=env.root)
+    app.refresh(select=target.id)
+    assert app.tree.set(other.id, "live") == "Yes"
+    assert app.tree.set(target.id, "live") == ""
+
+    app.on_restore()
+    assert app.tree.set(target.id, "live") == "Yes"
+    assert app.tree.set(other.id, "live") == ""
+
+    original = path.read_bytes()
+    times = path.stat()
+    path.write_bytes(b"X" + original[1:])
+    os.utime(path, ns=(times.st_atime_ns, times.st_mtime_ns))
+    poll_once(app)
+    assert all(app.tree.set(i, "live") == "" for i in (other.id, target.id))
+    assert app.tree.selection() == (target.id,)
+    assert "Restored" in app.status.cget("text")
+
+
+@pytest.mark.parametrize("failure", ["missing", "unreadable"])
+def test_live_match_recovers_after_save_folder_error(env, app, failure, monkeypatch):
+    b = create_backup(env.game, root=env.root)
+    app.refresh(select=b.id)
+    assert app.tree.set(b.id, "live") == "Yes"
+    with monkeypatch.context() as patch:
+        if failure == "missing":
+            moved = env.save_dir.rename(env.save_dir.with_name("away"))
+        else:
+
+            def denied(game):
+                raise PermissionError("not readable")
+
+            patch.setattr(gui, "read_save_dir", denied)
+        poll_once(app)
+        assert app.tree.set(b.id, "live") == ""
+        if failure == "missing":
+            moved.rename(env.save_dir)
+    poll_once(app)
+    assert app.tree.set(b.id, "live") == "Yes"
+    assert app.calls == []
 
 
 def test_back_up_now(env, app):

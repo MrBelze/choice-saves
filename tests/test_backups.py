@@ -146,6 +146,24 @@ def test_failed_backup_leaves_no_partial(env, monkeypatch):
     assert list((env.root / "testgame").iterdir()) == []
 
 
+def test_match_uses_every_filename_and_hash_but_ignores_mode_and_time(env):
+    a = create_backup(env.game, root=env.root, now=NOW)
+    b = create_backup(env.game, kind="pre-restore", root=env.root, now=NOW)
+    path = env.save_dir / (PREFIX + "preferredBackground")
+    path.chmod(0o600)
+    os.utime(path, (1, 1))
+    files = backups.read_save_dir(env.game)
+    assert backups.matching_backup_ids(files, [a, b]) == {a.id, b.id}
+
+    data, mode = files.pop(path.name)
+    assert not backups.matching_backup_ids(files, [a])
+    assert not backups.matching_backup_ids({**files, "renamed": (data, mode)}, [a])
+    files[path.name] = (data, mode)
+    assert not backups.matching_backup_ids({**files, "extra": (data, mode)}, [a])
+    files[path.name] = (data + b"!", mode)
+    assert not backups.matching_backup_ids(files, [a])
+
+
 def test_rename_only_changes_label(env):
     b = create_backup(
         env.game,

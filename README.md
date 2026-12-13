@@ -7,6 +7,7 @@ Choice Saves is an unofficial tool. It has no connection to Choice of Games, whi
 What it does:
 
 - **Back up** copies the whole save folder into a new timestamped backup, with an optional label.
+- **Live** shows **Yes** for every backup whose recorded file names and SHA-256 hashes match the current save folder. The list checks again every two seconds.
 - **Rename…** changes only the selected backup’s label. Leave it blank to clear it.
 - **Restore** makes the save folder match a backup exactly. It is blocked while the game is running. Tick **Back up current saves first** to take a "pre-restore" backup of the current saves before it; an empty save folder has nothing to keep, so the restore then goes ahead without one. The box is off each time the app starts.
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
