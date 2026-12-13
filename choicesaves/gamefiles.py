@@ -9,6 +9,7 @@ Places tried, in order; the first with a startup scene wins:
 3. A folder holding startup.txt (or startup.txt.json): the install folder
    itself, or any folder named "scenes" at most MAX_DEPTH levels below it.
    Symlinked folders are not followed.
+4. An HTML file in the install folder with an inline allScenes object.
 
 Scenes are found by listing, never by name. A scene with only a compiled
 .txt.json file is read from its "lines" list. Files are only read.
@@ -18,10 +19,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import zipfile
 import zlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 
 from .asar import AsarError, read_file, read_index
@@ -81,7 +84,64 @@ def load_scenes(install_dir: Path) -> GameSource:
     tried.append(
         f"{install_dir}: no folder named 'scenes' with startup.txt within {MAX_DEPTH} levels"
     )
+
+    source = _from_html(install_dir)
+    if source is not None:
+        return source
+    tried.append(f"{install_dir}: no HTML file with a startup scene in allScenes")
     raise GameFilesError("no ChoiceScript scenes found:\n  " + "\n  ".join(tried))
+
+
+def _from_html(install_dir: Path) -> GameSource | None:
+    try:
+        for path in sorted(install_dir.iterdir()):
+            if path.suffix.lower() not in {".html", ".htm"} or not path.is_file():
+                continue
+            data = path.read_bytes()
+            if b"allScenes" not in data:
+                continue
+            parser = _SceneParser(path)
+            parser.feed(_decode(data, str(path)))
+            parser.close()
+            if parser.source is not None:
+                return parser.source
+    except OSError as e:
+        raise GameFilesError(f"{install_dir}: cannot read HTML: {e}") from e
+    return None
+
+
+class _SceneParser(HTMLParser):
+    """Read the compiler's inline assignment without executing game scripts."""
+
+    _assignment = re.compile(r"(?:^|;)\s*(?:(?:var|let|const)\s+|window\.)?allScenes\s*=\s*(?=\{)")
+
+    def __init__(self, path: Path):
+        super().__init__()
+        self.path = path
+        self.in_script = False
+        self.source: GameSource | None = None
+
+    def handle_starttag(self, tag, attrs):
+        self.in_script = tag == "script"
+
+    def handle_endtag(self, tag):
+        self.in_script = False
+
+    def handle_data(self, data):
+        if not self.in_script or self.source is not None:
+            return
+        for match in self._assignment.finditer(data):
+            try:
+                scenes, _ = json.JSONDecoder().raw_decode(data, match.end())
+            except json.JSONDecodeError as e:
+                raise GameFilesError(f"{self.path}: invalid allScenes JSON: {e}") from e
+            if "startup" in scenes:
+                texts = {
+                    name: _scene_lines(scenes[name], f"{self.path}: {name}")
+                    for name in sorted(scenes)
+                }
+                self.source = GameSource(str(self.path), texts)
+                return
 
 
 def _split_name(file_name: str) -> tuple[str, str] | None:
@@ -195,6 +255,10 @@ def _compiled_text(data: bytes, where: str) -> str:
         compiled = json.loads(_decode(data, where))
     except json.JSONDecodeError as e:
         raise GameFilesError(f"{where}: not valid JSON: {e}") from e
+    return _scene_lines(compiled, where)
+
+
+def _scene_lines(compiled: object, where: str) -> str:
     lines = compiled.get("lines") if isinstance(compiled, dict) else None
     if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
         raise GameFilesError(f"{where}: has no 'lines' list of strings")

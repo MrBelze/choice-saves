@@ -160,10 +160,10 @@ House style:
 * milestone: M20
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T57]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
-* updated_on: 2026-12-12
+* updated_on: 2026-12-13
 * goal: The stats tool cannot read a game compiled to one HTML file, where every scene sits in an `allScenes` object, so it reports that no scenes were found.
 * deliverable: Scene reading from the `allScenes` object of an HTML file in the install folder, with README.md and docs/planning/stat-tool.md listing it among the builds the tool reads.
 * done_when: Tests read the same scenes from a hand-made compiled HTML file as from the plain test scenes folder.

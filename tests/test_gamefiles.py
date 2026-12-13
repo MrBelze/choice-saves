@@ -23,6 +23,12 @@ def write_folder(folder, scenes):
         (folder / f"{name}.txt").write_text(text, encoding="utf-8")
 
 
+def write_html(path, scenes):
+    path.write_text(
+        f"<script>var allScenes = {json.dumps(scenes)}; startGame();</script>", encoding="utf-8"
+    )
+
+
 def test_same_scenes_from_archives_folders_and_compiled_files(tmp_path):
     # asar, with one scene unpacked
     asar_game = tmp_path / "asar"
@@ -64,6 +70,53 @@ def test_same_scenes_from_archives_folders_and_compiled_files(tmp_path):
     assert "package.nw" in results["packed"].description
     assert results["unpacked"].description == str(unpacked / "package.nw/web/scenes")
     assert results["json"].compiled == tuple(sorted(SCENES))
+
+
+def test_html_matches_plain_scenes_and_preserves_escaped_text(tmp_path):
+    scenes = {**SCENES, "extra": 'She said "}; café".\nA literal \\n\n'}
+    write_folder(tmp_path / "plain", scenes)
+    game = tmp_path / "html"
+    game.mkdir()
+    write_html(
+        game / "story.html", {name: {"lines": text.split("\n")} for name, text in scenes.items()}
+    )
+
+    before = tree_snapshot(game)
+    source = load_scenes(game)
+    assert tree_snapshot(game) == before
+    assert source.scenes == load_scenes(tmp_path / "plain").scenes
+    assert list(source.scenes) == sorted(scenes)
+    assert source.compiled == ()
+    assert "story.html" in source.description
+
+
+def test_html_skips_unrelated_pages_and_objects_without_startup(tmp_path):
+    (tmp_path / "about.html").write_text("<p>About the game</p>", encoding="utf-8")
+    write_html(tmp_path / "demo.html", {"other": {"lines": ["unused"]}})
+    (tmp_path / "story.html").write_text(
+        '<script>allScenes = {"startup":{"lines":["play"]}}</script>', encoding="utf-8"
+    )
+    assert load_scenes(tmp_path).scenes == {"startup": "play"}
+
+
+def test_loose_scenes_win_over_html(tmp_path):
+    write_folder(tmp_path / "scenes", {"startup": "loose"})
+    write_html(tmp_path / "story.html", {"startup": {"lines": ["html"]}})
+    assert load_scenes(tmp_path).scenes == {"startup": "loose"}
+
+
+def test_html_reports_malformed_all_scenes_json(tmp_path):
+    (tmp_path / "story.html").write_text(
+        '<script>allScenes = {"startup":}</script>', encoding="utf-8"
+    )
+    with pytest.raises(GameFilesError, match=r"story\.html.*allScenes.*JSON"):
+        load_scenes(tmp_path)
+
+
+def test_html_rejects_malformed_scene_lines(tmp_path):
+    write_html(tmp_path / "story.html", {"startup": {"lines": ["start"]}, "ch1": {"lines": [1]}})
+    with pytest.raises(GameFilesError, match=r"story\.html.*ch1.*lines"):
+        load_scenes(tmp_path)
 
 
 def test_package_zip_uses_shallowest_scenes_and_prefers_text(tmp_path):
