@@ -146,6 +146,49 @@ def test_failed_backup_leaves_no_partial(env, monkeypatch):
     assert list((env.root / "testgame").iterdir()) == []
 
 
+def test_rename_only_changes_label(env):
+    b = create_backup(
+        env.game,
+        kind="edited",
+        source="2026-11-28_161500",
+        changes={"forceful": ["20", "77"]},
+        root=env.root,
+    )
+    path = b.path / "backup.json"
+    meta = json.loads(path.read_text())
+    meta["extra"] = {"notes": ["keep me"]}
+    path.write_text(json.dumps(meta))
+    path.chmod(0o600)
+    b = backups.load_backup(b.path)
+    copied = snapshot(b.files_dir)
+    live = snapshot(env.save_dir)
+
+    backups.rename_backup(env.game, b, "  Café / ♥  ", root=env.root)
+
+    assert json.loads(path.read_text()) == {**meta, "label": "Café / ♥"}
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert snapshot(b.files_dir) == copied
+    assert snapshot(env.save_dir) == live
+    verify_backup(backups.load_backup(b.path), env.game)
+
+
+def test_rename_refuses_stale_selection(env):
+    b = create_backup(env.game, root=env.root)
+    backups.rename_backup(env.game, b, "newer", root=env.root)
+    with pytest.raises(BackupError):
+        backups.rename_backup(env.game, b, "stale", root=env.root)
+    assert backups.load_backup(b.path).label == "newer"
+
+
+def test_rename_refuses_symlinked_backup(env, tmp_path):
+    b = create_backup(env.game, label="original", root=env.root)
+    elsewhere = b.path.rename(tmp_path / "elsewhere")
+    b.path.symlink_to(elsewhere)
+    with pytest.raises(BackupError):
+        backups.rename_backup(env.game, b, "changed", root=env.root)
+    assert backups.load_backup(elsewhere).label == "original"
+
+
 def test_delete(env):
     before = snapshot(env.save_dir)
     b = create_backup(env.game, root=env.root, now=NOW)

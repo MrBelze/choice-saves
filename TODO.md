@@ -136,8 +136,8 @@ House style:
 * milestone: M24
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T67]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
 * updated_on: 2026-12-13
 * goal: A label can only be set when the backup is made, so a wrong or missing label stays for the life of the backup.

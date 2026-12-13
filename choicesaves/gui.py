@@ -15,7 +15,7 @@ from tkinter import messagebox, simpledialog, ttk
 
 from . import config as config_mod
 from . import prefs, statcli
-from .backups import Backup, BackupError, create_backup, delete_backup, scan_backups
+from .backups import Backup, BackupError, create_backup, delete_backup, rename_backup, scan_backups
 from .config import ConfigError, GameConfig, installed_games, load_games
 from .editor import EditError, EditView, create_edited_backup, load_for_edit
 from .gamecheck import PROC, GameCheckError, is_running
@@ -117,10 +117,11 @@ class App:
         buttons = ttk.Frame(self.root)
         buttons.pack(fill="x", **pad)
         self.backup_btn = ttk.Button(buttons, text="Back up now", command=self.on_backup)
+        self.rename_btn = ttk.Button(buttons, text="Rename…", command=self.on_rename)
         self.edit_btn = ttk.Button(buttons, text="Edit stats…", command=self.on_edit)
         self.restore_btn = ttk.Button(buttons, text="Restore…", command=self.on_restore)
         self.delete_btn = ttk.Button(buttons, text="Delete…", command=self.on_delete)
-        self.refresh_btn = ttk.Button(buttons, text="Refresh", command=self.refresh)
+        self.refresh_btn = ttk.Button(buttons, text="Refresh", width=-1, command=self.refresh)
         # off at every start: pre-restore backups are opt-in
         self.pre_restore_var = tk.BooleanVar(value=False)
         self.pre_restore_box = ttk.Checkbutton(
@@ -128,6 +129,7 @@ class App:
         )
         for b in (
             self.backup_btn,
+            self.rename_btn,
             self.edit_btn,
             self.restore_btn,
             self.pre_restore_box,
@@ -143,6 +145,11 @@ class App:
 
     def ask_label(self) -> str | None:
         return simpledialog.askstring("Back up now", "Label (optional):", parent=self.root)
+
+    def ask_rename(self, label: str) -> str | None:
+        return simpledialog.askstring(
+            "Rename backup", "Label (optional):", initialvalue=label, parent=self.root
+        )
 
     def confirm(self, title: str, message: str) -> bool:
         return messagebox.askyesno(title, message, parent=self.root, icon="warning")
@@ -243,6 +250,7 @@ class App:
     def _update_buttons(self) -> None:
         has = self.selected() is not None
         _enable(self.delete_btn, has)
+        _enable(self.rename_btn, has)
         _enable(self.edit_btn, has)
         _enable(self.restore_btn, has and self.game_state == "stopped")
 
@@ -311,6 +319,22 @@ class App:
             return
         self.refresh(select=b.id)
         self.set_status(f"Created and verified backup {b.describe()} ({len(b.files)} files).")
+
+    def on_rename(self) -> None:
+        b = self.selected()
+        if b is None:
+            return
+        label = self.ask_rename(b.label)
+        if label is None or label.strip() == b.label:
+            return
+        try:
+            rename_backup(self.game, b, label, root=self.backup_root)
+        except (BackupError, OSError) as e:
+            self.refresh()
+            self.error("Rename failed", str(e))
+            return
+        self.refresh(select=b.id)
+        self.set_status(f"Updated label for backup {b.when}.")
 
     def on_edit(self) -> EditDialog | None:
         b = self.selected()

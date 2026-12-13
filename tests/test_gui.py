@@ -107,6 +107,44 @@ def test_back_up_cancelled(env, app):
     assert scan_backups(env.game, env.root).backups == []
 
 
+def test_rename_updates_selected_row_and_keeps_backup_valid(env, app, monkeypatch):
+    b = create_backup(env.game, label="old", root=env.root, now=datetime(2026, 1, 1))
+    create_backup(env.game, label="other", root=env.root, now=datetime(2026, 1, 2))
+    app.refresh()
+    assert app.rename_btn.instate(["disabled"])
+    app.refresh(select=b.id)
+    assert not app.rename_btn.instate(["disabled"])
+    initial = []
+
+    def ask(*args, **kwargs):
+        initial.append(kwargs["initialvalue"])
+        return "new"
+
+    monkeypatch.setattr(gui.simpledialog, "askstring", ask)
+    app.rename_btn.invoke()
+
+    assert initial == ["old"]
+    assert [r[1] for r in rows(app)] == ["other", "new"]
+    assert app.tree.selection() == (b.id,)
+    assert app.selected().label == "new"
+    verify_backup(app.selected(), env.game)
+
+
+def test_rename_cancel_leaves_label_but_blank_clears_it(env, app, monkeypatch):
+    b = create_backup(env.game, label="old", root=env.root)
+    app.refresh(select=b.id)
+    before = snapshot(b.path)
+    monkeypatch.setattr(gui.simpledialog, "askstring", lambda *a, **k: None)
+    app.on_rename()
+    assert snapshot(b.path) == before
+    assert rows(app)[0][1] == "old"
+
+    monkeypatch.setattr(gui.simpledialog, "askstring", lambda *a, **k: "  ")
+    app.on_rename()
+    assert rows(app)[0][1] == ""
+    assert scan_backups(env.game, env.root).backups[0].label == ""
+
+
 def test_restore_with_confirmation(env, app):
     target = create_backup(env.game, label="target", root=env.root, now=datetime(2026, 1, 1))
     (env.save_dir / (PREFIX + "state")).write_bytes(b"PStestgamePSstate\n{}")

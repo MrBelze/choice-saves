@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -33,7 +34,7 @@ Files = dict[str, tuple[bytes, int]]
 
 
 class BackupError(Exception):
-    """A backup could not be created, read, verified or deleted."""
+    """A backup could not be created, read, verified, renamed or deleted."""
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,11 @@ def read_save_dir(game: GameConfig) -> Files:
         raise BackupError(f"cannot read the save folder: {e}") from e
 
 
+def _write_metadata(path: Path, meta: dict, mode: int) -> None:
+    data = json.dumps(meta, indent=2, ensure_ascii=False).encode("utf-8") + b"\n"
+    atomic_write(path / META, data, mode)
+
+
 def create_backup(
     game: GameConfig,
     *,
@@ -134,8 +140,7 @@ def create_backup(
         (tmp / FILES_DIR).mkdir()
         for name, (data, mode) in files.items():
             atomic_write(tmp / FILES_DIR / name, data, mode)
-        meta_bytes = json.dumps(meta, indent=2, ensure_ascii=False).encode("utf-8") + b"\n"
-        atomic_write(tmp / META, meta_bytes, 0o644)
+        _write_metadata(tmp, meta, 0o644)
         final = _free_name(gdir, now)
         os.rename(tmp, final)
     except BaseException:
@@ -161,6 +166,11 @@ def _free_name(gdir: Path, now: datetime) -> Path:
 
 
 def load_backup(path: Path) -> Backup:
+    backup, _ = _read_metadata(path)
+    return backup
+
+
+def _read_metadata(path: Path) -> tuple[Backup, dict]:
     path = Path(path)
     try:
         meta = json.loads((path / META).read_text(encoding="utf-8"))
@@ -177,7 +187,7 @@ def load_backup(path: Path) -> Backup:
             # A time without an offset (e.g. a hand edit) is local time. Sorting it
             # next to the app's own times would raise if it stayed naive.
             created = created.astimezone()
-        return Backup(
+        backup = Backup(
             path=path,
             game=str(meta["game"]),
             created=created,
@@ -188,6 +198,7 @@ def load_backup(path: Path) -> Backup:
             source=meta.get("source"),
             changes=dict(meta.get("changes") or {}),
         )
+        return backup, meta
     except BackupError:
         raise
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
@@ -245,6 +256,25 @@ def scan_backups(game: GameConfig, root: Path | None = None) -> Scan:
             backups.append(b)
     backups.sort(key=lambda b: (b.created, b.id), reverse=True)
     return Scan(backups=backups, problems=problems)
+
+
+def rename_backup(game: GameConfig, backup: Backup, label: str, root: Path | None = None) -> None:
+    """Change only the label, keeping even metadata fields we don't interpret."""
+    path = backup.path
+    metadata = path / META
+    if (
+        backup.game != game.id
+        or path.parent.resolve() != game_dir(game, root).resolve()
+        or path.name.startswith(".")
+        or path.is_symlink()
+        or metadata.is_symlink()
+    ):
+        raise BackupError(f"{path} is not a backup of {game.name} that can be renamed")
+    current, meta = _read_metadata(path)
+    if current != backup:
+        raise BackupError(f"Backup {backup.id} has changed. Check the label and try again.")
+    meta["label"] = label.strip()
+    _write_metadata(path, meta, stat.S_IMODE(metadata.stat().st_mode))
 
 
 def delete_backup(game: GameConfig, backup: Backup, root: Path | None = None) -> None:
