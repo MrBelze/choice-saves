@@ -1,6 +1,6 @@
 # Choice Saves
 
-A small desktop tool to back up, restore and edit saves for ChoiceScript games installed through Steam on Linux. It supports Blood Money (Steam app 886180), Wayhaven Chronicles: Book One (Steam app 800600), Wayhaven Chronicles: Book Two (Steam app 1233950) and Wayhaven Chronicles: Book Three (Steam app 2120320), all native Linux builds. Each game is described by one config file in `games/`; no game-specific values are in the code.
+A small desktop tool to back up, restore and edit saves for ChoiceScript games installed through Steam on Linux. It supports Blood Money (Steam app 886180), Lords of Infinity (Steam app 2169120), Wayhaven Chronicles: Book One (Steam app 800600), Wayhaven Chronicles: Book Two (Steam app 1233950) and Wayhaven Chronicles: Book Three (Steam app 2120320), all native Linux builds. Each game is described by one config file in `games/`; no game-specific values are in the code.
 
 Choice Saves is an unofficial tool. It has no connection to Choice of Games, which makes ChoiceScript, or to the authors and publishers of the supported games.
 
@@ -74,6 +74,7 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 - **Steam Cloud:** with Steam running and Steam Cloud off for the game, Steam notices the restored files ("SHA mismatch with cache - setting local changes") and keeps them.
   - Restores have not been tested with Cloud on. Turn Cloud off for the game before you restore (Steam → the game's Properties → General).
   - If you turn Cloud on again, Steam will do a full sync and may ask which copy to keep. Choose the local copy to keep your restored saves.
+- **Lords of Infinity checkpoints:** at each chapter checkpoint the game keeps its own copy of every stat (`swealth` for `wealth`, and so on). It loads those copies on "Restart the previous chapter" and after a bad ending, so an edit made after the last checkpoint is lost then. The edit stays once you pass the next checkpoint with "Save and continue to the next chapter". Lords of Infinity has not had an in-game check of edited stats yet.
 
 ## Stats report
 
@@ -168,6 +169,7 @@ A sequel can start from a save imported from the earlier game. Set `"imports_fro
 - Expressions, computed `*set` targets, arrays and `*params` are not followed. Computed targets are listed under **Warnings**.
 - Guards are only recognized as comparisons of the stat with a literal number: `stat > n`, `stat >= n` or `stat = n` joined by `and`, or, in an `*elseif` or `*else`, an earlier `stat < n`, `stat <= n` or `stat != n` joined by `or`. Inside a `*gosub` subroutine called from a loop they are left out.
 - A guard's floor counts the decreases that can run after the guard in its block, but not decreases in a `*gosub` called there or repeated by a `*goto` back inside the block.
+- A `*goto_scene startup` from a later scene, such as the "Return to the starting menu" option in Lords of Infinity's character creation, counts as a loop. The walk then sums every scene, so counter limits come out far too high. `games/lordsofinfinity.json` sets those limits by hand.
 - The tool reads Electron `app.asar` builds, NW.js `package.nw` zips and folders, plain scene folders and single-file HTML builds with an embedded `allScenes` JSON object. For separate scene files, it uses `.txt.json` when the corresponding `.txt` is missing.
 
 ## Configuration
@@ -178,7 +180,7 @@ Backups made under the project's old name in `~/.local/share/cog-saves` are stil
 
 ### Game config files
 
-Each game is one JSON file in `games/`. The file name without `.json` is the game id. Use lowercase letters, digits, `-` and `_`. The game id also names the backup folder, and games are listed in game id order. Examples: [games/bloodmoney.json](games/bloodmoney.json), [games/wayhaven1.json](games/wayhaven1.json), [games/wayhaven2.json](games/wayhaven2.json), [games/wayhaven3.json](games/wayhaven3.json).
+Each game is one JSON file in `games/`. The file name without `.json` is the game id. Use lowercase letters, digits, `-` and `_`. The game id also names the backup folder, and games are listed in game id order. Examples: [games/bloodmoney.json](games/bloodmoney.json), [games/lordsofinfinity.json](games/lordsofinfinity.json), [games/wayhaven1.json](games/wayhaven1.json), [games/wayhaven2.json](games/wayhaven2.json), [games/wayhaven3.json](games/wayhaven3.json).
 
 | Field | Required | Meaning |
 |---|---|---|

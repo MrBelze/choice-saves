@@ -61,15 +61,15 @@ House style:
 * milestone: M23
 * recommended_model: Claude Code / Opus
 * depends_on: [none]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-13
 * blocked_reason: none
 * updated_on: 2026-12-13
 * goal: The user wants to back up, restore and edit Lords of Infinity saves, which the app does not know about.
 * deliverable: games/lordsofinfinity.json with 43 grouped, labelled stats from the game's stats screen, plus a config test, README mentions and an evidence file for the limits.
 * done_when: The app lists Lords of Infinity, and Edit stats on a backup of the real saves shows the 43 stats in their groups with their current values.
 * verify: `python3 -m pytest -q tests/test_config.py`, then `./choice-saves stats lordsofinfinity`, whose Config check lists only differences the evidence file explains.
-* notes: The stats tool sums every scene for this game (D07), so counter limits are set by hand, and wealth is capped at 100,000 by the user's choice.
+* notes: The stats tool sums every scene for this game (D07), so wealth (0-100,000, the user's choice), inf_rti and third_strength are set by hand. See docs/evidence/T65-lords-of-infinity.md.
 
 ### T66 — In-game check: Lords edited stats
 * milestone: M23

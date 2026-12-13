@@ -49,7 +49,13 @@ def account(fake_home):
 
 
 def test_bundled_configs_load_sorted_by_id(account):
-    assert [g.id for g in load_games()] == ["bloodmoney", "wayhaven1", "wayhaven2", "wayhaven3"]
+    assert [g.id for g in load_games()] == [
+        "bloodmoney",
+        "lordsofinfinity",
+        "wayhaven1",
+        "wayhaven2",
+        "wayhaven3",
+    ]
 
 
 def test_games_sorted_by_file_name_not_display_name(tmp_path):
@@ -77,6 +83,70 @@ def test_bloodmoney_config_loads(fake_home, account):
     assert len(g.stats) == 19
     assert all((s.min, s.max) == (0, 100) for s in g.stats)
     assert g.stat("aleixi").label == "Aleixi"
+
+
+def test_lordsofinfinity_config_loads(fake_home, account):
+    g = bundled("lordsofinfinity")
+    assert g.imports_from is None
+    assert g.name == "Lords of Infinity"
+    assert g.save_dir == steam_save(fake_home, 2169120)
+    assert g.executable.name == "LordsOfInfinity"
+    assert g.file_name("state") == "storePSlordsofinfinityPSstate"
+    assert g.main_save == "state"
+    assert g.edit_saves == ("state", "statetemp")
+    assert g.chapter_stat == "sceneName"
+    assert [(s.group, s.name, s.min, s.max) for s in g.stats] == [
+        ("Attributes", "charisma", 0, 100),
+        ("Attributes", "wealth", 0, 100000),
+        ("Attributes", "health", 0, 100),
+        ("Attributes", "intellect", 0, 100),
+        ("Attributes", "reputation", 0, 100),
+        ("Attributes", "soldiering", 0, 100),
+        ("Estate", "fief_content", 0, 100),
+        ("Estate", "fief_prosper", 0, 100),
+        ("Estate", "fief_respect", 0, 100),
+        ("First Squadron", "first_discipline", 0, 100),
+        ("First Squadron", "first_loyalty", 0, 100),
+        ("First Squadron", "first_morale", 0, 100),
+        ("First Squadron", "first_strength", 0, 100),
+        ("Influence", "inf_club", 0, 100),
+        ("Influence", "inf_grenadier_sq", 0, 100),
+        ("Influence", "inf_rti", 0, 45),
+        ("Influence", "inf_royalist", 0, 100),
+        ("Influence", "inf_wulframite", 0, 100),
+        ("Personality", "idealism", 0, 100),
+        ("Personality", "ruthlessness", 0, 100),
+        ("Relations", "cazarosta", 0, 100),
+        ("Relations", "holt", 0, 100),
+        ("Relations", "lewes", 0, 65),
+        ("Relations", "lefebvre", 0, 100),
+        ("Relations", "garing", 0, 100),
+        ("Relations", "welles", 0, 100),
+        ("Relations", "warburton", 0, 100),
+        ("Relations", "cunaris", 0, 100),
+        ("Relations", "katarina", 0, 100),
+        ("Relations", "palliser", 0, 100),
+        ("Relations", "havenport", 0, 100),
+        ("Relations", "leannejouwe", 0, 100),
+        ("Relations", "reyes", 0, 100),
+        ("Relations", "elson", 0, 100),
+        ("Relations", "hartigan", 0, 100),
+        ("Second Squadron", "discipline", 0, 100),
+        ("Second Squadron", "loyalty", 0, 100),
+        ("Second Squadron", "morale", 0, 100),
+        ("Second Squadron", "strength", 0, 100),
+        ("Third Squadron", "third_discipline", 0, 100),
+        ("Third Squadron", "third_loyalty", 0, 100),
+        ("Third Squadron", "third_morale", 0, 100),
+        ("Third Squadron", "third_strength", 0, 40),
+    ]
+    keys = [(s.group.lower(), s.label.lower()) for s in g.stats]
+    assert keys == sorted(keys)
+    assert g.stat("soldiering").label == "Soldiering"
+    assert g.stat("wealth").label == "Current Funds (Crown)"
+    assert g.stat("idealism").label == "Idealism / Cynicism"
+    assert g.stat("cunaris").label == "Johannes d'al Findlay (Cunaris)"
+    assert g.stat("third_strength").label == "Strength"
 
 
 def test_wayhaven_config_loads(fake_home, account):
