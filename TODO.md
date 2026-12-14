@@ -226,8 +226,8 @@ House style:
 * milestone: M29
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T94]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: The main window has no keyboard shortcuts, double-click action or right-click menu.

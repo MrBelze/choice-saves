@@ -745,6 +745,207 @@ def focus_widget(widget):
     root.update()
 
 
+def test_key_delete_and_enter_act_on_label_or_backup_according_to_focus(env, app):
+    target = create_backup(env.game, label="dawn", root=env.root)
+    app.refresh(select=target.id)
+    app.answers.update(delete=False, restore=None)
+    focus_widget(app.tree)
+    app.tree.event_generate("<F2>")
+    app.root.update()
+    entry = app.label_entry
+    assert app.root.focus_get() == entry
+    entry.selection_clear()
+    entry.icursor(1)
+    entry.event_generate("<Delete>")
+    entry.event_generate("<Return>")
+    app.root.update()
+    (renamed,) = scan_backups(env.game, env.root).backups
+    assert renamed.label == "dwn"
+    assert app.calls == []
+
+    focus_widget(app.tree)
+    app.tree.event_generate("<Delete>")
+    app.tree.event_generate("<Return>")
+    assert app.calls[0] == ("delete", renamed)
+    assert app.calls[1][:2] == ("restore", renamed)
+    assert target.path.exists()
+
+
+def test_key_main_actions_from_other_widgets(env, app):
+    focus_widget(app.log.text)
+    app.log.text.event_generate("<Control-b>")
+    app.root.update()
+    (target,) = scan_backups(env.game, env.root).backups
+    assert app.selected() == target
+    assert app.root.focus_get() == app.label_entry
+
+    app.answers["restore"] = None
+    app.label_entry.event_generate("<Control-r>")
+    assert app.calls[0][:2] == ("restore", target)
+    focus_widget(app.folder_entry)
+    app.folder_entry.event_generate("<Control-o>")
+    assert app.calls[-1] == ("open", env.game.save_dir / env.game.main_file)
+
+    another = create_backup(env.game, root=env.root)
+    app.folder_entry.event_generate("<F5>")
+    assert app.tree.exists(another.id)
+
+
+def test_key_keep_and_stats_do_not_apply_entry_shortcuts_to_the_label(env, app):
+    target = create_backup(env.game, kind="auto", root=env.root)
+    app.refresh(select=target.id)
+    focus_widget(app.label_entry)
+    app.label_var.set("before the duel")
+    app.label_entry.icursor(3)
+    app.label_entry.event_generate("<Control-k>")
+    app.root.update()
+    assert app.selected().kind == "manual"
+    assert app.selected().label == "before the duel"
+
+    # A disabled Keep action must not run Tk's kill-to-end binding either.
+    app.label_var.set("second draft")
+    app.label_entry.icursor(3)
+    app.label_entry.event_generate("<Control-k>")
+    assert app.label_entry.get() == "second draft"
+    assert app.calls == []
+    add_scenes(env)
+    gc.collect()
+    app.label_entry.event_generate("<Control-t>")
+    wait_for_stats(app)
+    assert len(stats_windows(app)) == 1
+    assert app.label_entry.get() == "second draft"  # No Tk transpose.
+
+
+def test_key_edit_stats_and_child_window_shortcut_isolation(env, app):
+    target = create_backup(env.game, root=env.root)
+    app.refresh(select=target.id)
+    focus_widget(app.tree)
+    app.tree.event_generate("<Control-e>")
+    app.root.update()
+    (editor,) = [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
+    assert "Edit stats" in editor.title()
+    field = next(w for w in descendants(editor) if isinstance(w, ttk.Spinbox))
+    focus_widget(field)
+    field.event_generate("<Control-b>")
+    assert scan_backups(env.game, env.root).backups == [target]
+    field.event_generate("<Escape>")
+    app.root.update()
+    assert not editor.winfo_exists()
+
+
+def test_key_game_numbers_select_only_available_games(make_app, two_games, last_game_file):
+    app = make_app(two_games)
+    focus_widget(app.tree)
+    app.tree.event_generate("<Control-Key-2>")
+    app.root.update()
+    assert app.game == two_games[1]
+    app.root.focus_get().event_generate("<Control-Key-5>")
+    assert app.game == two_games[1]
+    app.root.focus_get().event_generate("<Control-Key-1>")
+    assert app.game == two_games[0]
+    assert last_game_file.read_text() == two_games[0].id + "\n"
+
+
+def double_click(tree, x, y):
+    # Tk rejects Double in event_generate, so send two clicks at the same spot.
+    for stamp in (1000, 1100):
+        tree.event_generate("<ButtonPress-1>", x=x, y=y, time=stamp)
+        tree.event_generate("<ButtonRelease-1>", x=x, y=y, time=stamp + 20)
+
+
+def test_key_double_click_restores_only_the_clicked_row(env, app):
+    first = create_backup(env.game, root=env.root)
+    second = create_backup(env.game, root=env.root)
+    app.refresh(select=first.id)
+    app.answers["restore"] = None
+    focus_widget(app.tree)
+    double_click(app.tree, 10, app.tree.winfo_height() - 6)
+    assert app.calls == []
+    x, y, _, _ = app.tree.bbox(second.id)
+    double_click(app.tree, x + 5, y + 5)
+    assert [call[:2] for call in app.calls] == [("restore", second)]
+
+
+def test_key_restore_blocked_for_running_game_logs_each_attempt(env, app):
+    target = create_backup(env.game, root=env.root)
+    start_game(env, app)
+    app.refresh(select=target.id)
+    app.check_running()
+    focus_widget(app.tree)
+    app.tree.event_generate("<Return>")
+    app.tree.event_generate("<Control-r>")
+    x, y, _, _ = app.tree.bbox(target.id)
+    double_click(app.tree, x + 5, y + 5)
+    assert app.calls == []
+    assert log_text(app).count("Restore blocked:") == 3
+
+
+def test_row_menu_selects_clicked_backup_and_shows_shortcuts(env, app, monkeypatch):
+    first = create_backup(env.game, root=env.root)
+    second = create_backup(env.game, root=env.root, kind="auto")
+    app.refresh(select=first.id)
+    focus_widget(app.tree)
+    menu = app.row_menu
+    opened = []
+    monkeypatch.setattr(menu, "tk_popup", lambda *args: opened.append(app.selected()))
+    app.tree.event_generate("<Button-3>", x=10, y=app.tree.winfo_height() - 6)
+    assert opened == []
+    x, y, _, _ = app.tree.bbox(second.id)
+    app.tree.event_generate("<Button-3>", x=x + 5, y=y + 5)
+    assert opened == [second]
+    for label, key in (
+        ("Restore…", "Ctrl+R"),
+        ("Keep", "Ctrl+K"),
+        ("Edit label", "F2"),
+        ("Edit stats…", "Ctrl+E"),
+        ("Delete…", "Delete"),
+    ):
+        assert menu.entrycget(label, "accelerator") == key
+    assert menu.type(menu.index("Delete…") - 1) == "separator"
+    assert menu.entrycget("Keep", "state") == "normal"
+    app.answers["delete"] = False
+    menu.invoke("Delete…")
+    assert app.calls == [("delete", second)]
+
+
+@pytest.mark.parametrize("event", ["<Shift-F10>", "<Menu>"])
+def test_row_menu_keyboard_uses_selection_and_respects_disabled_actions(
+    env, app, monkeypatch, event
+):
+    target = create_backup(env.game, root=env.root)
+    start_game(env, app)
+    app.refresh(select=target.id)
+    app.check_running()
+    focus_widget(app.tree)
+    opened = []
+    monkeypatch.setattr(app.row_menu, "tk_popup", lambda *args: opened.append(app.selected()))
+    app.tree.event_generate(event)
+    assert opened == [target]
+    assert app.row_menu.entrycget("Keep", "state") == "disabled"
+    assert app.row_menu.entrycget("Restore…", "state") == "disabled"
+    app.row_menu.invoke("Edit label")
+    app.root.update()
+    assert app.root.focus_get() == app.label_entry
+
+
+def test_row_menu_key_reveals_offscreen_selection(env, app, monkeypatch):
+    for minute in range(20):
+        create_backup(env.game, root=env.root, now=datetime(2026, 1, 1, 9, minute))
+    app.refresh()
+    focus_widget(app.tree)
+    target = app.tree.get_children()[0]
+    app.tree.selection_set(target)
+    app.tree.yview_moveto(1)
+    app.root.update()
+    assert not app.tree.bbox(target)
+    opened = []
+    monkeypatch.setattr(app.row_menu, "tk_popup", lambda *args: opened.append(app.selected().id))
+    app.tree.event_generate("<Menu>")
+    app.root.update()
+    assert opened == [target]
+    assert app.tree.bbox(target)
+
+
 def test_back_up_now_creates_unlabelled_backup_then_enter_saves_label(env, app):
     before = snapshot(env.save_dir)
     focus_widget(app.tree)

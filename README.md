@@ -67,6 +67,31 @@ Select a backup to see its date, chapter and kind below the list. For an Auto ba
 
 The window opens on the game you picked last. The app keeps that game's id in `~/.local/state/choice-saves/last-game` (or under `$XDG_STATE_HOME` if it's set).
 
+### Keyboard and mouse
+
+Right-click a backup to select it and see its actions and shortcuts. Double-click a row to open **Restore…**. Restore and Delete always ask for confirmation. If the game is running, a restore attempt writes the reason to the activity log.
+
+| Where | Shortcut | Action |
+|---|---|---|
+| Main window | Ctrl+1 to Ctrl+5 | Select a game in sidebar order |
+| Main window | Ctrl+B | Back up now and focus Label |
+| Main window | Ctrl+L | Select the Live backup |
+| Main window | Ctrl+R | Open Restore for the selected backup |
+| Main window | Ctrl+K | Keep the selected Auto backup |
+| Main window | Ctrl+E | Edit stats in the selected backup |
+| Main window | Ctrl+T | Show the game's stats report |
+| Main window | Ctrl+O | Open the save file |
+| Main window | F5 | Refresh the backup list |
+| Backup list | Enter | Open Restore |
+| Backup list | Delete | Open Delete |
+| Backup list | F2 | Edit the selected backup’s label |
+| Backup list | Shift+F10 or Menu | Open the selected row’s menu |
+| Label field | Enter or Escape | Save the label or undo the current edit |
+| Activity log | Ctrl+A or Ctrl+C | Select all or copy the selection |
+| Stats, Edit stats or a confirmation dialog | Escape | Close the window or cancel the action |
+
+While editing a label, Delete only edits text. Press Tab to move between controls.
+
 ### Activity log
 
 The read-only log at the bottom of the window shows the time, game and result of each action. Drag the divider to resize it. Scroll up to read older entries without losing your place, or scroll to the bottom to follow new entries. Use Ctrl+A to select all and Ctrl+C to copy. Right-click for **Copy** and **Clear**. The app keeps the log in memory only until you close the window.
@@ -247,6 +272,7 @@ To add a game:
 | `choicesaves/editor.py` | Builds edited backups. |
 | `choicesaves/gui.py` | Main Tkinter window. |
 | `choicesaves/backup_list.py` | Backup rows, Live styling and scroll position. |
+| `choicesaves/shortcuts.py` | Main-window shortcuts and the backup row menu. |
 | `choicesaves/activity_log.py` | Session history, repeated errors and recovery messages. |
 | `choicesaves/dialogs.py` | Restore and Delete confirmations and the pre-restore backup default. |
 | `choicesaves/edit_dialog.py` | Edit stats dialog. |

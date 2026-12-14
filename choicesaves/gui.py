@@ -40,6 +40,7 @@ from .editor import EditError, load_for_edit
 from .gamecheck import PROC, GameCheckError, is_running
 from .gui_common import auto_remaining, chapter_description
 from .restore import RestoreError, restore
+from .shortcuts import BackupMenu, bind_shortcuts
 
 POLL_MS = 2000
 STATS_POLL_MS = 50
@@ -165,7 +166,6 @@ class App:
         mid = ttk.Frame(main)
         mid.grid(row=3, column=0, sticky="nsew")
         self.tree = BackupList(mid, self.heading_font)
-        self.root.bind("<Control-l>", self._select_live)
         scroll = ttk.Scrollbar(mid, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
@@ -176,6 +176,8 @@ class App:
 
         self.log = ActivityLog(panes)
         panes.add(self.log, weight=0)
+        self.row_menu = BackupMenu(self)
+        bind_shortcuts(self)
 
     def _build_panel(self, main: ttk.Frame) -> None:
         panel = ttk.Frame(main)
@@ -408,9 +410,9 @@ class App:
         self._save_label()
         self._show_backups()
 
-    def _select_live(self, event: tk.Event) -> str:
+    def select_live(self) -> None:
         if not self._save_label():
-            return "break"
+            return
         matches = [key for key in self.backups if key in self._live_matches]
         if matches:
             target = next((key for key in matches if self.tree.exists(key)), matches[0])
@@ -418,7 +420,6 @@ class App:
             self.tree.focus_set()
         else:
             self.log.write(self.game, "No live backup found.")
-        return "break"
 
     def check_running(self) -> None:
         for i, game in enumerate(self.games):

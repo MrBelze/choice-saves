@@ -106,6 +106,7 @@ class EditDialog:
             widget.bindtags((str(canvas), *widget.bindtags()))
         for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             canvas.bind(event, self._wheel)
+        top.bind("<Escape>", lambda e: top.destroy())
         top.bind("<Prior>", lambda _: canvas.yview_scroll(-1, "pages"))
         top.bind("<Next>", lambda _: canvas.yview_scroll(1, "pages"))
         top.deiconify()
