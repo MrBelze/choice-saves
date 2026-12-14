@@ -1161,7 +1161,11 @@ def test_restore_and_delete_dialogs_show_backup_and_focus_safe_choice(
 
     def respond():
         (dialog,) = [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
-        if not dialog.grab_current() and time.monotonic() < deadline:
+        # The dialog sets its focus before it is shown, but on X a widget in it has the
+        # focus only once the window manager gives the dialog the focus. Escape goes to
+        # the widget with the focus.
+        focused = str(dialog.tk.call("focus")).startswith(f"{dialog}.")
+        if not (dialog.grab_current() and focused) and time.monotonic() < deadline:
             app.root.after(10, respond)
             return
         try:
