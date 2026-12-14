@@ -275,6 +275,17 @@ def test_delete_refuses_outside_root(env, tmp_path):
     assert moved.exists()
 
 
+def test_delete_refuses_symlinked_backup(env):
+    # Auto pruning deletes without asking, so a link must not lead it to another folder.
+    target = create_backup(env.game, kind="auto", root=env.root, now=NOW)
+    link = target.path.with_name("2026-01-01_000000")
+    link.symlink_to(target.path)
+    with pytest.raises(BackupError, match="not deleting"):
+        delete_backup(env.game, backups.load_backup(link), root=env.root)
+    assert link.is_symlink()
+    verify_backup(target, env.game)
+
+
 def test_atomic_write_replaces_and_cleans_up(tmp_path, monkeypatch):
     p = tmp_path / "f"
     p.write_bytes(b"old")

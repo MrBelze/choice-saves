@@ -283,17 +283,26 @@ def keep_backup(game: GameConfig, backup: Backup, root: Path | None = None) -> N
     _update_metadata(game, backup, root, kind="manual")
 
 
-def _update_metadata(game: GameConfig, backup: Backup, root: Path | None, **changes: str) -> None:
+def _own_folder(game: GameConfig, backup: Backup, root: Path | None, action: str) -> Path:
+    """The backup's folder, checked to be directly in the game's backup folder and not
+    reached through a link, before `action` changes or removes it."""
     path = backup.path
     metadata = path / META
     if (
         backup.game != game.id
-        or path.parent.resolve() != game_dir(game, root).resolve()
         or path.name.startswith(".")
         or path.is_symlink()
         or metadata.is_symlink()
+        or not metadata.is_file()
+        or path.parent.resolve() != game_dir(game, root).resolve()
     ):
-        raise BackupError(f"{path} is not a backup of {game.name} that can be updated")
+        raise BackupError(f"{path} is not a backup of {game.name}; not {action}")
+    return path
+
+
+def _update_metadata(game: GameConfig, backup: Backup, root: Path | None, **changes: str) -> None:
+    path = _own_folder(game, backup, root, "updating")
+    metadata = path / META
     current, meta = _read_metadata(path)
     if current != backup:
         raise BackupError(f"Backup {backup.id} has changed. Check the backup and try again.")
@@ -323,11 +332,8 @@ def create_auto_backup(
 
 
 def delete_backup(game: GameConfig, backup: Backup, root: Path | None = None) -> None:
-    gdir = game_dir(game, root).resolve()
-    path = backup.path.resolve()
-    if path.parent != gdir or path.name.startswith(".") or not (path / META).is_file():
-        raise BackupError(f"{path} is not a backup of {game.name}; not deleting")
+    path = _own_folder(game, backup, root, "deleting")
     shutil.rmtree(path)
     if path.exists():
         raise BackupError(f"{path} still exists after deleting")
-    fsync_dir(gdir)
+    fsync_dir(path.parent)
