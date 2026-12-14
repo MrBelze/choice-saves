@@ -6,6 +6,8 @@ import tkinter as tk
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from .gui_common import with_caps_lock
+
 if TYPE_CHECKING:
     from .gui import App
 
@@ -32,11 +34,12 @@ def bind_shortcuts(app: App) -> None:
     }
     for number, button in enumerate(app.game_buttons[:5], 1):
         actions[f"<Control-Key-{number}>"] = button.invoke
-    for sequence, command in actions.items():
+    for shortcut, command in actions.items():
         # Entry and Text have class bindings such as Ctrl+K (delete to end).
         # Handle these keys before the class runs, without binding child windows.
-        for widget in (app.root, app.label_entry, app.folder_entry, app.log.text):
-            widget.bind(sequence, _shortcut(command))
+        for sequence in with_caps_lock(shortcut):
+            for widget in (app.root, app.label_entry, app.folder_entry, app.log.text):
+                widget.bind(sequence, _shortcut(command))
 
     for sequence in ("<Return>", "<KP_Enter>"):
         app.tree.bind(sequence, _shortcut(app.on_restore))

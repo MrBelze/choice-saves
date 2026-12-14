@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from .backups import Backup
 from .editor import EditError, EditView, create_edited_backup
-from .gui_common import chapter_description, reveal, scroll_canvas
+from .gui_common import chapter_description, reveal, scroll_canvas, wheel_scrolls
 from .savefile import fmt
 
 if TYPE_CHECKING:
@@ -95,11 +95,7 @@ class EditDialog:
         top.update_idletasks()
         top.minsize(frame.winfo_reqwidth(), fixed + self.scrollbar.winfo_reqheight())
 
-        # Handle the wheel before Tk's spinbox class can change a stat.
-        for widget in [self.rows_frame, *self.rows_frame.winfo_children()]:
-            widget.bindtags((str(canvas), *widget.bindtags()))
-        for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            canvas.bind(event, self._wheel)
+        wheel_scrolls(canvas, [self.rows_frame, *self.rows_frame.winfo_children()])
         top.bind("<Escape>", lambda e: top.destroy())
         top.bind("<Prior>", lambda _: canvas.yview_scroll(-1, "pages"))
         top.bind("<Next>", lambda _: canvas.yview_scroll(1, "pages"))
@@ -144,11 +140,6 @@ class EditDialog:
                 row=i, column=2, sticky="w", padx=(10, 0)
             )
             i += 1
-
-    def _wheel(self, event: tk.Event) -> str:
-        up = event.num == 4 or event.delta > 0
-        self.canvas.yview_scroll(-1 if up else 1, "units")
-        return "break"
 
     def _reveal_stat(self, event: tk.Event) -> None:
         """Keep the focused spinbox visible when tabbing through the list."""

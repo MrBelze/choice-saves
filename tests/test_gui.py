@@ -788,6 +788,18 @@ def test_key_main_actions_from_other_widgets(env, app):
     assert app.tree.exists(another.id)
 
 
+def test_key_shortcuts_work_with_caps_lock(env, app):
+    # With Caps Lock on, Tk reports the uppercase letter.
+    focus_widget(app.tree)
+    app.tree.event_generate("<Control-B>")
+    app.root.update()
+    assert len(scan_backups(env.game, env.root).backups) == 1
+    app.log.write(app.game, "A result to copy")
+    focus_widget(app.log.text)
+    app.log.text.event_generate("<Control-A>")
+    assert app.log.text.get("sel.first", "sel.last") == log_text(app)
+
+
 def test_key_keep_and_stats_do_not_apply_entry_shortcuts_to_the_label(env, app):
     target = create_backup(env.game, kind="auto", root=env.root)
     app.refresh(select=target.id)
@@ -1142,6 +1154,7 @@ def test_restore_hint_tracks_live_changes_and_running_check_failures(env, app):
         ("Restore", "Restore", True),
         ("Restore", "Restore", False),
         ("Restore", "Escape", True),
+        ("Restore", "KP_Enter", False),
         ("Delete", "Delete", None),
         ("Delete", "Cancel", None),
     ],
@@ -1173,8 +1186,8 @@ def test_restore_and_delete_dialogs_show_backup_and_focus_safe_choice(
                 (box,) = [w for w in widgets if isinstance(w, ttk.Checkbutton)]
                 seen["checked"] = box.instate(["selected"])
                 box.invoke()
-            if choice == "Escape":
-                dialog.event_generate("<Escape>")
+            if choice in ("Escape", "KP_Enter"):
+                dialog.focus_get().event_generate(f"<{choice}>")
             else:
                 buttons[choice].invoke()
             seen["closed"] = not dialog.winfo_exists()
@@ -1186,7 +1199,7 @@ def test_restore_and_delete_dialogs_show_backup_and_focus_safe_choice(
     app.root.after(10, respond)
     if action == "Restore":
         result = App.confirm_restore(app, target, "Current save status", default)
-        assert result is (not default if choice == "Restore" else None)
+        assert result is (not default if choice in ("Restore", "KP_Enter") else None)
         assert seen["checked"] is default
         assert "Current save status" in seen["text"]
         assert env.game.name in seen["text"] and app.folder_entry.get() in seen["text"]
@@ -1796,6 +1809,23 @@ def test_sidebar_failed_check_blocks_only_that_game(env, make_app, two_games):
     app.game_buttons[1].invoke()
     app.refresh(select=other.id)
     assert app.restore_btn.instate(["!disabled"])
+
+
+def test_sidebar_scrolls_with_the_mouse_wheel(env, make_app):
+    games = [replace(env.game, id=f"game{i}", name=f"Game {i}") for i in range(12)]
+    app = make_app(games)
+    app.root.geometry("760x440")
+    app.root.deiconify()
+    app.root.update()
+    canvas = app.sidebar_canvas
+    assert canvas.yview()[1] < 1
+    app.game_statuses[0].event_generate("<Button-5>")
+    app.root.update()
+    assert canvas.yview()[0] > 0
+    app.game_buttons[0].event_generate("<MouseWheel>", delta=120)
+    app.root.update()
+    assert canvas.yview()[0] == 0
+    assert app.game == games[0]
 
 
 def test_sidebar_arrow_keys_change_game_and_remember_selection(make_app, two_games, last_game_file):

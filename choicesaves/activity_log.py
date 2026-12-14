@@ -7,6 +7,7 @@ from datetime import datetime
 from tkinter import ttk
 
 from .config import GameConfig
+from .gui_common import with_caps_lock
 
 
 class ActivityLog(ttk.Frame):
@@ -35,8 +36,10 @@ class ActivityLog(ttk.Frame):
         self.menu.add_command(label="Copy", command=self._copy)
         self.menu.add_command(label="Clear", command=self._clear)
         self.text.bind("<Button-3>", self._popup)
-        self.text.bind("<Control-a>", self._select_all)
-        self.text.bind("<Control-c>", self._copy)
+        for sequence in with_caps_lock("<Control-a>"):
+            self.text.bind(sequence, self._select_all)
+        for sequence in with_caps_lock("<Control-c>"):
+            self.text.bind(sequence, self._copy)
         self.text.bind("<Button-1>", lambda e: self.text.focus_set())
 
     def write(self, game: GameConfig, message: str, *, error: bool = False) -> None:

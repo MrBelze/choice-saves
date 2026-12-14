@@ -120,7 +120,8 @@ class BackupDialog(simpledialog.Dialog):
         self.initial_focus = cancel if self.action == "Delete" else accept
         self.bind("<Escape>", self.cancel)
         for button in (accept, cancel):
-            button.bind("<Return>", lambda e: e.widget.invoke())
+            for sequence in ("<Return>", "<KP_Enter>"):
+                button.bind(sequence, lambda e: e.widget.invoke())
 
     def apply(self) -> None:
         self.result = self.pre_restore.get() if self.pre_restore is not None else True

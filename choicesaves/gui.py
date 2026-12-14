@@ -37,7 +37,13 @@ from .dialogs import BackupDialog, restore_advice
 from .edit_dialog import EditDialog
 from .editor import EditError, load_for_edit
 from .gamecheck import PROC, running_executables
-from .gui_common import auto_remaining, chapter_description, reveal, scroll_canvas
+from .gui_common import (
+    auto_remaining,
+    chapter_description,
+    reveal,
+    scroll_canvas,
+    wheel_scrolls,
+)
 from .restore import RestoreError, restore
 from .shortcuts import BackupMenu, bind_shortcuts
 
@@ -261,6 +267,7 @@ class App:
             status.bind("<Button-1>", lambda e, b=button: b.invoke())
             self.game_buttons.append(button)
             self.game_statuses.append(status)
+        wheel_scrolls(canvas, [sidebar, *self.game_buttons, *self.game_statuses])
 
     def _reveal_game(self, index: int) -> None:
         button, status = self.game_buttons[index], self.game_statuses[index]

@@ -1,5 +1,6 @@
 """Display helpers shared by Choice Saves windows."""
 
+import re
 import tkinter as tk
 from collections.abc import Iterable
 from datetime import date
@@ -59,6 +60,27 @@ def scroll_canvas(parent: tk.Misc, **options: object) -> tk.Canvas:
     """A canvas that scrolls a frame of widgets, in the theme's frame colour."""
     background = ttk.Style().lookup("TFrame", "background")
     return tk.Canvas(parent, height=1, highlightthickness=0, background=background, **options)
+
+
+def wheel_scrolls(canvas: tk.Canvas, widgets: Iterable[tk.Misc]) -> None:
+    """Scroll the canvas with the mouse wheel over it or over any of widgets. A widget's
+    own bindings run before its class bindings, so a spinbox keeps its value."""
+
+    def wheel(event: tk.Event) -> str:
+        up = event.num == 4 or event.delta > 0
+        canvas.yview_scroll(-1 if up else 1, "units")
+        return "break"
+
+    for widget in (canvas, *widgets):
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            widget.bind(sequence, wheel)
+
+
+def with_caps_lock(sequence: str) -> tuple[str, ...]:
+    """The sequence and, for a Ctrl+letter shortcut, its uppercase form, which Tk reports
+    while Caps Lock is on."""
+    letter = re.fullmatch(r"<Control-([a-z])>", sequence)
+    return (sequence, f"<Control-{letter[1].upper()}>") if letter else (sequence,)
 
 
 def reveal(canvas: tk.Canvas, top: int, bottom: int, height: int) -> None:
