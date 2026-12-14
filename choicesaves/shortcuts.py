@@ -59,6 +59,7 @@ class BackupMenu(tk.Menu):
         self.add_command(label="Keep", accelerator="Ctrl+K", command=app.keep_btn.invoke)
         self.add_command(label="Edit label", accelerator="F2", command=self.edit_label)
         self.add_command(label="Edit stats…", accelerator="Ctrl+E", command=app.edit_btn.invoke)
+        self.add_command(label="Stats for this backup…", command=app.on_backup_stats)
         self.add_separator()
         self.add_command(label="Delete…", accelerator="Delete", command=app.delete_btn.invoke)
 

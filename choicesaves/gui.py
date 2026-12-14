@@ -4,13 +4,9 @@ from __future__ import annotations
 
 import argparse
 import subprocess
-import sys
 import tkinter as tk
 import tkinter.font as tkfont
-import traceback
 from pathlib import Path
-from queue import Empty, SimpleQueue
-from threading import Thread
 from tkinter import messagebox, ttk
 
 from . import config as config_mod
@@ -46,29 +42,15 @@ from .gui_common import (
 )
 from .restore import RestoreError, restore
 from .shortcuts import BackupMenu, bind_shortcuts
-from .text_viewer import TextViewer
+from .stats_window import StatsWindow
 
 POLL_MS = 2000
-STATS_POLL_MS = 50
 # Which backups each list filter shows. Kept is every backup the app never prunes.
 FILTERS = {
     "All": lambda b: True,
     "Kept": lambda b: b.kind != "auto",
     "Auto": lambda b: b.kind == "auto",
 }
-
-
-def _build_stats(inputs: statcli.Inputs, results: SimpleQueue[tuple[bool, str]]) -> None:
-    """Worker thread: puts (True, report) or (False, error text). Only the Tk thread
-    shows them."""
-    try:
-        results.put((True, statcli.report_text(inputs)))
-    except statcli.REPORT_ERRORS as e:
-        results.put((False, str(e)))
-    except Exception:  # a bug: keep its traceback
-        trace = traceback.format_exc()
-        results.put((False, trace))
-        print(trace, file=sys.stderr)
 
 
 def _enable(widget: ttk.Widget, on: bool) -> None:
@@ -597,48 +579,13 @@ class App:
 
     # ---- actions
 
-    def on_stats(self) -> None:
-        game = self.game
-        top = tk.Toplevel(self.root)
-        top.title(f"Stats – {game.name}")
-        viewer = TextViewer(top)
-        viewer.pack(fill="both", expand=True)
-        viewer.set_text(f"Building stats for {game.name}…")
-        viewer.text.focus_set()
-        top.bind("<Escape>", lambda e: top.destroy())
+    def on_stats(self, backup: Backup | None = None) -> None:
+        StatsWindow(self, backup)
 
-        inputs = statcli.game_inputs(game, self.games_dir)
-        results: SimpleQueue[tuple[bool, str]] = SimpleQueue()
-        worker = Thread(target=_build_stats, args=(inputs, results), daemon=True)
-        worker.start()
-        self.log.write(game, "Building stats…")
-        self.root.after(STATS_POLL_MS, self._check_stats, game, viewer, results, worker)
-
-    def _check_stats(
-        self,
-        game: GameConfig,
-        viewer: TextViewer,
-        results: SimpleQueue[tuple[bool, str]],
-        worker: Thread,
-    ) -> None:
-        try:
-            ok, text = results.get_nowait()
-        except Empty:
-            if worker.is_alive():
-                self.root.after(STATS_POLL_MS, self._check_stats, game, viewer, results, worker)
-                return
-            try:  # it may have finished just after the first look
-                ok, text = results.get_nowait()
-            except Empty:
-                ok, text = False, "The report stopped without a result."
-
-        if ok:
-            self.log.write(game, "Stats report ready.")
-        else:
-            text = f"Cannot show stats for {game.name}: {text}"
-            self.log.write(game, text, error=True)
-        if viewer.winfo_exists():
-            viewer.set_text(text)
+    def on_backup_stats(self) -> None:
+        backup = self._backup_for_action()
+        if backup is not None:
+            self.on_stats(backup)
 
     def on_backup(self) -> None:
         if not self._save_label():

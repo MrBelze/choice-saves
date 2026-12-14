@@ -15,7 +15,7 @@ What it does:
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
 - **Delete…** names the backup and asks you to confirm. **Cancel** has focus because deletion cannot be undone.
 - **Open save file** opens the main save (`state`) in the real save folder with your default app, for hand edits that Edit stats doesn't cover. Quit the game before you save changes, then use **Back up now** if you want to keep the result.
-- **Stats…** opens a read-only, scrollable report for the selected game with current save values and suggested limits. The `choice-saves stats` command also works without a config, can draft a config’s `stats` list and checks an existing config. See [Stats report](#stats-report).
+- **Stats…** shows save values and suggested limits for the live save or a backup. The `choice-saves stats` command also works without a config, can draft a config’s `stats` list and checks an existing config. See [Stats report](#stats-report).
 
 Safety rules the code follows:
 
@@ -89,6 +89,7 @@ Right-click a backup to select it and see its actions and shortcuts. Double-clic
 | Label field | Enter or Escape | Save the label or undo the current edit |
 | Activity log or Stats report | Ctrl+A or Ctrl+C | Select all or copy the selection |
 | Stats window | Ctrl+F | Focus Find |
+| Stats window | F5 | Refresh the report with the current options |
 | Find field | Enter or Shift+Enter | Go to the next or previous match |
 | Stats, Edit stats or a confirmation dialog | Escape | Close the window or cancel the action |
 
@@ -134,7 +135,12 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 
 ## Stats report
 
-**Stats…** opens a new window straight away. It shows a loading message while it reads the selected game's live save, then displays the same text as `choice-saves stats <game id>` or an error. You can switch games or open another report while you wait. The activity log records when each report starts and finishes.
+**Stats…** opens a read-only report for the selected game's live save. To inspect a backup without restoring it, right-click its row and choose **Stats for this backup…**. You can switch games or open another report while the window loads.
+
+- **Read from (--save-dir)** lists **Live saves** and all the game's backups, including those hidden by the main window's filter. Choosing a backup reads its `remote/` folder.
+- **Show text and true/false (--all)** adds those values to the numeric report.
+
+Changing either option rebuilds the report in the background. Press **F5** to read the same source again. The window shows the same text as `choice-saves stats` with the corresponding options, or an error if the report fails.
 
 Use **Jump to** to go straight to the stat table or another section. Press **Ctrl+F** and type to highlight all matches and see the count. Use **Match case** to distinguish uppercase and lowercase letters. **Next** and **Previous** wrap around at either end of the report.
 
@@ -279,6 +285,7 @@ To add a game:
 | `choicesaves/shortcuts.py` | Main-window shortcuts and the backup row menu. |
 | `choicesaves/activity_log.py` | Session history, repeated errors and recovery messages. |
 | `choicesaves/text_viewer.py` | Read-only report viewer with Find and Jump to. |
+| `choicesaves/stats_window.py` | Stats options, backup selection and background reports. |
 | `choicesaves/dialogs.py` | Restore and Delete confirmations and the pre-restore backup default. |
 | `choicesaves/edit_dialog.py` | Edit stats dialog. |
 | `choicesaves/gui_common.py` | Chapter, date and Auto backup expiry text, read-only text controls, scrolling and shortcuts. |

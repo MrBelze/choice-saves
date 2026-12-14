@@ -15,7 +15,7 @@ from tkinter import ttk
 import pytest
 from conftest import PREFIX, SCENES, page, run_game, snapshot
 
-from choicesaves import backup_list, backups, config, gui, statcli
+from choicesaves import backup_list, backups, config, gui, statcli, stats_window
 from choicesaves.backups import BackupError, create_backup, scan_backups, verify_backup
 from choicesaves.gui import App
 from choicesaves.gui_common import chapter_description, chapter_text
@@ -1634,12 +1634,16 @@ def wait_for_stats(app, reports=1):
         time.sleep(0.005)
 
 
+def cli_stats(app, capsys, *options):
+    assert statcli.main([app.game.id, "--games-dir", str(app.games_dir), *options]) == 0
+    return capsys.readouterr().out.removesuffix("\n")
+
+
 def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, capsys):
     add_scenes(env)
     app = make_app(two_games[::-1])
     app.game_buttons[1].invoke()
-    assert statcli.main([env.game.id, "--games-dir", str(app.games_dir)]) == 0
-    expected = capsys.readouterr().out.removesuffix("\n")
+    expected = cli_stats(app, capsys)
 
     invoke_stats(app)
     wait_for_stats(app)
@@ -1660,6 +1664,113 @@ def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, 
     assert text.xview()[0] > 0
 
 
+def test_stats_reads_hidden_backup_and_toggles_all_like_cli(env, app, capsys):
+    add_scenes(env)
+    backup = create_backup(env.game, root=env.root, label="Dawn", kind="auto")
+    play_page(env, 7)
+    create_backup(env.game, root=env.root, label="Evening")
+    app.refresh()
+    app.filter_buttons["Kept"].invoke()
+    assert not app.tree.exists(backup.id)
+    before = snapshot(backup.files_dir)
+
+    invoke_stats(app)
+    wait_for_stats(app)
+    (window,) = toplevels(app)
+    source = window.source
+    assert source.get() == "Live saves"
+    assert source.instate(["readonly"])
+    assert "Read from (--save-dir)" in [
+        w.cget("text") for w in descendants(window) if isinstance(w, ttk.Label)
+    ]
+    assert window.show_all.cget("text") == "Show text and true/false (--all)"
+    labels = source.cget("values")
+    assert len(labels) == 3
+    target = next(i for i, label in enumerate(labels) if "Dawn" in label)
+    assert backup.when in labels[target] and "Auto" in labels[target]
+
+    source.current(target)
+    source.event_generate("<<ComboboxSelected>>")
+    wait_for_stats(app, reports=2)
+    text = window.viewer.text
+    options = ["--save-dir", str(backup.files_dir)]
+    assert text.get("1.0", "end-1c") == cli_stats(app, capsys, *options)
+    window.show_all.invoke()
+    wait_for_stats(app, reports=3)
+    assert text.get("1.0", "end-1c") == cli_stats(app, capsys, *options, "--all")
+    assert "Ana Ló" in text.get("1.0", "end-1c")
+    assert snapshot(backup.files_dir) == before
+
+    source.current(0)
+    source.event_generate("<<ComboboxSelected>>")
+    wait_for_stats(app, reports=4)
+    assert text.get("1.0", "end-1c") == cli_stats(app, capsys, "--all")
+    play_page(env, 9)
+    focus_widget(window.viewer.find)
+    window.viewer.find.event_generate("<F5>")
+    wait_for_stats(app, reports=5)
+    assert text.get("1.0", "end-1c") == cli_stats(app, capsys, "--all")
+
+
+def test_stats_row_menu_distinguishes_identical_backup_names_after_refresh(env, app, capsys):
+    add_scenes(env)
+    now = datetime(2026, 1, 1)
+    target = create_backup(env.game, root=env.root, label="Duel", now=now)
+    create_backup(env.game, root=env.root, label="Duel", now=now)
+    app.refresh(select=target.id)
+    gc.collect()
+    app.row_menu.invoke("Stats for this backup…")
+    wait_for_stats(app)
+    (window,) = toplevels(app)
+    live, first, second = window.source.cget("values")
+    assert live == "Live saves" and first != second
+    assert "Duel" in window.source.get()
+    text = window.viewer.text
+    options = ["--save-dir", str(target.files_dir)]
+    assert text.get("1.0", "end-1c") == cli_stats(app, capsys, *options)
+
+    # A backup can disappear while its Stats window is open.
+    app.on_delete()
+    assert not target.path.exists()
+    focus_widget(text)
+    text.event_generate("<F5>")
+    wait_for_stats(app, reports=2)
+    assert "save folder not found" in text.get("1.0", "end-1c")
+    assert text.get("1.0", "end-1c") == cli_stats(app, capsys, *options)
+
+
+def test_stats_late_report_cannot_overwrite_new_options(app, monkeypatch):
+    release = threading.Event()
+    started = threading.Event()
+    workers = []
+
+    def report(inputs, *, show_all):
+        if show_all:
+            return "All stats"
+        workers.append(threading.current_thread())
+        started.set()
+        if not release.wait(5):
+            raise TimeoutError("First report was never released")
+        return "Numeric only"
+
+    monkeypatch.setattr(statcli, "report_text", report)
+    try:
+        invoke_stats(app)
+        assert started.wait(2)
+        (window,) = toplevels(app)
+        window.show_all.invoke()
+        wait_for_stats(app)
+        assert window.viewer.text.get("1.0", "end-1c") == "All stats"
+    finally:
+        release.set()
+    workers[0].join(timeout=2)
+    assert not workers[0].is_alive()
+    # Allow the next poll to handle any queued result from the superseded build.
+    app.root.after(stats_window.STATS_POLL_MS + 1)
+    app.root.update()
+    assert window.viewer.text.get("1.0", "end-1c") == "All stats"
+
+
 def test_stats_build_keeps_tk_responsive_and_reports_original_game(
     env, make_app, two_games, monkeypatch
 ):
@@ -1668,7 +1779,7 @@ def test_stats_build_keeps_tk_responsive_and_reports_original_game(
     release = threading.Event()
     report = "Magic magic\n\nWarnings\n  Check MAGIC"
 
-    def blocked_build(inputs):
+    def blocked_build(inputs, *, show_all):
         started.set()
         if not release.wait(5):
             raise TimeoutError("Tk did not release the report build")
@@ -1703,7 +1814,7 @@ def test_stats_closing_slow_window_leaves_second_report_alone(make_app, two_game
     app = make_app(two_games)
     release = threading.Event()
 
-    def report(inputs):
+    def report(inputs, *, show_all):
         if inputs.config == two_games[0] and not release.wait(5):
             raise TimeoutError("First report was never released")
         return inputs.title
@@ -1731,7 +1842,7 @@ def test_stats_closing_slow_window_leaves_second_report_alone(make_app, two_game
 
 def test_stats_find_navigation_case_and_copy(app, monkeypatch):
     report = "a.b axb A.B a.b"
-    monkeypatch.setattr(statcli, "report_text", lambda inputs: report)
+    monkeypatch.setattr(statcli, "report_text", lambda inputs, *, show_all: report)
     invoke_stats(app)
     wait_for_stats(app)
     (window,) = toplevels(app)
@@ -1770,7 +1881,7 @@ def test_stats_find_navigation_case_and_copy(app, monkeypatch):
 
 def test_stats_jump_to_sections_ignores_indented_lines(app, monkeypatch):
     report = "Title\n\n  notes\n\nWarnings\n" + "  warning\n" * 100 + "\nConfig check (a.json)"
-    monkeypatch.setattr(statcli, "report_text", lambda inputs: report)
+    monkeypatch.setattr(statcli, "report_text", lambda inputs, *, show_all: report)
     invoke_stats(app)
     wait_for_stats(app)
     (window,) = toplevels(app)
@@ -1825,7 +1936,7 @@ def test_stats_bug_shows_its_traceback(env, app, monkeypatch, capsys):
 
 
 def test_stats_worker_that_ends_without_a_result_shows_error(env, app, monkeypatch):
-    monkeypatch.setattr(gui, "_build_stats", lambda inputs, results: None)  # queues nothing
+    monkeypatch.setattr(stats_window, "_build_stats", lambda inputs, show_all, results: None)
     invoke_stats(app)
     wait_for_stats(app)
     assert not app.calls

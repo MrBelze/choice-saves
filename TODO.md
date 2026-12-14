@@ -268,8 +268,8 @@ House style:
 * milestone: M30
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T97]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: The Stats window reads only the live saves and hides text and true/false stats, and its report names command options the window cannot set (D06).
@@ -480,7 +480,7 @@ House style:
 * notes: carried from v1.2; earlier notes at v1.2-archive. The method is in docs/evidence/T59-real-builds.md (NW.js build).
 
 ### D06 — Command-line hints in the Stats window
-* status: deferred
+* status: done
 * reason: The Stats window shows the command's text, so lines such as "none given (--save-dir)" and "--all shows text and true/false" name options a window user cannot set.
 * revisit_after: The window gets its own options, or a user asks what those hints mean.
 * notes: carried from v1.2; earlier notes at v1.2-archive. T98 settles it: the Stats window's options name `--save-dir` and `--all` (docs/planning/gui-redesign.md, Stats window).

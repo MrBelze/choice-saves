@@ -512,9 +512,9 @@ def parser() -> argparse.ArgumentParser:
 REPORT_ERRORS = (StatsError, ConfigError, GameFilesError, ChoiceScriptError)
 
 
-def report_text(inputs: Inputs) -> str:
-    """The report as `choice-saves stats <game id>` prints it with no other options."""
-    return format_report(build_report(inputs))
+def report_text(inputs: Inputs, *, show_all: bool = False) -> str:
+    """The same report as `choice-saves stats`, optionally with `--all`."""
+    return format_report(build_report(inputs), show_all=show_all)
 
 
 def main(argv: list[str] | None = None) -> int:
