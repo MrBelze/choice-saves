@@ -3,7 +3,7 @@ import os
 from datetime import datetime
 
 import pytest
-from conftest import PREFIX, snapshot
+from conftest import PREFIX, page, snapshot
 
 from choicesaves import backups
 from choicesaves.backups import (
@@ -78,7 +78,7 @@ def test_scan_without_backups(env):
 
 
 def test_explicit_files_with_source_and_changes(env):
-    files = {PREFIX + "state": (b'PStestgamePSstate\n{"stats":{"chapter":"3"}}', 0o664)}
+    files = page(3)
     b = create_backup(
         env.game,
         kind="edited",
@@ -164,12 +164,6 @@ def test_match_uses_every_filename_and_hash_but_ignores_mode_and_time(env):
     assert not backups.matching_backup_ids(files, [a])
 
 
-def page(n):
-    """A state save on page n, as the game writes one after each choice."""
-    text = f'PStestgamePSstate\n{{"stats":{{"chapter":"{n}"}}}}'
-    return {PREFIX + "state": (text.encode(), 0o664)}
-
-
 def test_auto_backup_is_skipped_when_any_backup_holds_the_files(env):
     manual = create_backup(env.game, root=env.root, now=NOW)
     files = backups.read_save_dir(env.game)
@@ -200,8 +194,22 @@ def test_auto_backup_keeps_newest_ten_and_never_deletes_other_kinds(env):
     assert not (env.root / "testgame" / made[0]).exists()
 
 
-def test_keep_only_changes_kind(env):
-    b = create_backup(env.game, kind="auto", label="Before the choice", root=env.root)
+METADATA_CHANGES = [
+    pytest.param(backups.keep_backup, (), {"kind": "manual"}, id="keep"),
+    pytest.param(backups.rename_backup, ("  Café / ♥  ",), {"label": "Café / ♥"}, id="rename"),
+]
+
+
+@pytest.mark.parametrize(("change", "args", "expected"), METADATA_CHANGES)
+def test_metadata_change_touches_only_its_field(env, change, args, expected):
+    b = create_backup(
+        env.game,
+        kind="auto",
+        label="Before the choice",
+        source="2026-11-28_161500",
+        changes={"forceful": ["20", "77"]},
+        root=env.root,
+    )
     path = b.path / "backup.json"
     meta = json.loads(path.read_text())
     meta["extra"] = {"notes": ["keep me"]}
@@ -210,12 +218,13 @@ def test_keep_only_changes_kind(env):
     copied = snapshot(b.files_dir)
     live = snapshot(env.save_dir)
 
-    backups.keep_backup(env.game, b, root=env.root)
+    change(env.game, b, *args, root=env.root)
 
-    assert json.loads(path.read_text()) == {**meta, "kind": "manual"}
+    assert json.loads(path.read_text()) == {**meta, **expected}
     assert path.stat().st_mode & 0o777 == 0o600
     assert snapshot(b.files_dir) == copied
     assert snapshot(env.save_dir) == live
+    verify_backup(backups.load_backup(b.path), env.game)
 
 
 @pytest.mark.parametrize("kind", ["manual", "pre-restore", "edited"])
@@ -226,47 +235,14 @@ def test_keep_refuses_non_auto_backup(env, kind):
     assert backups.load_backup(b.path) == b
 
 
-def test_keep_refuses_stale_selection(env):
+@pytest.mark.parametrize(("change", "args", "expected"), METADATA_CHANGES)
+def test_metadata_change_refuses_stale_selection(env, change, args, expected):
     b = create_backup(env.game, kind="auto", root=env.root)
     backups.rename_backup(env.game, b, "newer", root=env.root)
-    with pytest.raises(BackupError):
-        backups.keep_backup(env.game, b, root=env.root)
+    with pytest.raises(BackupError, match="has changed"):
+        change(env.game, b, *args, root=env.root)
     current = backups.load_backup(b.path)
     assert (current.kind, current.label) == ("auto", "newer")
-
-
-def test_rename_only_changes_label(env):
-    b = create_backup(
-        env.game,
-        kind="edited",
-        source="2026-11-28_161500",
-        changes={"forceful": ["20", "77"]},
-        root=env.root,
-    )
-    path = b.path / "backup.json"
-    meta = json.loads(path.read_text())
-    meta["extra"] = {"notes": ["keep me"]}
-    path.write_text(json.dumps(meta))
-    path.chmod(0o600)
-    b = backups.load_backup(b.path)
-    copied = snapshot(b.files_dir)
-    live = snapshot(env.save_dir)
-
-    backups.rename_backup(env.game, b, "  Café / ♥  ", root=env.root)
-
-    assert json.loads(path.read_text()) == {**meta, "label": "Café / ♥"}
-    assert path.stat().st_mode & 0o777 == 0o600
-    assert snapshot(b.files_dir) == copied
-    assert snapshot(env.save_dir) == live
-    verify_backup(backups.load_backup(b.path), env.game)
-
-
-def test_rename_refuses_stale_selection(env):
-    b = create_backup(env.game, root=env.root)
-    backups.rename_backup(env.game, b, "newer", root=env.root)
-    with pytest.raises(BackupError):
-        backups.rename_backup(env.game, b, "stale", root=env.root)
-    assert backups.load_backup(b.path).label == "newer"
 
 
 def test_rename_refuses_symlinked_backup(env, tmp_path):

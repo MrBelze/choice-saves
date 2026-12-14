@@ -12,7 +12,7 @@ from datetime import datetime
 from tkinter import ttk
 
 import pytest
-from conftest import PREFIX, SCENES, snapshot
+from conftest import PREFIX, SCENES, page, run_game, snapshot
 
 from choicesaves import config, gui, statcli
 from choicesaves.backups import create_backup, scan_backups, verify_backup
@@ -142,14 +142,13 @@ def test_live_match_recovers_after_save_folder_error(env, app, failure, monkeypa
 
 
 def start_game(env, app):
-    (app.proc / "99").mkdir()
-    os.symlink(env.exe, app.proc / "99" / "exe")
+    run_game(app.proc, env.exe, 99)
 
 
 def play_page(env, n):
-    """Write the state save the game writes after a choice on page n."""
-    text = f'PStestgamePSstate\n{{"stats":{{"chapter":"{n}"}}}}'
-    (env.save_dir / (PREFIX + "state")).write_text(text)
+    """Write the save the game writes after a choice on page n."""
+    for name, (data, _) in page(n).items():
+        (env.save_dir / name).write_bytes(data)
 
 
 def auto_ids(env):
@@ -418,8 +417,7 @@ def test_restore_declined_changes_nothing(env, app):
 
 def test_restore_disabled_while_game_runs(env, app):
     target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
-    (app.proc / "99").mkdir()
-    os.symlink(env.exe, app.proc / "99" / "exe")
+    start_game(env, app)
     app.refresh(select=target.id)
     app.check_running()
     assert app.restore_btn.instate(["disabled"])
@@ -469,6 +467,10 @@ def descendants(parent):
         yield from descendants(child)
 
 
+def spinboxes(dialog):
+    return [w for w in descendants(dialog.top) if isinstance(w, ttk.Spinbox)]
+
+
 def open_long_editor(env, make_app, monkeypatch, game_id, height):
     from choicesaves.savefile import StateSave
 
@@ -506,7 +508,7 @@ def test_long_editor_keeps_save_visible_and_edits_last_stat(
     game = dialog.app.game
     top = dialog.top
     assert top.winfo_height() <= int(height * 0.85)
-    boxes = [w for w in descendants(top) if isinstance(w, ttk.Spinbox)]
+    boxes = spinboxes(dialog)
     assert len(boxes) == len(game.stats)
     stats = {s.name: s.min for s in game.stats}
     assert list(dialog.vars) == list(stats)
@@ -543,7 +545,7 @@ def test_long_editor_keeps_save_visible_and_edits_last_stat(
 
 def test_wheel_and_scrollbar_scroll_without_changing_stats(env, make_app, monkeypatch):
     dialog = open_long_editor(env, make_app, monkeypatch, "lordsofinfinity", 720)
-    first = next(w for w in descendants(dialog.top) if isinstance(w, ttk.Spinbox))
+    first = spinboxes(dialog)[0]
     first.event_generate("<Button-5>")
     dialog.top.update()
     assert dialog.canvas.yview()[0] > 0
@@ -571,7 +573,7 @@ def test_edit_dialog_clamps_typed_values_on_field_exit_or_enter(
     stat = replace(env.game.stat("forceful"), min=-4, max=87)
     game = replace(env.game, stats=(stat,))
     dialog = open_mapped_editor(make_app, game, create_backup(game, root=env.root))
-    box = next(w for w in descendants(dialog.top) if isinstance(w, ttk.Spinbox))
+    (box,) = spinboxes(dialog)
     box.focus_force()
     dialog.top.update()
     box.delete(0, tk.END)
@@ -591,7 +593,7 @@ def test_edit_dialog_clamps_on_save_and_preserves_untouched_outlier(env, make_ap
     source = create_backup(game, root=env.root)
     original = verify_backup(source)
     dialog = open_mapped_editor(make_app, game, source)
-    boxes = [w for w in descendants(dialog.top) if isinstance(w, ttk.Spinbox)]
+    boxes = spinboxes(dialog)
     boxes[1].focus_force()
     dialog.top.update()
     boxes[0].focus_set()

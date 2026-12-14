@@ -282,7 +282,7 @@ class App:
         self.check_running()
         running = self.game_state == "running"
         game_quit = was_running and self.game_state == "stopped"
-        files = self._read_save_folder() if running or game_quit or self.backups else None
+        files = self._read_save_folder()
         self._update_live_matches(files)
         previous, self._auto_previous = self._auto_previous, files if running else None
         # The game has finished writing once the folder reads the same at two polls in a
@@ -311,7 +311,7 @@ class App:
     def _update_buttons(self) -> None:
         selected = self.selected()
         has = selected is not None
-        _enable(self.keep_btn, selected is not None and selected.kind == "auto")
+        _enable(self.keep_btn, has and selected.kind == "auto")
         _enable(self.delete_btn, has)
         _enable(self.rename_btn, has)
         _enable(self.edit_btn, has)
@@ -385,7 +385,7 @@ class App:
 
     def on_keep(self) -> None:
         b = self.selected()
-        if b is None or b.kind != "auto":
+        if b is None:
             return
         try:
             keep_backup(self.game, b, root=self.backup_root)

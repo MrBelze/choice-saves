@@ -1,8 +1,7 @@
-import os
 from datetime import datetime
 
 import pytest
-from conftest import PREF, PREFIX, STATE, TEMP, snapshot
+from conftest import PREF, PREFIX, STATE, TEMP, run_game, snapshot
 
 from choicesaves import restore as restore_mod
 from choicesaves.backups import create_backup, scan_backups, verify_backup
@@ -14,11 +13,6 @@ def proc(tmp_path):
     root = tmp_path / "proc"
     root.mkdir()
     return root
-
-
-def run_game(proc, exe, pid=4242):
-    (proc / str(pid)).mkdir()
-    os.symlink(exe, proc / str(pid) / "exe")
 
 
 def app_dir_snapshot(env):

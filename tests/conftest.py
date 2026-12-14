@@ -92,6 +92,18 @@ def env(tmp_path, fake_home) -> Env:
     )
 
 
+def page(n: int) -> dict[str, tuple[bytes, int]]:
+    """The save files the test game writes after a choice on page n: only its state save."""
+    text = f'PStestgamePSstate\n{{"stats":{{"chapter":"{n}"}}}}'
+    return {STATE: (text.encode(), 0o664)}
+
+
+def run_game(proc: Path, exe: Path, pid: int = 4242) -> None:
+    """Make the fake /proc show a process of `exe`, as the running check reads it."""
+    (proc / str(pid)).mkdir()
+    os.symlink(exe, proc / str(pid) / "exe")
+
+
 def snapshot(folder: Path) -> dict[str, tuple[bytes, int, int]]:
     """Content, mode and mtime of every file, to prove a folder was not touched."""
     return {
