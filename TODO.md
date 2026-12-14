@@ -104,8 +104,8 @@ House style:
 * milestone: M25
 * recommended_model: Claude Code / Opus
 * depends_on: [T78]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: The three proposals overlap and conflict, so the code needs one agreed design to build.
