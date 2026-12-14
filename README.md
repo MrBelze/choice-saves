@@ -7,7 +7,7 @@ Choice Saves is an unofficial tool. It has no connection to Choice of Games, whi
 What it does:
 
 - **Back up** copies the whole save folder into a new timestamped backup, with an optional label.
-- **Auto backups** are taken while the window shows the game and the game is running. The window watches only that game, so switch to another game only after the last auto backup shows in the list. Each time the save folder changes and then stays the same for one check (two seconds), the app backs it up with the kind **Auto**. When it sees the game quit, it backs up the folder at once, because the game can no longer write. It skips both when a backup already holds the same files, and it does not back up the same files again after you delete their auto backup. It keeps the newest 10 auto backups per game and deletes the oldest when it makes an eleventh. Manual, pre-restore and edited backups are never deleted by the app.
+- **Auto backups** are taken while the window shows the game and the game is running. The window backs up only the selected game, so switch to another game only after the last auto backup shows in the list. Each time the save folder changes and then stays the same for one check (two seconds), the app backs it up with the kind **Auto**. When it sees the game quit, it backs up the folder at once, because the game can no longer write. It skips both when a backup already holds the same files, and it does not back up the same files again after you delete their auto backup. It keeps the newest 10 auto backups per game and deletes the oldest when it makes an eleventh. Manual, pre-restore and edited backups are never deleted by the app.
 - **Keep** turns the selected auto backup into a manual backup so it stays outside the 10-backup limit. You can use it while the game is running.
 - **Live** shows **Yes** for every backup whose recorded file names and SHA-256 hashes match the current save folder. The list checks again every two seconds.
 - **Rename…** changes only the selected backup’s label. Leave it blank to clear it.
@@ -51,7 +51,11 @@ From the cloned folder:
 
 The launcher works from any folder, and through a symlink, so you can link it into a folder on your `PATH`, for example `ln -s "$PWD/choice-saves" ~/.local/bin/`. From the cloned folder, `python3 -m choicesaves` also works. The command examples below run from the cloned folder.
 
-The **Game** list shows only the supported games that are installed, meaning the `executable` in the game's config exists. If none is installed, the app shows an error and closes. The window opens on the game you picked last. The app keeps that game's id in `~/.local/state/choice-saves/last-game` (or under `$XDG_STATE_HOME` if it's set).
+The **Games** sidebar lists supported games whose configured executable exists. If none is installed, the app shows an error and closes. Click a game or use Up and Down in the sidebar to see its backups. The sidebar checks every game every two seconds. **Restore…** stays disabled for a game while it is running or if the check fails.
+
+Above the backup list, **Back up now** and **Stats…** apply to the selected game. You can select and copy its read-only **Save folder** path, where `~` means your home folder.
+
+The window opens on the game you picked last. The app keeps that game's id in `~/.local/state/choice-saves/last-game` (or under `$XDG_STATE_HOME` if it's set).
 
 ### Restore a backup
 

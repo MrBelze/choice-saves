@@ -156,8 +156,8 @@ House style:
 * milestone: M29
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T89]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: The game drop-down shows one game at a time, and its running text covers only that game.

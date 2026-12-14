@@ -72,7 +72,16 @@ def app(make_app):
 
 @pytest.fixture
 def two_games(env):
-    return [env.game, replace(env.game, id="other", name="Other Game")]
+    other = replace(
+        env.game,
+        id="other",
+        name="Other Game",
+        executable=env.exe.with_name("OtherGame"),
+        save_dir=env.save_dir.with_name("other"),
+    )
+    shutil.copy2(env.exe, other.executable)
+    shutil.copytree(env.save_dir, other.save_dir)
+    return [env.game, other]
 
 
 def rows(app):
@@ -87,7 +96,7 @@ def test_lists_backups_newest_first_with_all_live_matches(env, app):
         ("2026-01-02 09:00:00", "new", "2", "Manual", "Yes"),
         ("2026-01-01 09:00:00", "old", "2", "Manual", "Yes"),
     ]
-    assert "not running" in app.running_label.cget("text")
+    assert app.game_statuses[0].cget("text") == "Not running"
 
 
 def poll_once(app):
@@ -262,7 +271,7 @@ def test_auto_backup_when_game_quits_before_files_settle(env, app, clock):
     play_page(env, 7)
     stop_game(app)  # before the next poll can see the files settle
     poll_once(app)
-    assert "is not running" in app.running_label.cget("text")
+    assert app.game_statuses[0].cget("text") == "Not running"
     (auto,) = [b for b in scan_backups(env.game, env.root).backups if b.kind == "auto"]
     assert auto.chapter == "7"
     assert app.tree.set(auto.id, "live") == "Yes"
@@ -517,7 +526,7 @@ def test_restore_disabled_while_game_runs(env, app):
     app.refresh(select=target.id)
     app.check_running()
     assert app.restore_btn.instate(["disabled"])
-    assert "is running" in app.running_label.cget("text")
+    assert app.game_statuses[0].cget("text") == "● Running"
     before = snapshot(env.save_dir)
     app.on_restore()
     assert app.calls[0][0] == "error"
@@ -778,8 +787,7 @@ def wait_for_stats(app):
 def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, capsys):
     add_scenes(env)
     app = make_app(two_games[::-1])
-    app.game_box.current(1)
-    app.game_box.event_generate("<<ComboboxSelected>>")
+    app.game_buttons[1].invoke()
     assert statcli.main([env.game.id, "--games-dir", str(app.games_dir)]) == 0
     expected = capsys.readouterr().out.removesuffix("\n")
 
@@ -898,27 +906,107 @@ def test_open_save_file_without_xdg_open(env, app):
     assert "xdg-open" in app.calls[0][2]
 
 
+def test_sidebar_tracks_each_game_and_switches_backups(env, make_app, two_games):
+    first, other = two_games
+    target = create_backup(first, label="first", root=env.root)
+    second = create_backup(other, label="second", root=env.root)
+    app = make_app(two_games)
+    assert [button.cget("text") for button in app.game_buttons] == ["Test Game", "Other Game"]
+    app.refresh(select=target.id)
+    run_game(app.proc, other.executable)
+    play_page(other, 7)
+    poll_once(app)
+    poll_once(app)
+    assert [label.cget("text") for label in app.game_statuses] == ["Not running", "● Running"]
+    # Running checks cover every game, but auto backups still watch only the selected game.
+    assert [b.id for b in scan_backups(other, env.root).backups] == [second.id]
+    assert app.restore_btn.instate(["!disabled"])
+    assert [row[1] for row in rows(app)] == ["first"]
+
+    app.game_buttons[1].invoke()
+    assert [row[1] for row in rows(app)] == ["second"]
+    assert app.root.title() == "Choice Saves – Other Game"
+    assert app.game_title.cget("text") == "Other Game"
+    assert app.folder_entry.get().startswith("~/")
+    assert os.path.expanduser(app.folder_entry.get()) == str(other.save_dir)
+    app.tree.selection_set(second.id)
+    app.root.update()
+    assert app.restore_btn.instate(["disabled"])
+
+
+def test_sidebar_failed_check_blocks_only_that_game(env, make_app, two_games):
+    target = create_backup(env.game, root=env.root)
+    other = create_backup(two_games[1], root=env.root)
+    app = make_app(two_games)
+    app.refresh(select=target.id)
+    env.exe.unlink()
+    poll_once(app)
+    assert app.game_statuses[0].cget("text") == "⚠ Cannot tell if running"
+    assert app.game_statuses[1].cget("text") == "Not running"
+    assert app.restore_btn.instate(["disabled"])
+    app.on_restore()
+    assert app.calls[0][:2] == ("error", "Restore blocked")
+    assert str(env.exe) in app.calls[0][2]
+    app.game_buttons[1].invoke()
+    app.refresh(select=other.id)
+    assert app.restore_btn.instate(["!disabled"])
+
+
+def test_sidebar_arrow_keys_change_game_and_remember_selection(make_app, two_games, last_game_file):
+    app = make_app(two_games)
+    app.root.deiconify()
+    app.root.update()
+    app.game_buttons[0].focus_force()
+    app.root.update()
+    app.game_buttons[0].event_generate("<Down>")
+    app.root.update()
+    assert app.game == two_games[1]
+    assert last_game_file.read_text() == "other\n"
+    app.root.focus_get().event_generate("<Up>")
+    app.root.update()
+    assert app.game == two_games[0]
+    assert last_game_file.read_text() == "testgame\n"
+
+
+def test_sidebar_layout_keeps_game_actions_above_backup_list(app):
+    app.root.geometry("760x440")
+    app.root.deiconify()
+    app.root.update()
+    assert ttk.Style(app.root).theme_use() == "clam"
+    assert app.root.minsize() == (760, 440)
+    assert app.folder_entry.instate(["readonly"])
+    assert app.game_buttons[0].winfo_rootx() < app.tree.winfo_rootx()
+    for button in (app.backup_btn, app.stats_btn):
+        assert button.winfo_rooty() < app.folder_entry.winfo_rooty()
+    for widget in (app.folder_entry, app.open_btn, app.refresh_btn):
+        assert widget.winfo_rooty() < app.tree.winfo_rooty()
+    assert app.pre_restore_box.winfo_ismapped()
+    assert app.pre_restore_box.winfo_width() >= app.pre_restore_box.winfo_reqwidth()
+    (scrollbar,) = [w for w in app.tree.master.winfo_children() if isinstance(w, ttk.Scrollbar)]
+    assert str(scrollbar.cget("orient")) == "vertical"
+    assert scrollbar.winfo_ismapped()
+
+
 def test_opens_on_last_game(make_app, two_games, last_game_file):
     last_game_file.parent.mkdir()
     last_game_file.write_text("other\n")
     app = make_app(two_games)
-    assert app.game_box.current() == 1
+    assert app.game_buttons[1].instate(["selected"])
     assert app.game.id == "other"
-    assert "Other Game is not running" in app.running_label.cget("text")
+    assert app.game_statuses[1].cget("text") == "Not running"
 
 
 def test_unknown_last_game_opens_the_first(make_app, two_games, last_game_file):
     last_game_file.parent.mkdir()
     last_game_file.write_text("uninstalled\n")
     app = make_app(two_games)
-    assert app.game_box.current() == 0
+    assert app.game_buttons[0].instate(["selected"])
 
 
 def test_picking_a_game_remembers_it_as_last_game(make_app, two_games, last_game_file):
     app = make_app(two_games)
     assert not last_game_file.exists()  # nothing is written at startup
-    app.game_box.current(1)
-    app.game_box.event_generate("<<ComboboxSelected>>")
+    app.game_buttons[1].invoke()
     assert app.game.id == "other"
     assert last_game_file.read_text() == "other\n"
     assert make_app(two_games).game.id == "other"
@@ -927,9 +1015,8 @@ def test_picking_a_game_remembers_it_as_last_game(make_app, two_games, last_game
 def test_last_game_write_failure_shows_in_status(make_app, two_games, last_game_file):
     last_game_file.mkdir(parents=True)  # a folder where the file should be
     app = make_app(two_games)
-    assert app.game_box.current() == 0
-    app.game_box.current(1)
-    app.on_game_selected()
+    assert app.game_buttons[0].instate(["selected"])
+    app.game_buttons[1].invoke()
     assert app.game.id == "other"
     assert "Could not remember the selected game" in app.status.cget("text")
     assert app.calls == []
@@ -941,11 +1028,9 @@ def test_unreadable_folder_status_clears_on_other_game_and_after_fix(env, make_a
     junk.mkdir()
     app = make_app(two_games)
     assert "1 folder(s) could not be read" in app.status.cget("text")
-    app.game_box.current(1)
-    app.on_game_selected()
+    app.game_buttons[1].invoke()
     assert app.status.cget("text") == ""
-    app.game_box.current(0)
-    app.on_game_selected()
+    app.game_buttons[0].invoke()
     assert "could not be read" in app.status.cget("text")
     junk.rmdir()
     app.refresh()

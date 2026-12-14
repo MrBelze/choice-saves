@@ -6,6 +6,7 @@ import argparse
 import subprocess
 import sys
 import tkinter as tk
+import tkinter.font as tkfont
 import traceback
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -81,41 +82,63 @@ class App:
         self._stats_status = ""
         self._status_text = ""
 
-        root.title("Choice Saves")
-        root.minsize(720, 380)
+        root.geometry("900x560")
+        root.minsize(760, 440)
         self._build()
         self.select_game(self._start_index())
+        self.tree.focus_set()
         self._poll_id = self.root.after(POLL_MS, self._poll)
 
     # ---- layout
 
     def _build(self) -> None:
-        pad = {"padx": 8, "pady": 4}
-        top = ttk.Frame(self.root)
-        top.pack(fill="x", **pad)
-        ttk.Label(top, text="Game:").pack(side="left")
-        self.game_box = ttk.Combobox(
-            top, state="readonly", values=[g.name for g in self.games], width=30
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        font = tkfont.nametofont("TkDefaultFont")
+        self.heading_font = font.copy()
+        self.heading_font.configure(weight="bold")
+        style.configure("Heading.TLabel", font=self.heading_font)
+        style.configure("Treeview.Heading", font=self.heading_font)
+        style.configure("Treeview", rowheight=font.metrics("linespace") + 8)
+        style.configure("Game.Toolbutton", anchor="w", wraplength=168, padding=(7, 4))
+        style.map(
+            "Game.Toolbutton",
+            background=[("selected", "#305b80")],
+            foreground=[("selected", "white")],
         )
-        self.game_box.pack(side="left", padx=(4, 12))
-        self.game_box.bind("<<ComboboxSelected>>", lambda e: self.on_game_selected())
+
+        self.root.columnconfigure(1, weight=1)
+        self.root.rowconfigure(0, weight=1)
+        self._build_sidebar()
+        main = ttk.Frame(self.root, padding=8)
+        main.grid(row=0, column=1, sticky="nsew")
+        main.columnconfigure(0, weight=1)
+        main.rowconfigure(2, weight=1)
+
+        top = ttk.Frame(main)
+        top.grid(row=0, column=0, sticky="ew")
+        top.columnconfigure(0, weight=1)
+        self.game_title = ttk.Label(top, style="Heading.TLabel", wraplength=295)
+        self.game_title.grid(row=0, column=0, sticky="w")
+        self.backup_btn = ttk.Button(top, text="Back up now", command=self.on_backup)
+        self.backup_btn.grid(row=0, column=1, padx=6)
         self.stats_btn = ttk.Button(top, text="Stats…", command=self.on_stats)
-        self.stats_btn.pack(side="right")
-        self.running_label = ttk.Label(top, text="")
-        self.running_label.pack(side="left")
+        self.stats_btn.grid(row=0, column=2)
 
-        folder_row = ttk.Frame(self.root)
-        folder_row.pack(fill="x", **pad)
+        folder_row = ttk.Frame(main)
+        folder_row.grid(row=1, column=0, sticky="ew", pady=8)
+        folder_row.columnconfigure(1, weight=1)
+        ttk.Label(folder_row, text="Save folder").grid(row=0, column=0)
+        self.folder_path = tk.StringVar()
+        self.folder_entry = ttk.Entry(folder_row, textvariable=self.folder_path, state="readonly")
+        self.folder_entry.grid(row=0, column=1, sticky="ew", padx=6)
         self.open_btn = ttk.Button(folder_row, text="Open save file", command=self.on_open_save)
-        self.open_btn.pack(side="right")
+        self.open_btn.grid(row=0, column=2)
         self.refresh_btn = ttk.Button(folder_row, text="Refresh", width=-1, command=self.refresh)
-        self.refresh_btn.pack(side="right", padx=6)
-        # width=1: long text is clipped instead of widening the window
-        self.folder_label = ttk.Label(folder_row, text="", foreground="gray30", width=1)
-        self.folder_label.pack(side="left", fill="x", expand=True)
+        self.refresh_btn.grid(row=0, column=3, padx=(6, 0))
 
-        mid = ttk.Frame(self.root)
-        mid.pack(fill="both", expand=True, **pad)
+        mid = ttk.Frame(main)
+        mid.grid(row=2, column=0, sticky="nsew")
         cols = ("date", "label", "chapter", "kind", "live")
         self.tree = ttk.Treeview(mid, columns=cols, show="headings", selectmode="browse")
         for col, title, width, stretch in (
@@ -129,13 +152,12 @@ class App:
             self.tree.column(col, width=width, stretch=stretch, anchor="w")
         scroll = ttk.Scrollbar(mid, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
-        self.tree.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._update_buttons())
 
-        buttons = ttk.Frame(self.root)
-        buttons.pack(fill="x", **pad)
-        self.backup_btn = ttk.Button(buttons, text="Back up now", command=self.on_backup)
+        buttons = ttk.Frame(main)
+        buttons.grid(row=3, column=0, sticky="ew", pady=(8, 0))
         self.keep_btn = ttk.Button(buttons, text="Keep", width=-1, command=self.on_keep)
         self.rename_btn = ttk.Button(buttons, text="Rename…", command=self.on_rename)
         self.edit_btn = ttk.Button(buttons, text="Edit stats…", command=self.on_edit)
@@ -146,19 +168,86 @@ class App:
         self.pre_restore_box = ttk.Checkbutton(
             buttons, text="Back up current saves first", variable=self.pre_restore_var
         )
-        for b in (
-            self.backup_btn,
-            self.keep_btn,
-            self.rename_btn,
-            self.edit_btn,
-            self.restore_btn,
-            self.pre_restore_box,
-            self.delete_btn,
-        ):
-            b.pack(side="left", padx=(0, 6))
+        for col, button in enumerate((self.keep_btn, self.rename_btn, self.edit_btn)):
+            button.grid(row=0, column=col, padx=(0, 6))
+        buttons.columnconfigure(3, weight=1)
+        self.delete_btn.grid(row=0, column=3, sticky="e")
+        self.restore_btn.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.pre_restore_box.grid(row=1, column=2, columnspan=2, sticky="w", pady=(4, 0))
 
         self.status = ttk.Label(self.root, text="", anchor="w", relief="sunken", width=1)
-        self.status.pack(fill="x", side="bottom")
+        self.status.grid(row=1, column=0, columnspan=2, sticky="ew")
+
+    def _build_sidebar(self) -> None:
+        panel = ttk.Frame(self.root)
+        panel.grid(row=0, column=0, sticky="ns")
+        panel.rowconfigure(1, weight=1)
+        ttk.Label(panel, text="Games", style="Heading.TLabel").grid(
+            row=0, column=0, sticky="w", padx=8, pady=10
+        )
+        # Extra game configs or larger system fonts can exceed the available height.
+        canvas = self.sidebar_canvas = tk.Canvas(
+            panel,
+            width=190,
+            height=1,
+            highlightthickness=0,
+            background=ttk.Style().lookup("TFrame", "background"),
+        )
+        canvas.grid(row=1, column=0, sticky="ns")
+        canvas.bind("<Map>", lambda e: canvas.after_idle(self._reveal_game, self._selected_index))
+        scroll = ttk.Scrollbar(panel, orient="vertical", command=canvas.yview)
+        scroll.grid(row=1, column=1, sticky="ns")
+
+        def update_scroll(first: str, last: str) -> None:
+            scroll.set(first, last)
+            if float(first) == 0 and float(last) == 1:
+                scroll.grid_remove()
+            else:
+                scroll.grid()
+
+        canvas.configure(yscrollcommand=update_scroll)
+        sidebar = ttk.Frame(canvas)
+        canvas.create_window(0, 0, window=sidebar, anchor="nw", width=190)
+        sidebar.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        sidebar.columnconfigure(0, weight=1)
+        self.game_index = tk.IntVar()
+        self.game_buttons = []
+        self.game_statuses = []
+        for i, game in enumerate(self.games):
+            button = ttk.Radiobutton(
+                sidebar,
+                text=game.name,
+                style="Game.Toolbutton",
+                variable=self.game_index,
+                value=i,
+                command=lambda index=i: self.on_game_selected(index),
+            )
+            button.grid(row=2 * i, column=0, sticky="ew", padx=3)
+            button.bind("<FocusIn>", lambda e, index=i: self._reveal_game(index))
+            button.bind("<Up>", lambda e, index=i: self._move_game(index - 1))
+            button.bind("<Down>", lambda e, index=i: self._move_game(index + 1))
+            status = ttk.Label(sidebar, wraplength=172)
+            status.grid(row=2 * i + 1, column=0, sticky="w", padx=9, pady=(0, 7))
+            status.bind("<Button-1>", lambda e, b=button: b.invoke())
+            self.game_buttons.append(button)
+            self.game_statuses.append(status)
+
+    def _reveal_game(self, index: int) -> None:
+        canvas = self.sidebar_canvas
+        button = self.game_buttons[index]
+        status = self.game_statuses[index]
+        top = button.winfo_y()
+        bottom = status.winfo_y() + status.winfo_height()
+        height = button.master.winfo_height()
+        if top < canvas.canvasy(0):
+            canvas.yview_moveto(top / height)
+        elif bottom > canvas.canvasy(canvas.winfo_height()):
+            canvas.yview_moveto((bottom - canvas.winfo_height()) / height)
+
+    def _move_game(self, index: int) -> str:
+        if 0 <= index < len(self.games):
+            self.game_buttons[index].invoke()
+        return "break"
 
     # ---- dialogs (wrapped so tests can replace them)
 
@@ -193,7 +282,7 @@ class App:
 
     @property
     def game(self) -> GameConfig:
-        return self.games[self.game_box.current()]
+        return self.games[self._selected_index]
 
     def _start_index(self) -> int:
         """The game picked last time, else the first. It may no longer be installed."""
@@ -202,16 +291,27 @@ class App:
         return ids.index(last) if last in ids else 0
 
     def select_game(self, index: int) -> None:
-        self.game_box.current(index)
-        self.folder_label.config(text=f"Save folder: {self.game.save_dir}")
+        self._selected_index = index
+        self.game_index.set(index)
+        self.root.title(f"Choice Saves – {self.game.name}")
+        self.game_title.configure(text=self.game.name)
+        folder = self.game.save_dir
+        home = Path.home()
+        if folder.is_relative_to(home):
+            folder = Path("~") / folder.relative_to(home)
+        self.folder_path.set(str(folder))
+        self.folder_entry.xview_moveto(0)
         self._auto_previous = self._auto_done = None
         self._game_ran = False
         self.check_running()
         self.refresh()
 
-    def on_game_selected(self) -> None:
+    def on_game_selected(self, index: int) -> None:
         """The user picked a game in the list: show it and remember it for the next start."""
-        self.select_game(self.game_box.current())
+        self.game_buttons[index].focus_set()
+        if index == self._selected_index:
+            return  # Keep a pending quit backup when the current game is clicked again.
+        self.select_game(index)
         try:
             prefs.write_last_game(self.last_game_file, self.game.id)
         except OSError as e:
@@ -252,19 +352,22 @@ class App:
         self._update_buttons()
 
     def check_running(self) -> None:
-        try:
-            running = is_running(self.game.executable, self.proc_root)
-            self.game_state = "running" if running else "stopped"
-            text = (
-                f"{self.game.name} is running – restore is blocked"
-                if running
-                else f"{self.game.name} is not running"
-            )
-            color = "firebrick" if running else "darkgreen"
-        except GameCheckError as e:
-            self.game_state = "unknown"
-            text, color = f"Restore blocked: {e}", "firebrick"
-        self.running_label.config(text=text, foreground=color)
+        for i, game in enumerate(self.games):
+            try:
+                running = is_running(game.executable, self.proc_root)
+            except (GameCheckError, OSError) as e:
+                state, text, color = "unknown", "⚠ Cannot tell if running", "firebrick"
+                reason = f"Cannot tell whether {game.name} is running: {e}"
+            else:
+                if running:
+                    state, text, color = "running", "● Running", "darkgreen"
+                else:
+                    state, text, color = "stopped", "Not running", "gray35"
+                reason = f"{game.name} is running – restore is blocked" if running else ""
+            self.game_statuses[i].configure(text=text, foreground=color)
+            if i == self._selected_index:
+                self.game_state = state
+                self.restore_block_reason = reason
         self._update_buttons()
 
     def _read_save_folder(self) -> Files | None:
@@ -448,7 +551,7 @@ class App:
             return
         self.check_running()
         if self.game_state != "stopped":
-            self.error("Restore blocked", self.running_label.cget("text"))
+            self.error("Restore blocked", self.restore_block_reason)
             return
         take_pre = self.pre_restore_var.get()
         if not self.confirm(
