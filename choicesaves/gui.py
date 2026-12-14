@@ -16,11 +16,13 @@ from tkinter import messagebox, ttk
 
 from . import config as config_mod
 from . import prefs, statcli
+from .activity_log import ActivityLog
 from .backups import (
     Backup,
     BackupError,
     Files,
     PruneError,
+    Scan,
     create_auto_backup,
     create_backup,
     delete_backup,
@@ -82,8 +84,6 @@ class App:
         self._auto_previous: Files | None = None  # save folder at the last poll while running
         self._auto_done: Files | None = None  # save folder last backed up or found held
         self._game_ran = False  # seen running, and its quit backup is not done yet
-        self._stats_status = ""
-        self._status_text = ""
 
         root.geometry("900x560")
         root.minsize(760, 440)
@@ -111,10 +111,14 @@ class App:
             foreground=[("selected", "white")],
         )
 
-        self.root.columnconfigure(1, weight=1)
-        self.root.rowconfigure(0, weight=1)
-        self._build_sidebar()
-        main = ttk.Frame(self.root, padding=8)
+        panes = ttk.Panedwindow(self.root, orient="vertical")
+        panes.pack(fill="both", expand=True)
+        upper = ttk.Frame(panes)
+        panes.add(upper, weight=1)
+        upper.columnconfigure(1, weight=1)
+        upper.rowconfigure(0, weight=1)
+        self._build_sidebar(upper)
+        main = ttk.Frame(upper, padding=8)
         main.grid(row=0, column=1, sticky="nsew")
         main.columnconfigure(0, weight=1)
         main.rowconfigure(2, weight=1)
@@ -162,8 +166,8 @@ class App:
 
         self._build_panel(main)
 
-        self.status = ttk.Label(self.root, text="", anchor="w", relief="sunken", width=1)
-        self.status.grid(row=1, column=0, columnspan=2, sticky="ew")
+        self.log = ActivityLog(panes)
+        panes.add(self.log, weight=0)
 
     def _build_panel(self, main: ttk.Frame) -> None:
         panel = ttk.Frame(main)
@@ -194,8 +198,8 @@ class App:
         for line in (self.backup_info, self.restore_hint):
             line.bind("<Configure>", lambda e: e.widget.configure(wraplength=e.width))
 
-    def _build_sidebar(self) -> None:
-        panel = ttk.Frame(self.root)
+    def _build_sidebar(self, parent: ttk.Frame) -> None:
+        panel = ttk.Frame(parent)
         panel.grid(row=0, column=0, sticky="ns")
         panel.rowconfigure(1, weight=1)
         ttk.Label(panel, text="Games", style="Heading.TLabel").grid(
@@ -288,9 +292,6 @@ class App:
         )
         return dialog.result is True
 
-    def info(self, title: str, message: str) -> None:
-        messagebox.showinfo(title, message, parent=self.root)
-
     def error(self, title: str, message: str) -> None:
         messagebox.showerror(title, message, parent=self.root)
 
@@ -344,20 +345,34 @@ class App:
         try:
             prefs.write_last_game(self.last_game_file, self.game.id)
         except OSError as e:
-            self.set_status(f"Could not remember the selected game: {e}")
+            self.log.write(self.game, f"Could not remember the selected game: {e}", error=True)
 
     def selected(self) -> Backup | None:
         sel = self.tree.selection()
         return self.backups.get(sel[0]) if sel else None
 
-    def set_status(self, text: str) -> None:
-        self._status_text = text
-        self.status.config(text="  ".join(filter(None, (self._stats_status, text))))
+    def _action_error(self, title: str, message: str) -> None:
+        self.log.write(self.game, f"{title}: {message}", error=True)
+        self.error(title, message)
 
     def refresh(self, select: str | None = None) -> None:
         keep = select or (self.selected().id if self.selected() else None)
-        scan = scan_backups(self.game, self.backup_root)
-        self.backups = {b.id: b for b in scan.backups}
+        try:
+            scan = scan_backups(self.game, self.backup_root)
+        except OSError as e:
+            scan = Scan(backups=[], problems=[str(e)])
+        backups = {b.id: b for b in scan.backups}
+        if scan.problems:
+            details = " | ".join(scan.problems)
+            self.log.problem(
+                self.game, "scan", f"{len(scan.problems)} folder(s) could not be read: {details}"
+            )
+            # Preserve a draft if the scan couldn't read its backup.
+            if self._label_changed() and self._label_backup.id not in backups:
+                return
+        else:
+            self.log.success(self.game, "scan", "Backup folders can be read again.")
+        self.backups = backups
         self.tree.delete(*self.tree.get_children())
         for b in scan.backups:
             self.tree.insert(
@@ -372,12 +387,6 @@ class App:
         if keep in self.backups:
             self.tree.selection_set(keep)
             self.tree.see(keep)
-        # Always set, so a problem of another game or one fixed since does not linger.
-        # Actions that report a result set the status after their refresh.
-        if scan.problems:
-            self.set_status(f"{len(scan.problems)} folder(s) could not be read: {scan.problems[0]}")
-        else:
-            self.set_status("")
         self._update_panel()
 
     def check_running(self) -> None:
@@ -387,7 +396,11 @@ class App:
             except (GameCheckError, OSError) as e:
                 state, text, color = "unknown", "⚠ Cannot tell if running", "firebrick"
                 reason = f"cannot tell whether {game.name} is running: {e}"
+                self.log.problem(
+                    game, "running", f"Cannot tell whether {game.name} is running: {e}"
+                )
             else:
+                self.log.success(game, "running", "Running checks work again.")
                 if running:
                     state, text, color = "running", "● Running", "darkgreen"
                 else:
@@ -403,9 +416,12 @@ class App:
         """The live save files, or None when they cannot be read. The game may be
         replacing files, so callers clear what depends on them and retry next poll."""
         try:
-            return read_save_dir(self.game)
-        except (BackupError, OSError):
+            files = read_save_dir(self.game)
+        except (BackupError, OSError) as e:
+            self.log.problem(self.game, "saves", f"Cannot read current saves: {e}")
             return None
+        self.log.success(self.game, "saves", "The save folder can be read again.")
+        return files
 
     def _update_live_matches(self, files: Files | None) -> None:
         matches = set() if files is None else matching_backup_ids(files, self.backups.values())
@@ -441,24 +457,28 @@ class App:
         if self._live_matches:
             self._auto_done = files
             return
+        prune_error = None
         try:
             new, deleted = create_auto_backup(self.game, files, root=self.backup_root)
         except PruneError as e:
-            self._auto_done = files
-            self.refresh()
-            self.set_status(f"Created auto backup {e.backup.describe()}, but {e}.")
-            return
+            new, deleted = e.backup, []
+            prune_error = str(e)
         except (BackupError, OSError) as e:
-            self.set_status(f"Auto backup failed: {e}")
+            self.log.problem(self.game, "auto", f"Auto backup failed: {e}")
             return
         self._auto_done = files
         # Refresh even when skipped: a backup the list did not show yet holds these files.
         self.refresh()
-        if new is not None:
-            status = f"Created auto backup {new.describe()}."
-            if deleted:
-                status += f" Deleted {len(deleted)} older auto backup(s)."
-            self.set_status(status)
+        if new is None:
+            return
+        result = f"Created auto backup {new.describe()}."
+        if deleted:
+            result += f" Deleted {len(deleted)} older auto backup(s)."
+        self.log.success(self.game, "auto", "Auto backups work again.", result)
+        if prune_error:
+            self.log.problem(self.game, "prune", prune_error)
+        else:
+            self.log.success(self.game, "prune", "Auto backup pruning works again.")
 
     def _update_panel(self) -> None:
         previous = self._label_backup
@@ -528,13 +548,13 @@ class App:
         except (BackupError, OSError) as e:
             self._reset_label()
             self.refresh()
-            self.error("Rename failed", str(e))
+            self._action_error("Rename failed", str(e))
             return False
         # Update the row in place so a pending click keeps its selection and focus.
         self._label_backup = self.backups[backup.id] = replace(backup, label=label)
         self.tree.set(backup.id, "label", label)
         self.label_var.set(label)
-        self.set_status(f"Updated label for backup {backup.when}.")
+        self.log.write(self.game, f"Updated label for backup {backup.when}.")
         return True
 
     def _close(self) -> None:
@@ -553,34 +573,31 @@ class App:
         results: SimpleQueue[tuple[bool, str]] = SimpleQueue()
         worker = Thread(target=_build_stats, args=(inputs, results), daemon=True)
         worker.start()
-        self._set_stats_status(f"Building stats for {game.name}…")
-        self.root.after(STATS_POLL_MS, self._check_stats, game.name, results, worker)
-
-    def _set_stats_status(self, message: str) -> None:
-        _enable(self.stats_btn, not message)
-        self._stats_status = message
-        # Keep any backup or refresh message set while the report was building.
-        self.set_status(self._status_text)
+        _enable(self.stats_btn, False)
+        self.log.write(game, "Building stats…")
+        self.root.after(STATS_POLL_MS, self._check_stats, game, results, worker)
 
     def _check_stats(
-        self, name: str, results: SimpleQueue[tuple[bool, str]], worker: Thread
+        self, game: GameConfig, results: SimpleQueue[tuple[bool, str]], worker: Thread
     ) -> None:
         try:
             ok, text = results.get_nowait()
         except Empty:
             if worker.is_alive():
-                self.root.after(STATS_POLL_MS, self._check_stats, name, results, worker)
+                self.root.after(STATS_POLL_MS, self._check_stats, game, results, worker)
                 return
             try:  # it may have finished just after the first look
                 ok, text = results.get_nowait()
             except Empty:
                 ok, text = False, "The report stopped without a result."
 
-        self._set_stats_status("")
+        _enable(self.stats_btn, True)
         if ok:
-            self._show_stats(name, text)
+            self.log.write(game, "Stats report ready.")
         else:
-            self.error(f"Cannot show stats for {name}", text)
+            text = f"Cannot show stats for {game.name}: {text}"
+            self.log.write(game, text, error=True)
+        self._show_stats(game.name, text)
 
     def _show_stats(self, name: str, report: str) -> None:
         top = tk.Toplevel(self.root)
@@ -605,11 +622,13 @@ class App:
         try:
             b = create_backup(self.game, root=self.backup_root)
         except (BackupError, OSError) as e:
-            self.error("Backup failed", str(e))
+            self._action_error("Backup failed", str(e))
             return
         self.refresh(select=b.id)
         self.label_entry.focus_set()
-        self.set_status(f"Created and verified backup {b.describe()} ({len(b.files)} files).")
+        self.log.write(
+            self.game, f"Created and verified backup {b.describe()} ({len(b.files)} files)."
+        )
 
     def on_keep(self) -> None:
         b = self._backup_for_action()
@@ -619,10 +638,10 @@ class App:
             keep_backup(self.game, b, root=self.backup_root)
         except (BackupError, OSError) as e:
             self.refresh()
-            self.error("Keep failed", str(e))
+            self._action_error("Keep failed", str(e))
             return
         self.refresh(select=b.id)
-        self.set_status(f"Kept backup {b.when} as a manual backup.")
+        self.log.write(self.game, f"Kept backup {b.when} as a manual backup.")
 
     def on_edit(self) -> EditDialog | None:
         b = self._backup_for_action()
@@ -631,7 +650,7 @@ class App:
         try:
             view = load_for_edit(self.game, b)
         except EditError as e:
-            self.error("Cannot edit this backup", str(e))
+            self._action_error("Cannot edit this backup", str(e))
             return None
         return EditDialog(self, view)
 
@@ -639,9 +658,12 @@ class App:
         b = self._backup_for_action()
         if b is None:
             return
+        was_stopped = self.game_state == "stopped"
         self.check_running()
         if self.game_state != "stopped":
-            self.error("Restore blocked", self.restore_block_reason)
+            self.log.write(self.game, f"Restore blocked: {self.restore_block_reason}", error=True)
+            if was_stopped and self.game_state == "running":
+                self.error("Restore blocked", self.restore_block_reason)
             return
         reason, default = restore_advice(self.game, self.backup_root)
         take_pre = self.confirm_restore(b, reason, default)
@@ -657,37 +679,39 @@ class App:
             )
         except RestoreError as e:
             self.refresh()
-            self.error("Restore failed", str(e))
+            self._action_error("Restore failed", str(e))
             return
         self.refresh(select=b.id)
-        status = f"Restored {b.describe()}."
         message = (
-            f"Restored {b.describe()} and checked every file.\n\n"
+            f"Restored {b.describe()} and checked every file. "
             f"Written: {len(r.written)}, removed: {len(r.removed)}, "
             f"already identical: {len(r.unchanged)}."
         )
         if r.pre_restore is not None:
-            status += f" Previous saves: {r.pre_restore.describe()}."
-            message += f"\n\nYour previous saves are in the backup\n{r.pre_restore.describe()}."
+            message += (
+                f" Your previous saves are in the Pre-restore backup {r.pre_restore.describe()}."
+            )
         elif take_pre:
-            message += "\n\nThe save folder was empty, so no pre-restore backup was taken."
-        self.set_status(status)
-        self.info("Restored", message)
+            message += " The save folder was empty, so no pre-restore backup was taken."
+        self.log.write(self.game, message)
 
     def on_open_save(self) -> None:
         """Open the main save in the real save folder for hand edits. The app writes nothing."""
         path = self.game.save_dir / self.game.main_file
         if not path.is_file():
-            self.error("Cannot open save file", f"Save file not found:\n{path}")
+            self._action_error("Cannot open save file", f"Save file not found:\n{path}")
             return
         try:
             self.open_path(path)
         except OSError as e:
-            self.error("Cannot open save file", f"Could not start xdg-open for\n{path}\n\n{e}")
+            self._action_error(
+                "Cannot open save file", f"Could not start xdg-open for\n{path}\n\n{e}"
+            )
             return
-        self.set_status(
+        self.log.write(
+            self.game,
             f"Opened {path.name}. Save your changes while the game is closed, "
-            "or it may overwrite them."
+            "or it may overwrite them.",
         )
 
     def on_delete(self) -> None:
@@ -700,10 +724,10 @@ class App:
             delete_backup(self.game, b, root=self.backup_root)
         except (BackupError, OSError) as e:
             self.refresh()
-            self.error("Delete failed", str(e))
+            self._action_error("Delete failed", str(e))
             return
         self.refresh()
-        self.set_status(f"Deleted backup {b.describe()}.")
+        self.log.write(self.game, f"Deleted backup {b.describe()}.")
 
 
 def main(argv: list[str] | None = None) -> int:

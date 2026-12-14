@@ -59,6 +59,12 @@ Select a backup to see its date, chapter and kind below the list. For an Auto ba
 
 The window opens on the game you picked last. The app keeps that game's id in `~/.local/state/choice-saves/last-game` (or under `$XDG_STATE_HOME` if it's set).
 
+### Activity log
+
+The read-only log at the bottom of the window shows the time, game and result of each action. Drag the divider to resize it. Scroll up to read older entries without losing your place, or scroll to the bottom to follow new entries. Use Ctrl+A to select all and Ctrl+C to copy. Right-click for **Copy** and **Clear**. The app keeps the log in memory only until you close the window.
+
+Errors appear in red. A repeated background error appears once per game, followed by a recovery message when the operation succeeds again. Failed restores also open a message box. A successful restore logs the file counts and the name of any Pre-restore backup.
+
 ### Restore a backup
 
 1. Quit the game. The window shows whether it is running, and **Restore…** stays disabled while it is.
@@ -77,7 +83,7 @@ If anything fails after a pre-restore backup was taken, the error names that bac
 2. Change values (each stat has a min and max from the config), enter a label, and click **Save as new backup**.
    If you type a whole number outside the allowed range, the editor sets it to the nearest limit when you leave the field, press Enter, or save.
    Existing values outside the range stay unchanged unless you edit them.
-3. Restore the new backup.
+3. Check the old and new values in the activity log, then restore the new backup. If saving fails, the editor shows the error above its buttons and keeps your entries.
 
 ### What to expect in the game
 
@@ -93,7 +99,7 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 
 ## Stats report
 
-In the window, **Stats…** (top right) shows the report for the selected game, with the values in its live save. The report builds in the background while the status line says so, and an error opens a message box. The text is the same as `choice-saves stats <game id>` prints.
+In the window, **Stats…** (top right) shows the report for the selected game, with the values in its live save. The activity log shows when the report starts and finishes. If the report fails, the Stats window shows the error. The text is the same as `choice-saves stats <game id>` prints.
 
 `choice-saves stats` reads a game's scene files and a save and prints a report. With a game id it uses that game's config:
 
@@ -232,6 +238,7 @@ To add a game:
 | `choicesaves/restore.py` | Restore. The only code that writes to a save folder. |
 | `choicesaves/editor.py` | Builds edited backups. |
 | `choicesaves/gui.py` | Main Tkinter window. |
+| `choicesaves/activity_log.py` | Session history, repeated errors and recovery messages. |
 | `choicesaves/dialogs.py` | Restore and Delete confirmations and the pre-restore backup default. |
 | `choicesaves/edit_dialog.py` | Edit stats dialog. |
 | `choicesaves/gui_common.py` | Shared chapter and Auto backup expiry text. |

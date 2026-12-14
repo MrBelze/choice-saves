@@ -2,6 +2,7 @@
 
 import gc
 import os
+import re
 import shutil
 import threading
 import time
@@ -52,7 +53,6 @@ def make_app(env, tmp_path, last_game_file):
             or a.answers.get("restore", default)
         )
         a.confirm_delete = lambda backup: a.calls.append(("delete", backup)) or a.answers["delete"]
-        a.info = lambda title, msg: a.calls.append(("info", title, msg))
         a.error = lambda title, msg: a.calls.append(("error", title, msg))
         a.open_path = lambda path: a.calls.append(("open", path))
         a.proc = proc
@@ -83,6 +83,10 @@ def two_games(env):
     shutil.copy2(env.exe, other.executable)
     shutil.copytree(env.save_dir, other.save_dir)
     return [env.game, other]
+
+
+def log_text(app):
+    return app.log.text.get("1.0", "end-1c")
 
 
 def rows(app):
@@ -125,7 +129,7 @@ def test_live_match_follows_restore_then_same_size_change(env, app):
     poll_once(app)
     assert all(app.tree.set(i, "live") == "" for i in (other.id, target.id))
     assert app.tree.selection() == (target.id,)
-    assert "Restored" in app.status.cget("text")
+    assert "Restored" in log_text(app)
 
 
 @pytest.mark.parametrize("failure", ["missing", "unreadable"])
@@ -192,7 +196,7 @@ def test_auto_backup_after_each_settled_change_keeps_newest_ten(env, app, clock)
         assert auto_ids(env) == made[:10]
         assert app.tree.set(made[0], "live") == "Yes"
         assert rows(app)[0][3] == "Auto"
-    assert "Deleted 1 older auto backup" in app.status.cget("text")
+    assert "Deleted 1 older auto backup" in log_text(app)
     assert not (env.root / "testgame" / made[-1]).exists()
     assert [b.id for b in scan_backups(env.game, env.root).backups] == made[:10] + [manual.id]
     assert app.calls == []
@@ -276,7 +280,7 @@ def test_auto_backup_when_game_quits_before_files_settle(env, app, clock):
     (auto,) = [b for b in scan_backups(env.game, env.root).backups if b.kind == "auto"]
     assert auto.chapter == "7"
     assert app.tree.set(auto.id, "live") == "Yes"
-    assert "Created auto backup" in app.status.cget("text")
+    assert "Created auto backup" in log_text(app)
     poll_once(app)
     assert [b.id for b in scan_backups(env.game, env.root).backups] == [auto.id, manual.id]
 
@@ -385,7 +389,7 @@ def test_prune_failure_still_lists_the_new_auto_backup(env, app, clock, monkeypa
     newest = auto_ids(env)[0]
     assert len(auto_ids(env)) == 11
     assert app.tree.set(newest, "live") == "Yes"
-    status = app.status.cget("text")
+    status = log_text(app)
     assert "Created auto backup" in status and "could not delete" in status
     assert "failed" not in status
     poll_once(app)
@@ -403,16 +407,137 @@ def test_poll_error_does_not_stop_polling(env, app, monkeypatch):
     assert app._poll_id in app.root.tk.splitlist(app.root.tk.call("after", "info"))
 
 
-def test_auto_backup_failure_shows_in_status(env, app, monkeypatch):
+def test_log_repeated_auto_backup_failure_and_recovery(env, app, monkeypatch):
+    attempts = 0
+
     def full(*args, **kwargs):
+        nonlocal attempts
+        attempts += 1
         raise OSError("disk full")
 
-    monkeypatch.setattr(gui, "create_auto_backup", full)
     start_game(env, app)
-    poll_once(app)
-    poll_once(app)
-    assert "Auto backup failed: disk full" in app.status.cget("text")
+    poll_once(app)  # Wait for the save folder to settle.
+    with monkeypatch.context() as patch:
+        patch.setattr(gui, "create_auto_backup", full)
+        for _ in range(3):
+            poll_once(app)
+    assert attempts == 3
+    assert log_text(app).count("Error: Auto backup failed: disk full") == 1
+    assert "Auto backups work again." not in log_text(app)
+    assert app.log.text.tag_ranges("error")
     assert app.calls == []
+
+    poll_once(app)
+    poll_once(app)
+    assert len(auto_ids(env)) == 1
+    failure, recovery = log_text(app).splitlines()
+    assert "Error: Auto backup failed: disk full" in failure
+    assert "Auto backups work again." in recovery and "Created auto backup" in recovery
+    # A new failure after recovery must be reported even with the same cause.
+    monkeypatch.setattr(gui, "create_auto_backup", full)
+    play_page(env, 5)
+    poll_once(app)
+    poll_once(app)
+    assert log_text(app).count("Auto backup failed: disk full") == 2
+
+
+def test_log_repeated_backup_scan_error_then_recovery(env, app, monkeypatch):
+    backup = create_backup(env.game, label="saved", root=env.root)
+    app.refresh(select=backup.id)
+    app.label_var.set("draft")
+
+    def assert_draft_preserved():
+        app.root.update()
+        assert app.tree.selection() == (backup.id,)
+        assert app.label_entry.get() == "draft"
+        assert scan_backups(env.game, env.root).backups[0].label == "saved"
+
+    def denied(*args, **kwargs):
+        raise OSError("access denied")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(gui, "scan_backups", denied)
+        app.refresh()
+        app.refresh()
+        assert_draft_preserved()
+    (failure,) = log_text(app).splitlines()
+    assert "Error:" in failure and "access denied" in failure
+    app.refresh()
+    app.refresh()
+    assert_draft_preserved()
+    first, recovery = log_text(app).splitlines()
+    assert first == failure
+    assert "Backup folders can be read again." in recovery
+    assert app.calls == []
+
+
+def test_log_running_failures_and_recoveries_are_per_game(make_app, two_games, monkeypatch):
+    app = make_app(two_games)
+    failing = {game.executable for game in two_games}
+
+    def check(executable, proc_root):
+        if executable in failing:
+            raise OSError("cannot read process list")
+        return False
+
+    monkeypatch.setattr(gui, "is_running", check)
+    poll_once(app)
+    poll_once(app)
+    lines = log_text(app).splitlines()
+    for game in two_games:
+        assert sum(game.name in line and "Error:" in line for line in lines) == 1
+
+    failing.remove(two_games[1].executable)
+    poll_once(app)
+    poll_once(app)
+    (recovery,) = log_text(app).splitlines()[len(lines) :]
+    assert two_games[1].name in recovery and "Error:" not in recovery
+    assert app.calls == []
+
+
+def test_log_is_read_only_and_supports_copy_and_clear(app, monkeypatch):
+    text = app.log.text
+    focus_widget(text)
+    app.log.write(app.game, "First result.")
+    app.log.write(app.game, "Second result.")
+    assert text.cget("state") == "disabled"
+    assert text.cget("wrap") == "word"
+    lines = log_text(app).splitlines()
+    assert len(lines) == 2
+    for line in lines:
+        assert re.match(r"^\d{2}:\d{2}:\d{2}\s+Test Game", line)
+
+    clipboard = []
+    monkeypatch.setattr(tk.Misc, "clipboard_clear", lambda self: clipboard.clear())
+    monkeypatch.setattr(tk.Misc, "clipboard_append", lambda self, data: clipboard.append(data))
+    text.event_generate("<Control-a>")
+    text.event_generate("<Control-c>")
+    assert "".join(clipboard).splitlines() == lines
+
+    text.tag_remove("sel", "1.0", "end")
+    text.tag_add("sel", "1.0", "1.8")
+    app.log.menu.invoke("Copy")
+    assert clipboard == [lines[0][:8]]
+    app.log.menu.invoke("Clear")
+    assert log_text(app) == ""
+    assert text.cget("state") == "disabled"
+
+
+def test_log_follows_new_results_until_scrolled_up(app):
+    text = app.log.text
+    focus_widget(text)
+    for i in range(30):
+        app.log.write(app.game, f"Result {i}")
+    app.root.update()
+    assert text.yview()[0] > 0
+    assert text.yview()[1] == 1
+    text.yview_moveto(0)
+    app.root.update()
+    top = text.index("@0,0")
+    app.log.write(app.game, "A new result while reading older entries")
+    app.root.update()
+    assert text.index("@0,0") == top
+    assert "A new result" in log_text(app)
 
 
 def focus_widget(widget):
@@ -433,7 +558,7 @@ def test_back_up_now_creates_unlabelled_backup_then_enter_saves_label(env, app):
     (b,) = scan_backups(env.game, env.root).backups
     assert b.label == ""
     assert app.tree.selection() == (b.id,)
-    assert "verified" in app.status.cget("text")
+    assert "verified" in log_text(app)
     assert app.root.focus_get() == app.label_entry
     app.label_entry.insert(0, "my label")
     app.label_entry.event_generate("<Return>")
@@ -744,11 +869,12 @@ def test_restore_refused_if_game_starts_during_confirmation(env, app):
     app.on_restore()
     ((kind, _, message),) = app.calls
     assert kind == "error" and "running" in message
+    assert "Error: Restore failed" in log_text(app) and message in log_text(app)
     assert snapshot(env.save_dir) == before
     assert scan_backups(env.game, env.root).backups == [target]
 
 
-def test_restore_with_confirmation(env, app):
+def test_restore_logs_file_counts_after_confirmation(env, app):
     target = create_backup(env.game, label="target", root=env.root, now=datetime(2026, 1, 1))
     (env.save_dir / (PREFIX + "state")).write_bytes(b"PStestgamePSstate\n{}")
     app.refresh(select=target.id)
@@ -756,7 +882,11 @@ def test_restore_with_confirmation(env, app):
     app.answers["restore"] = False  # Untick the suggested pre-restore backup.
     app.on_restore()
     kinds = [c[0] for c in app.calls]
-    assert kinds == ["restore", "info"], app.calls
+    assert kinds == ["restore"], app.calls
+    result = log_text(app).lower()
+    assert "restored" in result and target.describe() in log_text(app)
+    assert "written: 1" in result and "removed: 0" in result
+    assert f"already identical: {len(target.files) - 1}" in result
     assert app.calls[0][1] == target
     assert "not in any backup" in app.calls[0][2]
     assert app.calls[0][3] is True
@@ -773,7 +903,9 @@ def test_restore_with_pre_restore_backup(env, app):
     app.refresh(select=target.id)
     app.on_restore()
     assert app.calls[0][3] is True
-    assert "previous saves" in app.calls[-1][2]
+    pre = scan_backups(env.game, env.root).backups[0]
+    assert pre.describe() in log_text(app)
+    assert app.tree.set(target.id, "live") == "Yes"
     assert [r[3] for r in rows(app)] == ["Pre-restore", "Manual"]
 
 
@@ -784,10 +916,10 @@ def test_restore_into_empty_folder_with_pre_restore_ticked(env, app):
     app.refresh(select=target.id)
     app.answers["restore"] = True
     app.on_restore()
-    assert [c[0] for c in app.calls] == ["restore", "info"], app.calls
+    assert [c[0] for c in app.calls] == ["restore"], app.calls
     assert "save folder is empty" in app.calls[0][2]
     assert app.calls[0][3] is False
-    assert "save folder was empty" in app.calls[-1][2]
+    assert "save folder was empty" in log_text(app)
     assert [r[3] for r in rows(app)] == ["Manual"]
 
 
@@ -811,8 +943,20 @@ def test_restore_disabled_while_game_runs(env, app):
     assert app.game_statuses[0].cget("text") == "● Running"
     before = snapshot(env.save_dir)
     app.on_restore()
-    assert app.calls[0][0] == "error"
+    assert app.calls == []
+    assert "Restore blocked" in log_text(app)
     assert snapshot(env.save_dir) == before
+
+
+def test_restore_logs_and_warns_when_game_starts_before_running_check(env, app):
+    target = create_backup(env.game, root=env.root)
+    app.refresh(select=target.id)
+    assert app.restore_btn.instate(["!disabled"])
+    start_game(env, app)
+    app.restore_btn.invoke()
+    ((kind, title, message),) = app.calls
+    assert (kind, title) == ("error", "Restore blocked")
+    assert "running" in message and message in log_text(app)
 
 
 def test_delete_with_confirmation(env, app):
@@ -837,10 +981,11 @@ def test_delete_of_a_backup_pruned_behind_the_dialog_says_it_is_gone(env, app):
     ((kind, title, message),) = app.calls
     assert (kind, title) == ("error", "Delete failed")
     assert "no longer exists" in message
+    assert "Error: Delete failed" in log_text(app) and message in log_text(app)
     assert rows(app) == []
 
 
-def test_edit_dialog_creates_edited_backup(env, app):
+def test_edit_dialog_logs_edited_backup_and_changes(env, app):
     from choicesaves.savefile import parse_state
 
     source = create_backup(env.game, label="src", root=env.root, now=datetime(2026, 1, 1))
@@ -857,7 +1002,8 @@ def test_edit_dialog_creates_edited_backup(env, app):
     assert parse_state(verify_backup(new)[name][0], name).stats["forceful"] == "77"
     assert app.tree.selection() == (new.id,)
     assert "Restore this backup to use the edited stats" in app.restore_hint.cget("text")
-    assert app.calls[-1][0] == "info" and "Forceful: 20 → 77" in app.calls[-1][2]
+    assert not app.calls
+    assert new.describe() in log_text(app) and "Forceful: 20 → 77" in log_text(app)
     assert snapshot(env.save_dir) == before
 
 
@@ -1022,6 +1168,7 @@ def test_edit_dialog_keeps_its_game_after_the_window_switches(env, make_app, two
     new = dialog.save()
     assert new is not None, app.calls
     assert (new.game, new.changes) == (env.game.id, {"forceful": ["20", "100"]})
+    assert env.game.name in log_text(app) and two_games[1].name not in log_text(app)
 
 
 def test_edit_dialog_rejects_bad_text(env, app):
@@ -1030,7 +1177,10 @@ def test_edit_dialog_rejects_bad_text(env, app):
     dialog = app.on_edit()
     dialog.vars["forceful"].set("abc")
     assert dialog.save() is None
-    assert app.calls[-1][0] == "error" and "not a whole number" in app.calls[-1][2]
+    assert not app.calls
+    assert "not a whole number" in dialog.error_label.cget("text")
+    assert "not a whole number" in log_text(app)
+    assert dialog.vars["forceful"].get() == "abc"
     dialog.top.destroy()
     assert len(scan_backups(env.game, env.root).backups) == 1
 
@@ -1040,7 +1190,9 @@ def test_edit_dialog_without_changes(env, app):
     app.refresh(select=source.id)
     dialog = app.on_edit()
     assert dialog.save() is None
-    assert "no stat was changed" in app.calls[-1][2]
+    assert not app.calls
+    assert "no stat was changed" in dialog.error_label.cget("text")
+    assert "no stat was changed" in log_text(app)
     dialog.top.destroy()
 
 
@@ -1113,7 +1265,7 @@ def test_stats_build_keeps_tk_responsive_and_reports_original_game(
         app.root.after(0, app.select_game, 1)
         app.root.update()
         assert app.game.id == "other"
-        assert env.game.name in app.status.cget("text")
+        assert env.game.name in log_text(app)
         assert app.stats_btn.instate(["disabled"])
         assert not stats_windows(app)
     finally:
@@ -1127,15 +1279,15 @@ def test_stats_build_keeps_tk_responsive_and_reports_original_game(
 
 def test_stats_missing_scenes_shows_error_on_main_thread(app):
     errors = []
-    app.error = lambda title, message: errors.append((threading.current_thread(), message))
+    app._show_stats = lambda name, report: errors.append((threading.current_thread(), report))
     invoke_stats(app)
     wait_for_stats(app)
     ((thread, message),) = errors
     assert thread is threading.main_thread()
     assert "no ChoiceScript scenes found" in message
     assert "Traceback" not in message
-    assert app.status.cget("text") == ""
-    assert not stats_windows(app)
+    assert "no ChoiceScript scenes found" in log_text(app)
+    assert not app.calls
 
 
 def test_stats_bug_shows_its_traceback(env, app, monkeypatch, capsys):
@@ -1147,36 +1299,43 @@ def test_stats_bug_shows_its_traceback(env, app, monkeypatch, capsys):
     monkeypatch.setattr(statcli, "build_report", broken)
     invoke_stats(app)
     wait_for_stats(app)
-    ((kind, title, message),) = app.calls
-    assert kind == "error" and env.game.name in title
+    assert not app.calls
+    (window,) = stats_windows(app)
+    assert env.game.name in window.title()
+    (text,) = [w for w in descendants(window) if isinstance(w, tk.Text)]
+    message = text.get("1.0", "end-1c")
     assert "Traceback" in message and "ZeroDivisionError: a bug" in message
     assert "ZeroDivisionError: a bug" in capsys.readouterr().err
-    assert not stats_windows(app)
+    assert "ZeroDivisionError: a bug" in log_text(app)
 
 
 def test_stats_worker_that_ends_without_a_result_frees_the_button(env, app, monkeypatch):
     monkeypatch.setattr(gui, "_build_stats", lambda inputs, results: None)  # queues nothing
     invoke_stats(app)
     wait_for_stats(app)
-    assert app.calls == [
-        ("error", f"Cannot show stats for {env.game.name}", "The report stopped without a result.")
-    ]
-    assert app.status.cget("text") == ""
+    assert not app.calls
+    (window,) = stats_windows(app)
+    (text,) = [w for w in descendants(window) if isinstance(w, tk.Text)]
+    assert "The report stopped without a result." in text.get("1.0", "end-1c")
+    assert "The report stopped without a result." in log_text(app)
 
 
 def test_open_save_file(env, app):
     before = snapshot(env.save_dir)
     app.on_open_save()
     assert app.calls == [("open", env.save_dir / (PREFIX + "state"))]
-    assert "Opened" in app.status.cget("text")
+    assert "Opened" in log_text(app)
     assert snapshot(env.save_dir) == before
 
 
-def test_open_save_file_missing(env, app):
+def test_log_records_repeated_user_errors_alongside_dialogs(env, app):
     (env.save_dir / (PREFIX + "state")).unlink()
     app.on_open_save()
-    assert [c[0] for c in app.calls] == ["error"]
+    app.on_open_save()
+    assert [c[0] for c in app.calls] == ["error", "error"]
     assert "not found" in app.calls[0][2]
+    assert log_text(app).count("Error: Cannot open save file") == 2
+    assert str(env.save_dir / (PREFIX + "state")) in log_text(app)
 
 
 def test_open_save_file_without_xdg_open(env, app):
@@ -1228,8 +1387,8 @@ def test_sidebar_failed_check_blocks_only_that_game(env, make_app, two_games):
     assert app.game_statuses[1].cget("text") == "Not running"
     assert app.restore_btn.instate(["disabled"])
     app.on_restore()
-    assert app.calls[0][:2] == ("error", "Restore blocked")
-    assert str(env.exe) in app.calls[0][2]
+    assert not app.calls
+    assert "Restore blocked" in log_text(app) and str(env.exe) in log_text(app)
     app.game_buttons[1].invoke()
     app.refresh(select=other.id)
     assert app.restore_btn.instate(["!disabled"])
@@ -1295,29 +1454,31 @@ def test_picking_a_game_remembers_it_as_last_game(make_app, two_games, last_game
     assert make_app(two_games).game.id == "other"
 
 
-def test_last_game_write_failure_shows_in_status(make_app, two_games, last_game_file):
+def test_last_game_write_failure_shows_in_log(make_app, two_games, last_game_file):
     last_game_file.mkdir(parents=True)  # a folder where the file should be
     app = make_app(two_games)
     assert app.game_buttons[0].instate(["selected"])
     app.game_buttons[1].invoke()
     assert app.game.id == "other"
-    assert "Could not remember the selected game" in app.status.cget("text")
+    assert "Could not remember the selected game" in log_text(app)
     assert app.calls == []
 
 
-def test_unreadable_folder_status_clears_on_other_game_and_after_fix(env, make_app, two_games):
+def test_log_keeps_folder_errors_across_game_changes_and_records_recovery(env, make_app, two_games):
     create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
     junk = env.root / "testgame" / "junk"
     junk.mkdir()
     app = make_app(two_games)
-    assert "1 folder(s) could not be read" in app.status.cget("text")
+    error = log_text(app)
+    assert "could not be read" in error and env.game.name in error
     app.game_buttons[1].invoke()
-    assert app.status.cget("text") == ""
     app.game_buttons[0].invoke()
-    assert "could not be read" in app.status.cget("text")
+    assert log_text(app) == error
     junk.rmdir()
     app.refresh()
-    assert app.status.cget("text") == ""
+    app.refresh()
+    (recovery,) = log_text(app).splitlines()[len(error.splitlines()) :]
+    assert env.game.name in recovery and "Error:" not in recovery
 
 
 def test_edit_dialog_shows_group_headings(env, app):

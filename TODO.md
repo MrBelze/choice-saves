@@ -198,8 +198,8 @@ House style:
 * milestone: M29
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T92]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: Results and auto backup errors show only in a one-line status bar that the next message replaces, and Restored and Edited backup created each need a click.

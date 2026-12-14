@@ -80,8 +80,9 @@ class EditDialog:
         ttk.Entry(footer, textvariable=self.label_var, width=40).grid(
             row=0, column=2, sticky="we", pady=(10, 0)
         )
+        self.error_label = ttk.Label(footer, foreground="firebrick", wraplength=460)
         buttons = ttk.Frame(footer)
-        buttons.grid(row=1, column=0, columnspan=3, sticky="e", pady=(10, 0))
+        buttons.grid(row=2, column=0, columnspan=3, sticky="e", pady=(10, 0))
         ttk.Button(buttons, text="Cancel", command=top.destroy).pack(side="right")
         ttk.Button(buttons, text="Save as new backup", command=self.save).pack(
             side="right", padx=(0, 6)
@@ -206,18 +207,17 @@ class EditDialog:
                 root=self.app.backup_root,
             )
         except EditError as e:
-            self.app.error("Edit not saved", str(e))
+            message = f"Edit not saved: {e}"
+            self.error_label.configure(text=message)
+            self.error_label.grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
+            self.app.log.write(self.game, message, error=True)
             return None
         self.top.destroy()
-        self.app.refresh(select=new.id)
-        self.app.set_status(f"Created edited backup {new.describe()}.")
-        changes = "\n".join(
+        if self.app.game.id == self.game.id:
+            self.app.refresh(select=new.id)
+        changes = ", ".join(
             f"{self.game.stat(n).label}: {old} → {new_value}"
             for n, (old, new_value) in new.changes.items()
         )
-        self.app.info(
-            "Edited backup created",
-            f"Created {new.describe()}:\n\n{changes}\n\n"
-            "Restore it to use it in the game. The original backup is unchanged.",
-        )
+        self.app.log.write(self.game, f"Created edited backup {new.describe()}. {changes}")
         return new
