@@ -90,8 +90,8 @@ House style:
 * milestone: M25
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T77]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: No redesign proposals exist yet, and one model alone gives fewer ideas than three.
