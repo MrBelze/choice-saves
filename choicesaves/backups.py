@@ -29,7 +29,8 @@ FORMAT = 1
 META = "backup.json"
 FILES_DIR = "remote"
 PARTIAL_PREFIX = ".partial-"
-KINDS = ("manual", "pre-restore", "edited")
+KINDS = ("manual", "auto", "pre-restore", "edited")
+AUTO_KEEP = 10  # newest auto backups kept per game
 
 Files = dict[str, tuple[bytes, int]]
 
@@ -287,6 +288,27 @@ def rename_backup(game: GameConfig, backup: Backup, label: str, root: Path | Non
         raise BackupError(f"Backup {backup.id} has changed. Check the label and try again.")
     meta["label"] = label.strip()
     _write_metadata(path, meta, stat.S_IMODE(metadata.stat().st_mode))
+
+
+def create_auto_backup(
+    game: GameConfig,
+    files: Files,
+    *,
+    keep: int = AUTO_KEEP,
+    root: Path | None = None,
+    now: datetime | None = None,
+) -> tuple[Backup | None, list[Backup]]:
+    """Back up `files` as an auto backup unless a backup already holds them, then delete
+    all but the newest `keep` auto backups. Returns the new backup (None when skipped) and
+    the deleted ones. Other kinds are never deleted."""
+    if matching_backup_ids(files, scan_backups(game, root).backups):
+        return None, []
+    new = create_backup(game, kind="auto", files=files, root=root, now=now)
+    autos = [b for b in scan_backups(game, root).backups if b.kind == "auto"]
+    old = autos[keep:]
+    for b in old:
+        delete_backup(game, b, root)
+    return new, old
 
 
 def delete_backup(game: GameConfig, backup: Backup, root: Path | None = None) -> None:

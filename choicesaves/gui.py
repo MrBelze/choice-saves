@@ -18,6 +18,8 @@ from . import prefs, statcli
 from .backups import (
     Backup,
     BackupError,
+    Files,
+    create_auto_backup,
     create_backup,
     delete_backup,
     matching_backup_ids,
@@ -71,6 +73,7 @@ class App:
         self.backups: dict[str, Backup] = {}
         self.game_state = "unknown"  # running / stopped / unknown
         self._live_matches: set[str] = set()
+        self._auto_previous: Files | None = None  # save folder at the last poll while running
         self._stats_status = ""
         self._status_text = ""
 
@@ -195,6 +198,7 @@ class App:
     def select_game(self, index: int) -> None:
         self.game_box.current(index)
         self.folder_label.config(text=f"Save folder: {self.game.save_dir}")
+        self._auto_previous = None
         self.check_running()
         self.refresh()
 
@@ -227,7 +231,8 @@ class App:
                 values=(b.when, b.label, _chapter(b), b.kind.capitalize(), ""),
             )
         self._live_matches.clear()
-        self._update_live_matches()
+        if self.backups:
+            self._update_live_matches(self._read_save_folder())
         if keep in self.backups:
             self.tree.selection_set(keep)
             self.tree.see(keep)
@@ -255,24 +260,49 @@ class App:
         self.running_label.config(text=text, foreground=color)
         self._update_buttons()
 
-    def _update_live_matches(self) -> None:
-        if not self.backups:
-            return
+    def _read_save_folder(self) -> Files | None:
+        """The live save files, or None when they cannot be read. The game may be
+        replacing files, so callers clear what depends on them and retry next poll."""
         try:
-            files = read_save_dir(self.game)
+            return read_save_dir(self.game)
         except (BackupError, OSError):
-            # The game may be replacing files. Clear stale marks and retry next poll.
-            matches = set()
-        else:
-            matches = matching_backup_ids(files, self.backups.values())
+            return None
+
+    def _update_live_matches(self, files: Files | None) -> None:
+        matches = set() if files is None else matching_backup_ids(files, self.backups.values())
         for backup_id in matches ^ self._live_matches:
             self.tree.set(backup_id, "live", "Yes" if backup_id in matches else "")
         self._live_matches = matches
 
     def _poll(self) -> None:
         self.check_running()
-        self._update_live_matches()
+        running = self.game_state == "running"
+        files = self._read_save_folder() if running or self.backups else None
+        self._update_live_matches(files)
+        if running:
+            self._auto_backup(files)
+        else:
+            self._auto_previous = None
         self._poll_id = self.root.after(POLL_MS, self._poll)
+
+    def _auto_backup(self, files: Files | None) -> None:
+        """Back up the save folder once it is the same as at the last poll, so the game
+        has finished writing, and no backup holds it."""
+        previous, self._auto_previous = self._auto_previous, files
+        if not files or files != previous or self._live_matches:
+            return
+        try:
+            new, deleted = create_auto_backup(self.game, files, root=self.backup_root)
+        except (BackupError, OSError) as e:
+            self.set_status(f"Auto backup failed: {e}")
+            return
+        # Refresh even when skipped: a backup the list did not show yet holds these files.
+        self.refresh()
+        if new is not None:
+            status = f"Created auto backup {new.describe()}."
+            if deleted:
+                status += f" Deleted {len(deleted)} older auto backup(s)."
+            self.set_status(status)
 
     def _update_buttons(self) -> None:
         has = self.selected() is not None

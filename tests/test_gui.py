@@ -141,6 +141,101 @@ def test_live_match_recovers_after_save_folder_error(env, app, failure, monkeypa
     assert app.calls == []
 
 
+def start_game(env, app):
+    (app.proc / "99").mkdir()
+    os.symlink(env.exe, app.proc / "99" / "exe")
+
+
+def play_page(env, n):
+    """Write the state save the game writes after a choice on page n."""
+    text = f'PStestgamePSstate\n{{"stats":{{"chapter":"{n}"}}}}'
+    (env.save_dir / (PREFIX + "state")).write_text(text)
+
+
+def auto_ids(env):
+    return [b.id for b in scan_backups(env.game, env.root).backups if b.kind == "auto"]
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Give each auto backup its own minute, so tests do not depend on wall-clock time."""
+    times = (datetime(2026, 1, 1, 9, minute) for minute in range(60))
+    real = gui.create_auto_backup
+    monkeypatch.setattr(gui, "create_auto_backup", lambda *a, **k: real(*a, now=next(times), **k))
+
+
+def test_auto_backup_after_each_settled_change_keeps_newest_ten(env, app, clock):
+    manual = create_backup(env.game, root=env.root, now=datetime(2025, 1, 1))
+    start_game(env, app)
+    app.refresh()
+    poll_once(app)
+    poll_once(app)
+    assert auto_ids(env) == []  # the manual backup holds these files
+
+    made = []
+    for n in range(11):
+        play_page(env, n)
+        poll_once(app)  # changed since the last poll: the game may still be writing
+        assert len(auto_ids(env)) == min(n, 10)
+        poll_once(app)  # unchanged: back it up
+        poll_once(app)  # still unchanged: nothing more
+        made.insert(0, auto_ids(env)[0])
+        assert auto_ids(env) == made[:10]
+        assert app.tree.set(made[0], "live") == "Yes"
+        assert rows(app)[0][3] == "Auto"
+    assert "Deleted 1 older auto backup" in app.status.cget("text")
+    assert not (env.root / "testgame" / made[-1]).exists()
+    assert [b.id for b in scan_backups(env.game, env.root).backups] == made[:10] + [manual.id]
+    assert app.calls == []
+
+
+def test_no_auto_backup_when_files_match_an_existing_backup(env, app, clock):
+    start_game(env, app)
+    poll_once(app)
+    poll_once(app)
+    (first,) = auto_ids(env)  # nothing held the files the game started with
+    original = (env.save_dir / (PREFIX + "state")).read_bytes()
+    play_page(env, 3)
+    poll_once(app)
+    poll_once(app)
+    assert len(auto_ids(env)) == 2
+
+    (env.save_dir / (PREFIX + "state")).write_bytes(original)
+    poll_once(app)
+    poll_once(app)
+    assert len(auto_ids(env)) == 2
+    assert app.tree.set(first, "live") == "Yes"
+
+
+def test_no_auto_backup_while_stopped_or_still_changing(env, app, clock):
+    for n in range(3):
+        play_page(env, n)
+        poll_once(app)
+    poll_once(app)
+    assert auto_ids(env) == []
+
+    start_game(env, app)
+    for n in range(3, 6):
+        play_page(env, n)
+        poll_once(app)
+    assert auto_ids(env) == []
+    poll_once(app)
+    (only,) = scan_backups(env.game, env.root).backups
+    assert only.chapter == "5"
+
+
+def test_auto_backup_failure_shows_in_status(env, app, monkeypatch):
+    def full(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(gui, "create_auto_backup", full)
+    start_game(env, app)
+    poll_once(app)
+    poll_once(app)
+    assert "Auto backup failed: disk full" in app.status.cget("text")
+    assert app.calls == []
+
+
 def test_back_up_now(env, app):
     before = snapshot(env.save_dir)
     app.answers["label"] = "my label"

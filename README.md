@@ -7,6 +7,7 @@ Choice Saves is an unofficial tool. It has no connection to Choice of Games, whi
 What it does:
 
 - **Back up** copies the whole save folder into a new timestamped backup, with an optional label.
+- **Auto backups** are taken while the window is open and the game is running. Each time the save folder changes and then stays the same for one check (two seconds), the app backs it up with the kind **Auto**, unless a backup already holds the same files. It keeps the newest 10 auto backups per game and deletes the oldest when it makes an eleventh. Manual, pre-restore and edited backups are never deleted by the app.
 - **Live** shows **Yes** for every backup whose recorded file names and SHA-256 hashes match the current save folder. The list checks again every two seconds.
 - **Rename…** changes only the selected backup’s label. Leave it blank to clear it.
 - **Restore** makes the save folder match a backup exactly. It is blocked while the game is running. Tick **Back up current saves first** to take a "pre-restore" backup of the current saves before it; an empty save folder has nothing to keep, so the restore then goes ahead without one. The box is off each time the app starts.
@@ -17,7 +18,7 @@ What it does:
 
 Safety rules the code follows:
 
-- Restore is the only action that writes to the real save folder. Backup only reads it, and edit and delete only touch backups. Open save file only starts your editor; any hand edits are saved by that editor, not by the app.
+- Restore is the only action that writes to the real save folder. Backup and auto backup only read it, and edit and delete only touch backups. The app deletes a backup without asking only to keep the newest 10 auto backups. Open save file only starts your editor; any hand edits are saved by that editor, not by the app.
 - Every write goes to a temp file first, then replaces the target. The result is read back and checked against the expected bytes or hashes.
 - Steam's `remotecache.vdf` next to the save folder is never written.
 - The running check matches the game's executable file (device and inode via `/proc/<pid>/exe`), not command-line text.
@@ -177,7 +178,7 @@ A sequel can start from a save imported from the earlier game. Set `"imports_fro
 
 ## Configuration
 
-Backups are stored in `~/.local/share/choice-saves/<game id>/<YYYY-MM-DD_HHMMSS>/`. Each holds `remote/`, an exact copy of the save files, and `backup.json`, which records the label, kind, chapter, source and changes, and each file's size, SHA-256 and mode.
+Backups are stored in `~/.local/share/choice-saves/<game id>/<YYYY-MM-DD_HHMMSS>/`. Each holds `remote/`, an exact copy of the save files, and `backup.json`, which records the label, kind (manual, auto, pre-restore or edited), chapter, source and changes, and each file's size, SHA-256 and mode.
 
 Backups made under the project's old name in `~/.local/share/cog-saves` are still used while `~/.local/share/choice-saves` does not exist. See [docs/planning/rename.md](docs/planning/rename.md).
 

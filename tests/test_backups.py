@@ -164,6 +164,42 @@ def test_match_uses_every_filename_and_hash_but_ignores_mode_and_time(env):
     assert not backups.matching_backup_ids(files, [a])
 
 
+def page(n):
+    """A state save on page n, as the game writes one after each choice."""
+    text = f'PStestgamePSstate\n{{"stats":{{"chapter":"{n}"}}}}'
+    return {PREFIX + "state": (text.encode(), 0o664)}
+
+
+def test_auto_backup_is_skipped_when_any_backup_holds_the_files(env):
+    manual = create_backup(env.game, root=env.root, now=NOW)
+    files = backups.read_save_dir(env.game)
+    assert backups.create_auto_backup(env.game, files, root=env.root) == (None, [])
+
+    new, deleted = backups.create_auto_backup(env.game, page(3), root=env.root, now=NOW)
+    assert (new.kind, new.label, new.chapter, deleted) == ("auto", "", "3", [])
+    assert verify_backup(new, env.game) == page(3)
+    assert backups.create_auto_backup(env.game, page(3), root=env.root) == (None, [])
+    assert [b.id for b in scan_backups(env.game, env.root).backups] == [new.id, manual.id]
+
+
+def test_auto_backup_keeps_newest_ten_and_never_deletes_other_kinds(env):
+    older = [
+        create_backup(env.game, kind=kind, files=page(i), root=env.root, now=datetime(2025, 1, i))
+        for i, kind in enumerate(("manual", "pre-restore", "edited"), start=1)
+    ]
+    made = []
+    for n in range(11):
+        new, deleted = backups.create_auto_backup(
+            env.game, page(10 + n), root=env.root, now=datetime(2026, 1, 1, 9, n)
+        )
+        made.append(new.id)
+        assert [b.id for b in deleted] == ([] if n < 10 else [made[0]])
+    assert [b.id for b in scan_backups(env.game, env.root).backups] == made[:0:-1] + [
+        b.id for b in reversed(older)
+    ]
+    assert not (env.root / "testgame" / made[0]).exists()
+
+
 def test_rename_only_changes_label(env):
     b = create_backup(
         env.game,

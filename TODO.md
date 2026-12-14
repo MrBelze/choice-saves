@@ -164,10 +164,10 @@ House style:
 * milestone: M24
 * recommended_model: Claude Code / Opus
 * depends_on: [T69]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
-* updated_on: 2026-12-13
+* updated_on: 2026-12-14
 * goal: A choice made by mistake can only be undone from the last manual backup, which may be many pages back.
 * deliverable: While the window is open and the game runs, an `auto` backup each time the save files change and settle, keeping the newest 10 auto backups per game, plus README text.
 * done_when: In a GUI test with a fake running game, each settled change of the save folder adds exactly one auto backup, and the eleventh removes the oldest one.
@@ -268,6 +268,12 @@ House style:
 * reason: Updating the window's look and workflow is outside M24; separate proposals from Claude, ChatGPT and Gemini, which Claude then reads to pick a winner or merge into a better design, would give more ideas than one model.
 * revisit_after: M24 is merged into `main`, or the next version is planned.
 * notes: Give all three models the same brief, such as screenshots of the current window and the README, so their proposals can be compared. Claude's comparison and the chosen design go in a docs/planning/ subdoc before tasks are planned.
+
+### D14 — Keep an auto backup
+* status: deferred
+* reason: Only the newest 10 auto backups are kept and renaming one does not protect it, so keeping an auto backup means quitting the game, restoring it and using Back up now.
+* revisit_after: T71 is done, or the user loses an auto backup they wanted to keep.
+* notes: One option is a Keep action that changes the backup's kind from `auto` to `manual` in its `backup.json`, the way Rename changes only the label.
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
