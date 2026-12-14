@@ -19,6 +19,7 @@ from .backups import (
     Backup,
     BackupError,
     Files,
+    PruneError,
     create_auto_backup,
     create_backup,
     delete_backup,
@@ -309,6 +310,11 @@ class App:
             return
         try:
             new, deleted = create_auto_backup(self.game, files, root=self.backup_root)
+        except PruneError as e:
+            self._auto_done = files
+            self.refresh()
+            self.set_status(f"Created auto backup {e.backup.describe()}, but {e}.")
+            return
         except (BackupError, OSError) as e:
             self.set_status(f"Auto backup failed: {e}")
             return

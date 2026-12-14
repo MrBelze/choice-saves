@@ -14,8 +14,8 @@ from tkinter import ttk
 import pytest
 from conftest import PREFIX, SCENES, page, run_game, snapshot
 
-from choicesaves import config, gui, statcli
-from choicesaves.backups import create_backup, scan_backups, verify_backup
+from choicesaves import backups, config, gui, statcli
+from choicesaves.backups import BackupError, create_backup, scan_backups, verify_backup
 from choicesaves.gui import App
 
 
@@ -355,6 +355,32 @@ def test_deleted_auto_backup_is_not_made_again_for_the_same_files(env, app, cloc
     poll_once(app)
     (second,) = scan_backups(env.game, env.root).backups
     assert (second.kind, second.chapter) == ("auto", "2")
+
+
+def test_prune_failure_still_lists_the_new_auto_backup(env, app, clock, monkeypatch):
+    start_game(env, app)
+    for n in range(10):
+        play_page(env, n)
+        poll_once(app)
+        poll_once(app)
+    assert len(auto_ids(env)) == 10
+
+    def stuck(*args, **kwargs):
+        raise BackupError("cannot remove")
+
+    monkeypatch.setattr(backups, "delete_backup", stuck)
+    play_page(env, 10)
+    poll_once(app)
+    poll_once(app)
+    newest = auto_ids(env)[0]
+    assert len(auto_ids(env)) == 11
+    assert app.tree.set(newest, "live") == "Yes"
+    status = app.status.cget("text")
+    assert "Created auto backup" in status and "could not delete" in status
+    assert "failed" not in status
+    poll_once(app)
+    assert len(auto_ids(env)) == 11
+    assert app.calls == []
 
 
 def test_poll_error_does_not_stop_polling(env, app, monkeypatch):

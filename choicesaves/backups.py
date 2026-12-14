@@ -310,6 +310,14 @@ def _update_metadata(game: GameConfig, backup: Backup, root: Path | None, **chan
     _write_metadata(path, meta, stat.S_IMODE(metadata.stat().st_mode))
 
 
+class PruneError(BackupError):
+    """An auto backup was made, but an older one could not be deleted."""
+
+    def __init__(self, backup: Backup, error: Exception):
+        super().__init__(f"could not delete an older auto backup: {error}")
+        self.backup = backup
+
+
 def create_auto_backup(
     game: GameConfig,
     files: Files,
@@ -327,8 +335,11 @@ def create_auto_backup(
     new = create_backup(game, kind="auto", files=files, root=root, now=now)
     others = [b for b in scan_backups(game, root).backups if b.kind == "auto" and b.id != new.id]
     old = others[max(keep - 1, 0) :]
-    for b in old:
-        delete_backup(game, b, root)
+    try:
+        for b in old:
+            delete_backup(game, b, root)
+    except (BackupError, OSError) as e:
+        raise PruneError(new, e) from e
     return new, old
 
 
