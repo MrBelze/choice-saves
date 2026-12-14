@@ -46,8 +46,7 @@ def make_app(env, tmp_path, last_game_file):
             games_dir=tmp_path / "games",
         )
         a.calls = []
-        a.answers = {"label": "", "confirm": True}
-        a.ask_label = lambda: a.answers["label"]
+        a.answers = {"confirm": True}
         a.confirm = lambda title, msg: (
             a.calls.append(("confirm", title, msg)) or a.answers["confirm"]
         )
@@ -414,59 +413,207 @@ def test_auto_backup_failure_shows_in_status(env, app, monkeypatch):
     assert app.calls == []
 
 
-def test_back_up_now(env, app):
+def focus_widget(widget):
+    root = widget.winfo_toplevel()
+    root.deiconify()
+    root.update()
+    widget.focus_force()
+    root.update()
+
+
+def test_back_up_now_creates_unlabelled_backup_then_enter_saves_label(env, app):
     before = snapshot(env.save_dir)
-    app.answers["label"] = "my label"
-    app.on_backup()
+    focus_widget(app.tree)
+    assert app.label_entry.instate(["disabled"])
+    assert app.label_entry.get() == ""
+    app.backup_btn.invoke()
+    app.root.update()
     (b,) = scan_backups(env.game, env.root).backups
-    assert b.label == "my label"
+    assert b.label == ""
     assert app.tree.selection() == (b.id,)
     assert "verified" in app.status.cget("text")
-    assert snapshot(env.save_dir) == before
-
-
-def test_back_up_cancelled(env, app):
-    app.answers["label"] = None
-    app.on_backup()
-    assert scan_backups(env.game, env.root).backups == []
-
-
-def test_rename_updates_selected_row_and_keeps_backup_valid(env, app, monkeypatch):
-    b = create_backup(env.game, label="old", root=env.root, now=datetime(2026, 1, 1))
-    create_backup(env.game, label="other", root=env.root, now=datetime(2026, 1, 2))
-    app.refresh()
-    assert app.rename_btn.instate(["disabled"])
-    app.refresh(select=b.id)
-    assert not app.rename_btn.instate(["disabled"])
-    initial = []
-
-    def ask(*args, **kwargs):
-        initial.append(kwargs["initialvalue"])
-        return "new"
-
-    monkeypatch.setattr(gui.simpledialog, "askstring", ask)
-    app.rename_btn.invoke()
-
-    assert initial == ["old"]
-    assert [r[1] for r in rows(app)] == ["other", "new"]
-    assert app.tree.selection() == (b.id,)
-    assert app.selected().label == "new"
+    assert app.root.focus_get() == app.label_entry
+    app.label_entry.insert(0, "my label")
+    app.label_entry.event_generate("<Return>")
+    app.root.update()
+    assert app.calls == []
+    assert scan_backups(env.game, env.root).backups[0].label == "my label"
+    assert app.tree.set(b.id, "label") == "my label"
+    assert app.selected().label == "my label"
     verify_backup(app.selected(), env.game)
+    assert snapshot(env.save_dir) == before
+    app.tree.selection_remove(b.id)
+    app.root.update()
+    assert app.label_entry.instate(["disabled"])
+    assert app.label_entry.get() == ""
+    assert app.backup_info.cget("text") == ""
 
 
-def test_rename_cancel_leaves_label_but_blank_clears_it(env, app, monkeypatch):
+def test_closing_window_saves_label_without_focus_out(env, tmp_path, last_game_file):
+    b = create_backup(env.game, label="old", root=env.root)
+    try:
+        root = tk.Tk()
+    except tk.TclError as e:
+        pytest.skip(f"no display: {e}")
+    try:
+        app = App(
+            root,
+            [env.game],
+            backup_root=env.root,
+            proc_root=tmp_path,
+            last_game_file=last_game_file,
+        )
+        root.after_cancel(app._poll_id)
+        app.refresh(select=b.id)
+        app.label_var.set("before closing")
+        root.tk.call(root.protocol("WM_DELETE_WINDOW"))
+        assert scan_backups(env.game, env.root).backups[0].label == "before closing"
+    finally:
+        if root.tk.call("info", "commands", "."):
+            root.destroy()
+
+
+def test_label_escape_restores_saved_text_and_blank_focus_out_clears_it(env, app):
     b = create_backup(env.game, label="old", root=env.root)
     app.refresh(select=b.id)
+    focus_widget(app.label_entry)
     before = snapshot(b.path)
-    monkeypatch.setattr(gui.simpledialog, "askstring", lambda *a, **k: None)
-    app.on_rename()
+    app.label_entry.insert("end", " draft")
+    app.label_entry.event_generate("<Escape>")
+    assert app.label_entry.get() == "old"
     assert snapshot(b.path) == before
-    assert rows(app)[0][1] == "old"
 
-    monkeypatch.setattr(gui.simpledialog, "askstring", lambda *a, **k: "  ")
-    app.on_rename()
-    assert rows(app)[0][1] == ""
+    app.label_var.set("  ")
+    app.tree.focus_set()
+    app.root.update()
+    assert app.label_entry.get() == ""
+    assert app.tree.set(b.id, "label") == ""
     assert scan_backups(env.game, env.root).backups[0].label == ""
+
+
+def test_label_saves_to_previous_backup_when_selection_changes_before_focus_out(env, app):
+    first = create_backup(env.game, label="old", root=env.root, now=datetime(2026, 1, 1))
+    other = create_backup(env.game, label="other", root=env.root, now=datetime(2026, 1, 2))
+    app.refresh(select=first.id)
+    focus_widget(app.label_entry)
+    app.label_var.set("new")
+    app.tree.selection_set(other.id)
+    app.tree.focus_set()
+    app.root.update()
+    assert app.tree.selection() == (other.id,)
+    assert app.label_entry.get() == "other"
+    assert [r[1] for r in rows(app)] == ["other", "new"]
+    assert [b.label for b in scan_backups(env.game, env.root).backups] == ["other", "new"]
+
+
+def test_label_switching_games_with_matching_backup_ids_saves_only_original(
+    env, make_app, two_games
+):
+    when = datetime(2026, 1, 1)
+    first, other = two_games
+    b = create_backup(first, label="old", root=env.root, now=when)
+    second = create_backup(other, label="other", root=env.root, now=when)
+    assert b.id == second.id
+    app = make_app(two_games)
+    app.refresh(select=b.id)
+    focus_widget(app.label_entry)
+    app.label_var.set("changed")
+    app.game_buttons[1].invoke()
+    app.root.update()
+    assert scan_backups(first, env.root).backups[0].label == "changed"
+    assert scan_backups(other, env.root).backups[0].label == "other"
+    assert app.calls == []
+
+
+def test_auto_backup_refresh_preserves_unsaved_label(env, app, clock):
+    b = create_backup(env.game, label="old", root=env.root, now=datetime(2025, 1, 1))
+    app.refresh(select=b.id)
+    focus_widget(app.label_entry)
+    app.label_var.set("draft")
+    start_game(env, app)
+    play_page(env, 7)
+    poll_once(app)
+    poll_once(app)
+    app.root.update()
+    assert len(auto_ids(env)) == 1
+    assert app.tree.selection() == (b.id,)
+    assert app.label_entry.get() == "draft"
+    assert app.tree.set(b.id, "label") == "old"
+    assert scan_backups(env.game, env.root).backups[-1].label == "old"
+    app.label_entry.event_generate("<Return>")
+    assert scan_backups(env.game, env.root).backups[-1].label == "draft"
+
+
+def test_label_draft_survives_refresh_but_cannot_overwrite_an_external_rename(env, app):
+    b = create_backup(env.game, label="old", root=env.root)
+    app.refresh(select=b.id)
+    focus_widget(app.label_entry)
+    app.label_var.set("draft")
+    backups.rename_backup(env.game, b, "external", root=env.root)
+    app.refresh()
+    app.root.update()
+    assert app.label_entry.get() == "draft"
+    app.label_entry.event_generate("<Return>")
+    app.root.update()
+    ((kind, _, message),) = app.calls
+    assert kind == "error" and "has changed" in message
+    assert scan_backups(env.game, env.root).backups[0].label == "external"
+    assert app.label_entry.get() == "external"
+
+
+def test_label_failure_reports_error_and_leaves_backup_unchanged(env, app, monkeypatch):
+    def fail(*args, **kwargs):
+        raise OSError("disk full")
+
+    b = create_backup(env.game, label="old", root=env.root)
+    app.refresh(select=b.id)
+    focus_widget(app.label_entry)
+    monkeypatch.setattr(gui, "rename_backup", fail)
+    app.label_var.set("new")
+    app.label_entry.event_generate("<Return>")
+    app.root.update()
+    ((kind, _, message),) = app.calls
+    assert kind == "error" and "disk full" in message
+    assert app.tree.set(b.id, "label") == "old"
+    assert scan_backups(env.game, env.root).backups[0].label == "old"
+
+
+def test_auto_retention_hint_counts_only_newer_auto_backups_and_updates_on_keep(env, app):
+    oldest = create_backup(env.game, kind="auto", root=env.root, now=datetime(2026, 1, 1))
+    create_backup(env.game, root=env.root, now=datetime(2026, 1, 2))
+    newest = create_backup(env.game, kind="auto", root=env.root, now=datetime(2026, 1, 3))
+    app.refresh(select=newest.id)
+    assert "10 more auto backups" in app.backup_info.cget("text")
+    app.refresh(select=oldest.id)
+    info = app.backup_info.cget("text")
+    assert oldest.when in info and "Chapter 2" in info and "Auto" in info
+    assert "9 more auto backups unless you keep it" in info
+    for day in range(4, 12):
+        create_backup(env.game, kind="auto", root=env.root, now=datetime(2026, 1, day))
+    app.refresh()
+    assert "1 more auto backup unless you keep it" in app.backup_info.cget("text")
+    app.keep_btn.invoke()
+    assert "Manual" in app.backup_info.cget("text")
+    assert "deleted" not in app.backup_info.cget("text")
+
+
+def test_restore_hint_tracks_live_changes_and_running_check_failures(env, app):
+    b = create_backup(env.game, root=env.root)
+    app.refresh(select=b.id)
+    assert "This backup is live" in app.restore_hint.cget("text")
+    play_page(env, 7)
+    poll_once(app)
+    assert "Restore replaces the saves" in app.restore_hint.cget("text")
+    start_game(env, app)
+    poll_once(app)
+    assert "Blocked: Test Game is running" in app.restore_hint.cget("text")
+    assert app.restore_btn.instate(["disabled"])
+    env.exe.unlink()
+    poll_once(app)
+    hint = app.restore_hint.cget("text")
+    assert "cannot tell whether Test Game is running" in hint
+    assert str(env.exe) in hint
+    assert app.restore_btn.instate(["disabled"])
 
 
 def test_restore_with_confirmation(env, app):
@@ -574,6 +721,7 @@ def test_edit_dialog_creates_edited_backup(env, app):
     name = PREFIX + "state"
     assert parse_state(verify_backup(new)[name][0], name).stats["forceful"] == "77"
     assert app.tree.selection() == (new.id,)
+    assert "Restore this backup to use the edited stats" in app.restore_hint.cget("text")
     assert app.calls[-1][0] == "info" and "Forceful: 20 → 77" in app.calls[-1][2]
     assert snapshot(env.save_dir) == before
 

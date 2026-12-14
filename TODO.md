@@ -170,8 +170,8 @@ House style:
 * milestone: M29
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T90]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: Rename and Back up now each need a dialog, the action buttons crowd one row, and long labels are cut off.

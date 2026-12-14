@@ -8,14 +8,16 @@ import sys
 import tkinter as tk
 import tkinter.font as tkfont
 import traceback
+from dataclasses import replace
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Thread
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import messagebox, ttk
 
 from . import config as config_mod
 from . import prefs, statcli
 from .backups import (
+    AUTO_KEEP,
     Backup,
     BackupError,
     Files,
@@ -76,6 +78,7 @@ class App:
         self.backups: dict[str, Backup] = {}
         self.game_state = "unknown"  # running / stopped / unknown
         self._live_matches: set[str] = set()
+        self._label_backup: Backup | None = None
         self._auto_previous: Files | None = None  # save folder at the last poll while running
         self._auto_done: Files | None = None  # save folder last backed up or found held
         self._game_ran = False  # seen running, and its quit backup is not done yet
@@ -87,6 +90,7 @@ class App:
         self._build()
         self.select_game(self._start_index())
         self.tree.focus_set()
+        self.root.protocol("WM_DELETE_WINDOW", self._close)
         self._poll_id = self.root.after(POLL_MS, self._poll)
 
     # ---- layout
@@ -154,29 +158,45 @@ class App:
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
-        self.tree.bind("<<TreeviewSelect>>", lambda e: self._update_buttons())
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self._update_panel())
 
-        buttons = ttk.Frame(main)
-        buttons.grid(row=3, column=0, sticky="ew", pady=(8, 0))
-        self.keep_btn = ttk.Button(buttons, text="Keep", width=-1, command=self.on_keep)
-        self.rename_btn = ttk.Button(buttons, text="Rename…", command=self.on_rename)
-        self.edit_btn = ttk.Button(buttons, text="Edit stats…", command=self.on_edit)
-        self.restore_btn = ttk.Button(buttons, text="Restore…", command=self.on_restore)
-        self.delete_btn = ttk.Button(buttons, text="Delete…", command=self.on_delete)
-        # off at every start: pre-restore backups are opt-in
+        self._build_panel(main)
+
+        self.status = ttk.Label(self.root, text="", anchor="w", relief="sunken", width=1)
+        self.status.grid(row=1, column=0, columnspan=2, sticky="ew")
+
+    def _build_panel(self, main: ttk.Frame) -> None:
+        panel = ttk.Frame(main)
+        panel.grid(row=3, column=0, sticky="ew", pady=(8, 0))
+        panel.columnconfigure(1, weight=1)
+        ttk.Label(panel, text="Label").grid(row=0, column=0, padx=(0, 6))
+        self.label_var = tk.StringVar()
+        self.label_entry = ttk.Entry(panel, textvariable=self.label_var)
+        self.label_entry.grid(row=0, column=1, sticky="ew")
+        for event in ("<Return>", "<KP_Enter>", "<FocusOut>"):
+            self.label_entry.bind(event, lambda e: self._save_label())
+        self.label_entry.bind("<Escape>", lambda e: self._reset_label())
+
+        self.backup_info = ttk.Label(panel, wraplength=530)
+        self.backup_info.grid(row=1, column=0, columnspan=2, sticky="ew", pady=4)
+        buttons = ttk.Frame(panel)
+        buttons.grid(row=2, column=0, columnspan=2, sticky="ew")
+        self.restore_btn = ttk.Button(buttons, text="Restore…", width=-1, command=self.on_restore)
         self.pre_restore_var = tk.BooleanVar(value=False)
         self.pre_restore_box = ttk.Checkbutton(
             buttons, text="Back up current saves first", variable=self.pre_restore_var
         )
-        for col, button in enumerate((self.keep_btn, self.rename_btn, self.edit_btn)):
-            button.grid(row=0, column=col, padx=(0, 6))
-        buttons.columnconfigure(3, weight=1)
-        self.delete_btn.grid(row=0, column=3, sticky="e")
-        self.restore_btn.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        self.pre_restore_box.grid(row=1, column=2, columnspan=2, sticky="w", pady=(4, 0))
+        self.keep_btn = ttk.Button(buttons, text="Keep", width=-1, command=self.on_keep)
+        self.edit_btn = ttk.Button(buttons, text="Edit stats…", width=-1, command=self.on_edit)
+        self.delete_btn = ttk.Button(buttons, text="Delete…", width=-1, command=self.on_delete)
+        for widget in (self.restore_btn, self.pre_restore_box, self.keep_btn, self.edit_btn):
+            widget.pack(side="left", padx=(0, 6))
+        self.delete_btn.pack(side="right")
 
-        self.status = ttk.Label(self.root, text="", anchor="w", relief="sunken", width=1)
-        self.status.grid(row=1, column=0, columnspan=2, sticky="ew")
+        self.restore_hint = ttk.Label(panel, wraplength=530)
+        self.restore_hint.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+        for line in (self.backup_info, self.restore_hint):
+            line.bind("<Configure>", lambda e: e.widget.configure(wraplength=e.width))
 
     def _build_sidebar(self) -> None:
         panel = ttk.Frame(self.root)
@@ -251,14 +271,6 @@ class App:
 
     # ---- dialogs (wrapped so tests can replace them)
 
-    def ask_label(self) -> str | None:
-        return simpledialog.askstring("Back up now", "Label (optional):", parent=self.root)
-
-    def ask_rename(self, label: str) -> str | None:
-        return simpledialog.askstring(
-            "Rename backup", "Label (optional):", initialvalue=label, parent=self.root
-        )
-
     def confirm(self, title: str, message: str) -> bool:
         return messagebox.askyesno(title, message, parent=self.root, icon="warning")
 
@@ -291,6 +303,9 @@ class App:
         return ids.index(last) if last in ids else 0
 
     def select_game(self, index: int) -> None:
+        # Save while the original game still owns the field, even if IDs coincide.
+        self._save_label()
+        self.tree.selection_remove(*self.tree.selection())
         self._selected_index = index
         self.game_index.set(index)
         self.root.title(f"Choice Saves – {self.game.name}")
@@ -349,7 +364,7 @@ class App:
             self.set_status(f"{len(scan.problems)} folder(s) could not be read: {scan.problems[0]}")
         else:
             self.set_status("")
-        self._update_buttons()
+        self._update_panel()
 
     def check_running(self) -> None:
         for i, game in enumerate(self.games):
@@ -357,18 +372,18 @@ class App:
                 running = is_running(game.executable, self.proc_root)
             except (GameCheckError, OSError) as e:
                 state, text, color = "unknown", "⚠ Cannot tell if running", "firebrick"
-                reason = f"Cannot tell whether {game.name} is running: {e}"
+                reason = f"cannot tell whether {game.name} is running: {e}"
             else:
                 if running:
                     state, text, color = "running", "● Running", "darkgreen"
                 else:
                     state, text, color = "stopped", "Not running", "gray35"
-                reason = f"{game.name} is running – restore is blocked" if running else ""
+                reason = f"{game.name} is running. Quit the game to restore." if running else ""
             self.game_statuses[i].configure(text=text, foreground=color)
             if i == self._selected_index:
                 self.game_state = state
                 self.restore_block_reason = reason
-        self._update_buttons()
+        self._update_panel()
 
     def _read_save_folder(self) -> Files | None:
         """The live save files, or None when they cannot be read. The game may be
@@ -383,6 +398,7 @@ class App:
         for backup_id in matches ^ self._live_matches:
             self.tree.set(backup_id, "live", "Yes" if backup_id in matches else "")
         self._live_matches = matches
+        self._update_hint(self.selected())
 
     def _poll(self) -> None:
         # Schedule the next poll even after an error, so auto backups do not stop.
@@ -430,14 +446,92 @@ class App:
                 status += f" Deleted {len(deleted)} older auto backup(s)."
             self.set_status(status)
 
-    def _update_buttons(self) -> None:
+    def _update_panel(self) -> None:
+        previous = self._label_backup
         selected = self.selected()
+        if previous is not None and (selected is None or previous.path != selected.path):
+            # Tree selection can change before the entry receives FocusOut.
+            if not self._save_label():
+                return  # The failed save already refreshed the panel.
+        # A refresh must preserve a draft and its original metadata for the stale-write check.
+        if selected != self._label_backup and not self._label_changed():
+            self._label_backup = selected
+            self._reset_label()
+
         has = selected is not None
+        _enable(self.label_entry, has)
         _enable(self.keep_btn, has and selected.kind == "auto")
         _enable(self.delete_btn, has)
-        _enable(self.rename_btn, has)
         _enable(self.edit_btn, has)
         _enable(self.restore_btn, has and self.game_state == "stopped")
+        self.backup_info.configure(text=self._backup_info(selected) if selected else "")
+        self._update_hint(selected)
+
+    def _backup_info(self, backup: Backup) -> str:
+        text = f"{backup.when} · Chapter {chapter_text(backup)} · {backup.kind.capitalize()}"
+        if backup.kind == "auto":
+            autos = [b.id for b in self.backups.values() if b.kind == "auto"]
+            remaining = max(1, AUTO_KEEP - autos.index(backup.id))
+            noun = "backup" if remaining == 1 else "backups"
+            text += f" · deleted after {remaining} more auto {noun} unless you keep it"
+        return text
+
+    def _update_hint(self, backup: Backup | None) -> None:
+        if self.restore_block_reason:
+            text = f"Blocked: {self.restore_block_reason}"
+        elif backup is None:
+            text = "Select a backup to restore."
+        elif backup.id in self._live_matches:
+            text = "This backup is live: the save folder already holds these files."
+        elif backup.kind == "edited":
+            text = "Restore this backup to use the edited stats in the game."
+        else:
+            text = "Restore replaces the saves in the save folder with this backup."
+        self.restore_hint.configure(
+            text=text, foreground="firebrick" if self.restore_block_reason else "gray25"
+        )
+
+    def _label_changed(self) -> bool:
+        return self._label_backup is not None and self.label_var.get() != self._label_backup.label
+
+    def _reset_label(self) -> None:
+        # Escape should show the latest saved text even after an external rename.
+        if self._label_backup is not None:
+            current = self.backups.get(self._label_backup.id)
+            if current is not None and current.path == self._label_backup.path:
+                self._label_backup = current
+        self.label_var.set(self._label_backup.label if self._label_backup else "")
+        self.label_entry.xview_moveto(0)
+
+    def _save_label(self) -> bool:
+        backup = self._label_backup
+        if backup is None or not self._label_changed():
+            return True
+        label = self.label_var.get().strip()
+        if label == backup.label:
+            self._reset_label()
+            return True
+        try:
+            rename_backup(self.game, backup, label, root=self.backup_root)
+        except (BackupError, OSError) as e:
+            self._reset_label()
+            self.refresh()
+            self.error("Rename failed", str(e))
+            return False
+        # Update the row in place so a pending click keeps its selection and focus.
+        self._label_backup = self.backups[backup.id] = replace(backup, label=label)
+        self.tree.set(backup.id, "label", label)
+        self.label_var.set(label)
+        self.set_status(f"Updated label for backup {backup.when}.")
+        return True
+
+    def _close(self) -> None:
+        if self._save_label():
+            self.root.destroy()
+
+    def _backup_for_action(self) -> Backup | None:
+        # A button can be invoked without first taking focus from the entry.
+        return self.selected() if self._save_label() else None
 
     # ---- actions
 
@@ -494,19 +588,19 @@ class App:
         top.bind("<Escape>", lambda e: top.destroy())
 
     def on_backup(self) -> None:
-        label = self.ask_label()
-        if label is None:
+        if not self._save_label():
             return
         try:
-            b = create_backup(self.game, label=label, root=self.backup_root)
+            b = create_backup(self.game, root=self.backup_root)
         except (BackupError, OSError) as e:
             self.error("Backup failed", str(e))
             return
         self.refresh(select=b.id)
+        self.label_entry.focus_set()
         self.set_status(f"Created and verified backup {b.describe()} ({len(b.files)} files).")
 
     def on_keep(self) -> None:
-        b = self.selected()
+        b = self._backup_for_action()
         if b is None:
             return
         try:
@@ -518,24 +612,8 @@ class App:
         self.refresh(select=b.id)
         self.set_status(f"Kept backup {b.when} as a manual backup.")
 
-    def on_rename(self) -> None:
-        b = self.selected()
-        if b is None:
-            return
-        label = self.ask_rename(b.label)
-        if label is None or label.strip() == b.label:
-            return
-        try:
-            rename_backup(self.game, b, label, root=self.backup_root)
-        except (BackupError, OSError) as e:
-            self.refresh()
-            self.error("Rename failed", str(e))
-            return
-        self.refresh(select=b.id)
-        self.set_status(f"Updated label for backup {b.when}.")
-
     def on_edit(self) -> EditDialog | None:
-        b = self.selected()
+        b = self._backup_for_action()
         if b is None:
             return None
         try:
@@ -546,7 +624,7 @@ class App:
         return EditDialog(self, view)
 
     def on_restore(self) -> None:
-        b = self.selected()
+        b = self._backup_for_action()
         if b is None:
             return
         self.check_running()
@@ -609,7 +687,7 @@ class App:
         )
 
     def on_delete(self) -> None:
-        b = self.selected()
+        b = self._backup_for_action()
         if b is None:
             return
         if not self.confirm(
