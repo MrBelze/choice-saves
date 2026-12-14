@@ -11,9 +11,9 @@ What it does:
 - **Keep** turns the selected auto backup into a manual backup so it stays outside the 10-backup limit. You can use it while the game is running.
 - **Live** shows **Yes** for every backup whose recorded file names and SHA-256 hashes match the current save folder. The list checks again every two seconds.
 - **Label** shows the selected backup’s full label. Press Enter or leave the field to save a change. Clear the field to remove the label, or press Escape to undo an unsaved edit.
-- **Restore** makes the save folder match a backup exactly. It is blocked while the game is running. Tick **Back up current saves first** to take a "pre-restore" backup of the current saves before it; an empty save folder has nothing to keep, so the restore then goes ahead without one. The box is off each time the app starts.
+- **Restore** makes the save folder match a backup exactly. The confirmation dialog lets you back up your current saves first.
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
-- **Delete** removes a backup after you confirm.
+- **Delete…** names the backup and asks you to confirm. **Cancel** has focus because deletion cannot be undone.
 - **Open save file** opens the main save (`state`) in the real save folder with your default app, for hand edits that Edit stats doesn't cover. Quit the game before you save changes, then use **Back up now** if you want to keep the result.
 - **Stats…** opens a read-only, scrollable report for the selected game with current save values and suggested limits. The `choice-saves stats` command also works without a config, can draft a config’s `stats` list and checks an existing config. See [Stats report](#stats-report).
 
@@ -62,9 +62,12 @@ The window opens on the game you picked last. The app keeps that game's id in `~
 ### Restore a backup
 
 1. Quit the game. The window shows whether it is running, and **Restore…** stays disabled while it is.
-2. Select the backup. To keep the current saves, tick **Back up current saves first**.
-3. Click **Restore…** and confirm.
-4. Launch the game. It loads the restored save.
+2. Select the backup and click **Restore…**. Check the game, backup and save folder in the dialog.
+3. Review **Back up the current saves first**. The dialog explains its choice each time it opens. You can change it.
+   - The box is unticked if a verified Manual, Edited or Pre-restore backup already holds the current saves, or if the save folder is empty.
+   - The box is ticked if only Auto backups match, if no usable backup matches, or if the app cannot read the current saves. For an Auto match, the dialog shows when that backup will expire.
+4. Click **Restore** to proceed or press Escape to cancel. With the box ticked, the app makes a Pre-restore backup before replacing the saves. An empty folder needs no backup. If the backup fails, the restore stops.
+5. Launch the game. It loads the restored save.
 
 If anything fails after a pre-restore backup was taken, the error names that backup. It holds your saves from before the restore.
 
@@ -229,8 +232,9 @@ To add a game:
 | `choicesaves/restore.py` | Restore. The only code that writes to a save folder. |
 | `choicesaves/editor.py` | Builds edited backups. |
 | `choicesaves/gui.py` | Main Tkinter window. |
+| `choicesaves/dialogs.py` | Restore and Delete confirmations and the pre-restore backup default. |
 | `choicesaves/edit_dialog.py` | Edit stats dialog. |
-| `choicesaves/gui_common.py` | Chapter display shared by both windows. |
+| `choicesaves/gui_common.py` | Shared chapter and Auto backup expiry text. |
 | `choicesaves/cli.py` | Entry point: `stats` goes to the stats report, anything else opens the window. |
 | `choicesaves/statcli.py` | The `choice-saves stats` command: report, draft and config check. |
 | `choicesaves/asar.py` | Reads Electron `app.asar` archives. |

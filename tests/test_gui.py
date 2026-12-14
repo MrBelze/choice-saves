@@ -1,4 +1,4 @@
-"""Smoke tests that drive the real Tk window with dialogs replaced. Skipped without a display."""
+"""Smoke tests that drive the real Tk window with synthetic saves. Skipped without a display."""
 
 import gc
 import os
@@ -46,10 +46,12 @@ def make_app(env, tmp_path, last_game_file):
             games_dir=tmp_path / "games",
         )
         a.calls = []
-        a.answers = {"confirm": True}
-        a.confirm = lambda title, msg: (
-            a.calls.append(("confirm", title, msg)) or a.answers["confirm"]
+        a.answers = {"delete": True}
+        a.confirm_restore = lambda backup, reason, default: (
+            a.calls.append(("restore", backup, reason, default))
+            or a.answers.get("restore", default)
         )
+        a.confirm_delete = lambda backup: a.calls.append(("delete", backup)) or a.answers["delete"]
         a.info = lambda title, msg: a.calls.append(("info", title, msg))
         a.error = lambda title, msg: a.calls.append(("error", title, msg))
         a.open_path = lambda path: a.calls.append(("open", path))
@@ -616,16 +618,148 @@ def test_restore_hint_tracks_live_changes_and_running_check_failures(env, app):
     assert app.restore_btn.instate(["disabled"])
 
 
+@pytest.mark.parametrize(
+    ("action", "choice", "default"),
+    [
+        ("Restore", "Restore", True),
+        ("Restore", "Restore", False),
+        ("Restore", "Escape", True),
+        ("Delete", "Delete", None),
+        ("Delete", "Cancel", None),
+    ],
+)
+def test_restore_and_delete_dialogs_show_backup_and_focus_safe_choice(
+    env, app, action, choice, default
+):
+    target = create_backup(env.game, label="Before the duel", root=env.root)
+    focus_widget(app.tree)
+    seen = {}
+    deadline = time.monotonic() + 3
+
+    def respond():
+        (dialog,) = [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
+        if not dialog.grab_current() and time.monotonic() < deadline:
+            app.root.after(10, respond)
+            return
+        try:
+            widgets = list(descendants(dialog))
+            seen["text"] = " ".join(w.cget("text") for w in widgets if isinstance(w, ttk.Label))
+            seen["focus"] = dialog.focus_lastfor().cget("text")
+            buttons = {w.cget("text"): w for w in widgets if isinstance(w, ttk.Button)}
+            seen["buttons"] = set(buttons)
+            if action == "Restore":
+                (box,) = [w for w in widgets if isinstance(w, ttk.Checkbutton)]
+                seen["checked"] = box.instate(["selected"])
+                box.invoke()
+            if choice == "Escape":
+                dialog.event_generate("<Escape>")
+            else:
+                buttons[choice].invoke()
+            seen["closed"] = not dialog.winfo_exists()
+        finally:
+            # Release the modal wait even if a widget or binding is missing.
+            if dialog.winfo_exists():
+                dialog.destroy()
+
+    app.root.after(10, respond)
+    if action == "Restore":
+        result = App.confirm_restore(app, target, "Current save status", default)
+        assert result is (not default if choice == "Restore" else None)
+        assert seen["checked"] is default
+        assert "Current save status" in seen["text"]
+        assert env.game.name in seen["text"] and app.folder_entry.get() in seen["text"]
+    else:
+        result = App.confirm_delete(app, target)
+        assert result is (choice == "Delete")
+        assert "cannot be undone" in seen["text"]
+    assert seen["closed"]
+    assert seen["buttons"] == {action, "Cancel"}
+    assert seen["focus"] == ("Restore" if action == "Restore" else "Cancel")
+    assert target.describe() in seen["text"]
+
+
+@pytest.mark.parametrize("kind", ["manual", "edited", "pre-restore"])
+def test_restore_defaults_off_for_kept_match_even_with_newer_auto(env, app, kind):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    play_page(env, 5)
+    app.refresh(select=target.id)
+    # Both backups appear after the last refresh.
+    kept = create_backup(env.game, root=env.root, now=datetime(2026, 1, 2), kind=kind, label="kept")
+    create_backup(env.game, root=env.root, now=datetime(2026, 1, 3), kind="auto")
+    app.on_restore()
+    _, _, reason, default = app.calls[0]
+    assert default is False
+    assert "kept backup" in reason and kept.describe() in reason
+    assert len(scan_backups(env.game, env.root).backups) == 3
+
+
+def test_restore_defaults_on_for_auto_match_with_expiry_count(env, app):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    play_page(env, 6)
+    auto = create_backup(env.game, root=env.root, now=datetime(2026, 1, 2), kind="auto")
+    play_page(env, 7)
+    create_backup(env.game, root=env.root, now=datetime(2026, 1, 3), kind="auto")
+    app.refresh(select=target.id)
+    play_page(env, 6)  # The latest poll still points at the newer Auto.
+    app.answers["restore"] = None
+    app.on_restore()
+    _, _, reason, default = app.calls[0]
+    assert default is True
+    assert auto.when in reason and "9 more auto backups" in reason
+
+
+def test_restore_does_not_rely_on_damaged_kept_match(env, app):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    play_page(env, 6)
+    kept = create_backup(env.game, root=env.root, now=datetime(2026, 1, 2))
+    app.refresh(select=target.id)
+    (kept.files_dir / env.game.main_file).write_bytes(b"damaged")
+    app.answers["restore"] = None
+    app.on_restore()
+    assert app.calls[0][3] is True
+
+
+def test_restore_defaults_on_for_unreadable_saves(env, app):
+    target = create_backup(env.game, root=env.root)
+    app.refresh(select=target.id)
+    env.save_dir.rename(env.save_dir.with_name("away"))
+    app.answers["restore"] = None
+    app.on_restore()
+    _, _, reason, default = app.calls[0]
+    assert default is True
+    assert "Cannot read the current saves" in reason and str(env.save_dir) in reason
+
+
+def test_restore_refused_if_game_starts_during_confirmation(env, app):
+    target = create_backup(env.game, root=env.root)
+    play_page(env, 7)
+    before = snapshot(env.save_dir)
+    app.refresh(select=target.id)
+
+    def start_during_confirmation(backup, reason, default):
+        start_game(env, app)
+        return True
+
+    app.confirm_restore = start_during_confirmation
+    app.on_restore()
+    ((kind, _, message),) = app.calls
+    assert kind == "error" and "running" in message
+    assert snapshot(env.save_dir) == before
+    assert scan_backups(env.game, env.root).backups == [target]
+
+
 def test_restore_with_confirmation(env, app):
     target = create_backup(env.game, label="target", root=env.root, now=datetime(2026, 1, 1))
     (env.save_dir / (PREFIX + "state")).write_bytes(b"PStestgamePSstate\n{}")
     app.refresh(select=target.id)
     assert not app.restore_btn.instate(["disabled"])
-    assert not app.pre_restore_var.get()
+    app.answers["restore"] = False  # Untick the suggested pre-restore backup.
     app.on_restore()
     kinds = [c[0] for c in app.calls]
-    assert kinds == ["confirm", "info"], app.calls
-    assert "not backed up" in app.calls[0][2]
+    assert kinds == ["restore", "info"], app.calls
+    assert app.calls[0][1] == target
+    assert "not in any backup" in app.calls[0][2]
+    assert app.calls[0][3] is True
     files = verify_backup(target)
     assert {p.name: p.read_bytes() for p in env.save_dir.iterdir()} == {
         n: d for n, (d, _) in files.items()
@@ -637,9 +771,8 @@ def test_restore_with_pre_restore_backup(env, app):
     target = create_backup(env.game, label="target", root=env.root, now=datetime(2026, 1, 1))
     (env.save_dir / (PREFIX + "state")).write_bytes(b"PStestgamePSstate\n{}")
     app.refresh(select=target.id)
-    app.pre_restore_var.set(True)
     app.on_restore()
-    assert "pre-restore backup" in app.calls[0][2]
+    assert app.calls[0][3] is True
     assert "previous saves" in app.calls[-1][2]
     assert [r[3] for r in rows(app)] == ["Pre-restore", "Manual"]
 
@@ -649,9 +782,11 @@ def test_restore_into_empty_folder_with_pre_restore_ticked(env, app):
     for p in env.save_dir.iterdir():
         p.unlink()
     app.refresh(select=target.id)
-    app.pre_restore_var.set(True)
+    app.answers["restore"] = True
     app.on_restore()
-    assert [c[0] for c in app.calls] == ["confirm", "info"], app.calls
+    assert [c[0] for c in app.calls] == ["restore", "info"], app.calls
+    assert "save folder is empty" in app.calls[0][2]
+    assert app.calls[0][3] is False
     assert "save folder was empty" in app.calls[-1][2]
     assert [r[3] for r in rows(app)] == ["Manual"]
 
@@ -661,7 +796,7 @@ def test_restore_declined_changes_nothing(env, app):
     (env.save_dir / (PREFIX + "state")).write_bytes(b"PStestgamePSstate\n{}")
     before = snapshot(env.save_dir)
     app.refresh(select=target.id)
-    app.answers["confirm"] = False
+    app.answers["restore"] = None
     app.on_restore()
     assert snapshot(env.save_dir) == before
     assert len(scan_backups(env.game, env.root).backups) == 1
@@ -683,21 +818,21 @@ def test_restore_disabled_while_game_runs(env, app):
 def test_delete_with_confirmation(env, app):
     b = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
     app.refresh(select=b.id)
-    app.answers["confirm"] = False
+    app.answers["delete"] = False
     app.on_delete()
     assert b.path.exists()
-    app.answers["confirm"] = True
+    app.answers["delete"] = True
     app.on_delete()
     assert not b.path.exists()
     assert rows(app) == []
-    assert "cannot be undone" in app.calls[0][2]
+    assert app.calls == [("delete", b), ("delete", b)]
 
 
 def test_delete_of_a_backup_pruned_behind_the_dialog_says_it_is_gone(env, app):
     b = create_backup(env.game, kind="auto", root=env.root, now=datetime(2026, 1, 1))
     app.refresh(select=b.id)
     # A poll can prune the backup while the confirmation is open.
-    app.confirm = lambda title, msg: shutil.rmtree(b.path) or True
+    app.confirm_delete = lambda backup: shutil.rmtree(backup.path) or True
     app.on_delete()
     ((kind, title, message),) = app.calls
     assert (kind, title) == ("error", "Delete failed")
@@ -1128,8 +1263,8 @@ def test_sidebar_layout_keeps_game_actions_above_backup_list(app):
         assert button.winfo_rooty() < app.folder_entry.winfo_rooty()
     for widget in (app.folder_entry, app.open_btn, app.refresh_btn):
         assert widget.winfo_rooty() < app.tree.winfo_rooty()
-    assert app.pre_restore_box.winfo_ismapped()
-    assert app.pre_restore_box.winfo_width() >= app.pre_restore_box.winfo_reqwidth()
+    assert app.restore_btn.winfo_ismapped()
+    assert app.delete_btn.winfo_width() >= app.delete_btn.winfo_reqwidth()
     (scrollbar,) = [w for w in app.tree.master.winfo_children() if isinstance(w, ttk.Scrollbar)]
     assert str(scrollbar.cget("orient")) == "vertical"
     assert scrollbar.winfo_ismapped()

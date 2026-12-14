@@ -17,7 +17,6 @@ from tkinter import messagebox, ttk
 from . import config as config_mod
 from . import prefs, statcli
 from .backups import (
-    AUTO_KEEP,
     Backup,
     BackupError,
     Files,
@@ -32,10 +31,11 @@ from .backups import (
     scan_backups,
 )
 from .config import ConfigError, GameConfig, installed_games, load_games
+from .dialogs import BackupDialog, restore_advice
 from .edit_dialog import EditDialog
 from .editor import EditError, load_for_edit
 from .gamecheck import PROC, GameCheckError, is_running
-from .gui_common import chapter_text
+from .gui_common import auto_remaining, chapter_text
 from .restore import RestoreError, restore
 
 POLL_MS = 2000
@@ -182,14 +182,10 @@ class App:
         buttons = ttk.Frame(panel)
         buttons.grid(row=2, column=0, columnspan=2, sticky="ew")
         self.restore_btn = ttk.Button(buttons, text="Restore…", width=-1, command=self.on_restore)
-        self.pre_restore_var = tk.BooleanVar(value=False)
-        self.pre_restore_box = ttk.Checkbutton(
-            buttons, text="Back up current saves first", variable=self.pre_restore_var
-        )
         self.keep_btn = ttk.Button(buttons, text="Keep", width=-1, command=self.on_keep)
         self.edit_btn = ttk.Button(buttons, text="Edit stats…", width=-1, command=self.on_edit)
         self.delete_btn = ttk.Button(buttons, text="Delete…", width=-1, command=self.on_delete)
-        for widget in (self.restore_btn, self.pre_restore_box, self.keep_btn, self.edit_btn):
+        for widget in (self.restore_btn, self.keep_btn, self.edit_btn):
             widget.pack(side="left", padx=(0, 6))
         self.delete_btn.pack(side="right")
 
@@ -271,8 +267,26 @@ class App:
 
     # ---- dialogs (wrapped so tests can replace them)
 
-    def confirm(self, title: str, message: str) -> bool:
-        return messagebox.askyesno(title, message, parent=self.root, icon="warning")
+    def confirm_restore(self, backup: Backup, reason: str, default: bool) -> bool | None:
+        return BackupDialog(
+            self.root,
+            backup,
+            action="Restore",
+            question=f"Replace the saves of {self.game.name} with this backup?",
+            folder=self.folder_path.get(),
+            explanation=reason,
+            pre_restore=default,
+        ).result
+
+    def confirm_delete(self, backup: Backup) -> bool:
+        dialog = BackupDialog(
+            self.root,
+            backup,
+            action="Delete",
+            question="Delete this backup?",
+            explanation="This cannot be undone.",
+        )
+        return dialog.result is True
 
     def info(self, title: str, message: str) -> None:
         messagebox.showinfo(title, message, parent=self.root)
@@ -470,10 +484,8 @@ class App:
     def _backup_info(self, backup: Backup) -> str:
         text = f"{backup.when} · Chapter {chapter_text(backup)} · {backup.kind.capitalize()}"
         if backup.kind == "auto":
-            autos = [b.id for b in self.backups.values() if b.kind == "auto"]
-            remaining = max(1, AUTO_KEEP - autos.index(backup.id))
-            noun = "backup" if remaining == 1 else "backups"
-            text += f" · deleted after {remaining} more auto {noun} unless you keep it"
+            remaining = auto_remaining(backup, self.backups.values())
+            text += f" · deleted after {remaining} unless you keep it"
         return text
 
     def _update_hint(self, backup: Backup | None) -> None:
@@ -631,17 +643,9 @@ class App:
         if self.game_state != "stopped":
             self.error("Restore blocked", self.restore_block_reason)
             return
-        take_pre = self.pre_restore_var.get()
-        if not self.confirm(
-            "Restore backup",
-            f"Replace the saves in\n{self.game.save_dir}\nwith this backup?\n\n"
-            f"{b.describe()}\nChapter {chapter_text(b)}, {b.kind.capitalize()}\n\n"
-            + (
-                "A pre-restore backup of the current saves is taken first."
-                if take_pre
-                else "The current saves are not backed up first."
-            ),
-        ):
+        reason, default = restore_advice(self.game, self.backup_root)
+        take_pre = self.confirm_restore(b, reason, default)
+        if take_pre is None:
             return
         try:
             r = restore(
@@ -690,9 +694,7 @@ class App:
         b = self._backup_for_action()
         if b is None:
             return
-        if not self.confirm(
-            "Delete backup", f"Delete this backup?\n\n{b.describe()}\n\nThis cannot be undone."
-        ):
+        if not self.confirm_delete(b):
             return
         try:
             delete_backup(self.game, b, root=self.backup_root)

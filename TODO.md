@@ -184,8 +184,8 @@ House style:
 * milestone: M29
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T91]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: The pre-restore check box sits in the main window apart from Restore, starts off at every launch, and the Yes/No message boxes cannot hold it.
