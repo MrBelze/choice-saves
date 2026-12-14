@@ -76,6 +76,7 @@ class App:
         self._live_matches: set[str] = set()
         self._auto_previous: Files | None = None  # save folder at the last poll while running
         self._auto_done: Files | None = None  # save folder last backed up or found held
+        self._game_ran = False  # seen running, and its quit backup is not done yet
         self._stats_status = ""
         self._status_text = ""
 
@@ -203,6 +204,7 @@ class App:
         self.game_box.current(index)
         self.folder_label.config(text=f"Save folder: {self.game.save_dir}")
         self._auto_previous = self._auto_done = None
+        self._game_ran = False
         self.check_running()
         self.refresh()
 
@@ -281,10 +283,10 @@ class App:
     def _poll(self) -> None:
         # Schedule the next poll even after an error, so auto backups do not stop.
         self._poll_id = self.root.after(POLL_MS, self._poll)
-        was_running = self.game_state == "running"
         self.check_running()
         running = self.game_state == "running"
-        game_quit = was_running and self.game_state == "stopped"
+        # A failed running check ("unknown") neither starts nor ends a game.
+        game_quit = self._game_ran and self.game_state == "stopped"
         files = self._read_save_folder()
         self._update_live_matches(files)
         previous, self._auto_previous = self._auto_previous, files if running else None
@@ -294,6 +296,10 @@ class App:
         settled = (running and files == previous) or game_quit
         if settled and files and files != self._auto_done:
             self._auto_backup(files)
+        if running:
+            self._game_ran = True
+        elif game_quit and files is not None and (not files or files == self._auto_done):
+            self._game_ran = False  # otherwise the next poll tries the quit backup again
 
     def _auto_backup(self, files: Files) -> None:
         """Back up the live save files unless a backup already holds them. After a

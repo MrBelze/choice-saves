@@ -297,6 +297,42 @@ def test_no_auto_backup_when_running_check_fails(env, app, clock):
     assert auto_ids(env) == []
 
 
+def test_quit_backup_waits_for_a_readable_save_folder(env, app, clock, monkeypatch):
+    def denied(game):
+        raise PermissionError("not readable")
+
+    start_game(env, app)
+    poll_once(app)
+    play_page(env, 7)
+    stop_game(app)
+    with monkeypatch.context() as patch:
+        patch.setattr(gui, "read_save_dir", denied)
+        poll_once(app)
+    assert auto_ids(env) == []
+    poll_once(app)
+    (auto,) = scan_backups(env.game, env.root).backups
+    assert (auto.kind, auto.chapter) == ("auto", "7")
+    poll_once(app)
+    assert len(scan_backups(env.game, env.root).backups) == 1
+
+
+def test_quit_backup_after_a_failed_running_check(env, app, clock):
+    start_game(env, app)
+    poll_once(app)
+    play_page(env, 7)
+    exe = env.exe.read_bytes()
+    env.exe.unlink()  # for example, while Steam replaces the game's files
+    poll_once(app)
+    assert app.game_state == "unknown"
+    assert auto_ids(env) == []
+    stop_game(app)
+    env.exe.write_bytes(exe)
+    poll_once(app)
+    assert app.game_state == "stopped"
+    (auto,) = scan_backups(env.game, env.root).backups
+    assert (auto.kind, auto.chapter) == ("auto", "7")
+
+
 def test_deleted_auto_backup_is_not_made_again_for_the_same_files(env, app, clock):
     start_game(env, app)
     play_page(env, 1)
