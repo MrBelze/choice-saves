@@ -220,15 +220,15 @@ House style:
 * milestone: M24
 * recommended_model: Claude Code / Opus
 * depends_on: [T73, T74, T68, T69, T70, T71, T75, T76]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: M24's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M24 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M24 branch or recorded as a deferred item.
 * verify: `docs/evidence/T72-review-m24.md` gives each finding with its fix commit or its D## ID.
-* notes: Steps are in structured-project-workflow-reference.md (Milestone review).
+* notes: The review compared with `origin/main`, because T73's commit is on local `main`, and deferred one finding as D15. See docs/evidence/T72-review-m24.md.
 
 ## DEFERRED_ITEMS
 ### D03 — Gosub and goto inside a guarded block
