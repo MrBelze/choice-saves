@@ -22,6 +22,7 @@ from .backups import (
     create_auto_backup,
     create_backup,
     delete_backup,
+    keep_backup,
     matching_backup_ids,
     read_save_dir,
     rename_backup,
@@ -104,6 +105,8 @@ class App:
         folder_row.pack(fill="x", **pad)
         self.open_btn = ttk.Button(folder_row, text="Open save file", command=self.on_open_save)
         self.open_btn.pack(side="right")
+        self.refresh_btn = ttk.Button(folder_row, text="Refresh", width=-1, command=self.refresh)
+        self.refresh_btn.pack(side="right", padx=6)
         # width=1: long text is clipped instead of widening the window
         self.folder_label = ttk.Label(folder_row, text="", foreground="gray30", width=1)
         self.folder_label.pack(side="left", fill="x", expand=True)
@@ -130,11 +133,11 @@ class App:
         buttons = ttk.Frame(self.root)
         buttons.pack(fill="x", **pad)
         self.backup_btn = ttk.Button(buttons, text="Back up now", command=self.on_backup)
+        self.keep_btn = ttk.Button(buttons, text="Keep", width=-1, command=self.on_keep)
         self.rename_btn = ttk.Button(buttons, text="Rename…", command=self.on_rename)
         self.edit_btn = ttk.Button(buttons, text="Edit stats…", command=self.on_edit)
         self.restore_btn = ttk.Button(buttons, text="Restore…", command=self.on_restore)
         self.delete_btn = ttk.Button(buttons, text="Delete…", command=self.on_delete)
-        self.refresh_btn = ttk.Button(buttons, text="Refresh", width=-1, command=self.refresh)
         # off at every start: pre-restore backups are opt-in
         self.pre_restore_var = tk.BooleanVar(value=False)
         self.pre_restore_box = ttk.Checkbutton(
@@ -142,6 +145,7 @@ class App:
         )
         for b in (
             self.backup_btn,
+            self.keep_btn,
             self.rename_btn,
             self.edit_btn,
             self.restore_btn,
@@ -149,7 +153,6 @@ class App:
             self.delete_btn,
         ):
             b.pack(side="left", padx=(0, 6))
-        self.refresh_btn.pack(side="right")
 
         self.status = ttk.Label(self.root, text="", anchor="w", relief="sunken", width=1)
         self.status.pack(fill="x", side="bottom")
@@ -306,7 +309,9 @@ class App:
             self.set_status(status)
 
     def _update_buttons(self) -> None:
-        has = self.selected() is not None
+        selected = self.selected()
+        has = selected is not None
+        _enable(self.keep_btn, selected is not None and selected.kind == "auto")
         _enable(self.delete_btn, has)
         _enable(self.rename_btn, has)
         _enable(self.edit_btn, has)
@@ -377,6 +382,19 @@ class App:
             return
         self.refresh(select=b.id)
         self.set_status(f"Created and verified backup {b.describe()} ({len(b.files)} files).")
+
+    def on_keep(self) -> None:
+        b = self.selected()
+        if b is None or b.kind != "auto":
+            return
+        try:
+            keep_backup(self.game, b, root=self.backup_root)
+        except (BackupError, OSError) as e:
+            self.refresh()
+            self.error("Keep failed", str(e))
+            return
+        self.refresh(select=b.id)
+        self.set_status(f"Kept backup {b.when} as a manual backup.")
 
     def on_rename(self) -> None:
         b = self.selected()

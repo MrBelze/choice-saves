@@ -36,7 +36,7 @@ Files = dict[str, tuple[bytes, int]]
 
 
 class BackupError(Exception):
-    """A backup could not be created, read, verified, renamed or deleted."""
+    """A backup could not be created, read, verified, updated or deleted."""
 
 
 @dataclass(frozen=True)
@@ -273,6 +273,17 @@ def scan_backups(game: GameConfig, root: Path | None = None) -> Scan:
 
 def rename_backup(game: GameConfig, backup: Backup, label: str, root: Path | None = None) -> None:
     """Change only the label, keeping even metadata fields we don't interpret."""
+    _update_metadata(game, backup, root, label=label.strip())
+
+
+def keep_backup(game: GameConfig, backup: Backup, root: Path | None = None) -> None:
+    """Make an auto backup manual so it no longer counts toward the auto limit."""
+    if backup.kind != "auto":
+        raise BackupError("Only auto backups can be kept.")
+    _update_metadata(game, backup, root, kind="manual")
+
+
+def _update_metadata(game: GameConfig, backup: Backup, root: Path | None, **changes: str) -> None:
     path = backup.path
     metadata = path / META
     if (
@@ -282,11 +293,11 @@ def rename_backup(game: GameConfig, backup: Backup, label: str, root: Path | Non
         or path.is_symlink()
         or metadata.is_symlink()
     ):
-        raise BackupError(f"{path} is not a backup of {game.name} that can be renamed")
+        raise BackupError(f"{path} is not a backup of {game.name} that can be updated")
     current, meta = _read_metadata(path)
     if current != backup:
-        raise BackupError(f"Backup {backup.id} has changed. Check the label and try again.")
-    meta["label"] = label.strip()
+        raise BackupError(f"Backup {backup.id} has changed. Check the backup and try again.")
+    meta.update(changes)
     _write_metadata(path, meta, stat.S_IMODE(metadata.stat().st_mode))
 
 

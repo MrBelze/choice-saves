@@ -200,6 +200,41 @@ def test_auto_backup_keeps_newest_ten_and_never_deletes_other_kinds(env):
     assert not (env.root / "testgame" / made[0]).exists()
 
 
+def test_keep_only_changes_kind(env):
+    b = create_backup(env.game, kind="auto", label="Before the choice", root=env.root)
+    path = b.path / "backup.json"
+    meta = json.loads(path.read_text())
+    meta["extra"] = {"notes": ["keep me"]}
+    path.write_text(json.dumps(meta))
+    path.chmod(0o600)
+    copied = snapshot(b.files_dir)
+    live = snapshot(env.save_dir)
+
+    backups.keep_backup(env.game, b, root=env.root)
+
+    assert json.loads(path.read_text()) == {**meta, "kind": "manual"}
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert snapshot(b.files_dir) == copied
+    assert snapshot(env.save_dir) == live
+
+
+@pytest.mark.parametrize("kind", ["manual", "pre-restore", "edited"])
+def test_keep_refuses_non_auto_backup(env, kind):
+    b = create_backup(env.game, kind=kind, root=env.root)
+    with pytest.raises(BackupError):
+        backups.keep_backup(env.game, b, root=env.root)
+    assert backups.load_backup(b.path) == b
+
+
+def test_keep_refuses_stale_selection(env):
+    b = create_backup(env.game, kind="auto", root=env.root)
+    backups.rename_backup(env.game, b, "newer", root=env.root)
+    with pytest.raises(BackupError):
+        backups.keep_backup(env.game, b, root=env.root)
+    current = backups.load_backup(b.path)
+    assert (current.kind, current.label) == ("auto", "newer")
+
+
 def test_rename_only_changes_label(env):
     b = create_backup(
         env.game,

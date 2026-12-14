@@ -189,6 +189,32 @@ def test_auto_backup_after_each_settled_change_keeps_newest_ten(env, app, clock)
     assert app.calls == []
 
 
+def test_keep_auto_backup_while_running_survives_pruning(env, app, clock):
+    start_game(env, app)
+    poll_once(app)
+    poll_once(app)
+    (first,) = auto_ids(env)
+    assert app.keep_btn.instate(["disabled"])
+    app.refresh(select=first)
+    assert app.keep_btn.instate(["!disabled"])
+    original = verify_backup(app.selected(), env.game)
+
+    app.keep_btn.invoke()
+    assert app.tree.selection() == (first,)
+    assert app.tree.set(first, "kind") == "Manual"
+    assert app.keep_btn.instate(["disabled"])
+
+    for n in range(11):  # the eleventh triggers pruning even after Keep
+        play_page(env, n)
+        poll_once(app)
+        poll_once(app)
+    assert len(auto_ids(env)) == 10
+    kept = scan_backups(env.game, env.root).backups[-1]
+    assert (kept.id, kept.kind) == (first, "manual")
+    assert verify_backup(kept, env.game) == original
+    assert app.calls == []
+
+
 def test_no_auto_backup_when_files_match_an_existing_backup(env, app, clock):
     start_game(env, app)
     poll_once(app)

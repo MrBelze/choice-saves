@@ -8,6 +8,7 @@ What it does:
 
 - **Back up** copies the whole save folder into a new timestamped backup, with an optional label.
 - **Auto backups** are taken while the window is open and the game is running. Each time the save folder changes and then stays the same for one check (two seconds), the app backs it up with the kind **Auto**. When it sees the game quit, it backs up the folder at once, because the game can no longer write. It skips both when a backup already holds the same files. It keeps the newest 10 auto backups per game and deletes the oldest when it makes an eleventh. Manual, pre-restore and edited backups are never deleted by the app.
+- **Keep** turns the selected auto backup into a manual backup so it stays outside the 10-backup limit. You can use it while the game is running.
 - **Live** shows **Yes** for every backup whose recorded file names and SHA-256 hashes match the current save folder. The list checks again every two seconds.
 - **Rename…** changes only the selected backup’s label. Leave it blank to clear it.
 - **Restore** makes the save folder match a backup exactly. It is blocked while the game is running. Tick **Back up current saves first** to take a "pre-restore" backup of the current saves before it; an empty save folder has nothing to keep, so the restore then goes ahead without one. The box is off each time the app starts.

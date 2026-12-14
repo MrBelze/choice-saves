@@ -192,8 +192,8 @@ House style:
 * milestone: M24
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T70]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: Only the newest 10 auto backups are kept and renaming one does not protect it, so keeping one means quitting the game, restoring it and using Back up now.
