@@ -212,8 +212,8 @@ House style:
 * milestone: M29
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T93]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: The list shows raw chapter values such as `chaptereleven` and full dates for today, and has no quick way to find the Live backup or hide Auto backups.

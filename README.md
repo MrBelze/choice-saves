@@ -9,7 +9,7 @@ What it does:
 - **Back up now** immediately copies the whole save folder into a new timestamped backup. It selects the backup and puts the cursor in **Label** so you can name it.
 - **Auto backups** are taken while the window shows the game and the game is running. The window backs up only the selected game, so switch to another game only after the last auto backup shows in the list. Each time the save folder changes and then stays the same for one check (two seconds), the app backs it up with the kind **Auto**. When it sees the game quit, it backs up the folder at once, because the game can no longer write. It skips both when a backup already holds the same files, and it does not back up the same files again after you delete their auto backup. It keeps the newest 10 auto backups per game and deletes the oldest when it makes an eleventh. Manual, pre-restore and edited backups are never deleted by the app.
 - **Keep** turns the selected auto backup into a manual backup so it stays outside the 10-backup limit. You can use it while the game is running.
-- **Live** shows **Yes** for every backup whose recorded file names and SHA-256 hashes match the current save folder. The list checks again every two seconds.
+- **Live** appears on every row whose recorded file names and SHA-256 hashes match the current save folder. These rows are bold. The list checks again every two seconds.
 - **Label** shows the selected backup’s full label. Press Enter or leave the field to save a change. Clear the field to remove the label, or press Escape to undo an unsaved edit.
 - **Restore** makes the save folder match a backup exactly. The confirmation dialog lets you back up your current saves first.
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
@@ -54,6 +54,14 @@ The launcher works from any folder, and through a symlink, so you can link it in
 The **Games** sidebar lists supported games whose configured executable exists. If none is installed, the app shows an error and closes. Click a game or use Up and Down in the sidebar to see its backups. The sidebar checks every game every two seconds. **Restore…** stays disabled for a game while it is running or if the check fails.
 
 Above the backup list, **Back up now** and **Stats…** apply to the selected game. You can select and copy its read-only **Save folder** path, where `~` means your home folder.
+
+### Find a backup
+
+Backups appear newest first. **Today** and **Yesterday** include the time down to the second. The Chapter column shows numbers for names such as `chaptereleven` (11) and `chap_1` (1). Other scene names, such as `prologue`, stay as written.
+
+Use **Show** to choose **All**, **Kept** (Manual, Edited and Pre-restore) or **Auto**. Each filter shows its count. Auto rows are grey. The filter applies across games until you change it or close the window. If **Auto** would hide the result of **Back up now**, **Edit stats…** or **Keep**, the list switches to **All** to show it.
+
+Press **Ctrl+L** to select the newest visible Live backup. If all matches are hidden, the list switches to **All** and selects the newest match. Refreshes and automatic backups keep your selection and scroll position. After you delete a backup, the list selects the next visible row, or the previous one if you deleted the last row.
 
 Select a backup to see its date, chapter and kind below the list. For an Auto backup, the panel shows how many more auto backups it will take before the app deletes it. Click **Keep** to make it a manual backup. The line under the buttons explains what Restore will do or why it is blocked.
 
@@ -238,10 +246,11 @@ To add a game:
 | `choicesaves/restore.py` | Restore. The only code that writes to a save folder. |
 | `choicesaves/editor.py` | Builds edited backups. |
 | `choicesaves/gui.py` | Main Tkinter window. |
+| `choicesaves/backup_list.py` | Backup rows, Live styling and scroll position. |
 | `choicesaves/activity_log.py` | Session history, repeated errors and recovery messages. |
 | `choicesaves/dialogs.py` | Restore and Delete confirmations and the pre-restore backup default. |
 | `choicesaves/edit_dialog.py` | Edit stats dialog. |
-| `choicesaves/gui_common.py` | Shared chapter and Auto backup expiry text. |
+| `choicesaves/gui_common.py` | Chapter, date and Auto backup expiry text. |
 | `choicesaves/cli.py` | Entry point: `stats` goes to the stats report, anything else opens the window. |
 | `choicesaves/statcli.py` | The `choice-saves stats` command: report, draft and config check. |
 | `choicesaves/asar.py` | Reads Electron `app.asar` archives. |

@@ -17,6 +17,7 @@ from tkinter import messagebox, ttk
 from . import config as config_mod
 from . import prefs, statcli
 from .activity_log import ActivityLog
+from .backup_list import BackupList
 from .backups import (
     Backup,
     BackupError,
@@ -37,7 +38,7 @@ from .dialogs import BackupDialog, restore_advice
 from .edit_dialog import EditDialog
 from .editor import EditError, load_for_edit
 from .gamecheck import PROC, GameCheckError, is_running
-from .gui_common import auto_remaining, chapter_text
+from .gui_common import auto_remaining, chapter_description
 from .restore import RestoreError, restore
 
 POLL_MS = 2000
@@ -121,7 +122,7 @@ class App:
         main = ttk.Frame(upper, padding=8)
         main.grid(row=0, column=1, sticky="nsew")
         main.columnconfigure(0, weight=1)
-        main.rowconfigure(2, weight=1)
+        main.rowconfigure(3, weight=1)
 
         top = ttk.Frame(main)
         top.grid(row=0, column=0, sticky="ew")
@@ -145,19 +146,26 @@ class App:
         self.refresh_btn = ttk.Button(folder_row, text="Refresh", width=-1, command=self.refresh)
         self.refresh_btn.grid(row=0, column=3, padx=(6, 0))
 
+        filters = ttk.Frame(main)
+        filters.grid(row=2, column=0, sticky="w", pady=(0, 6))
+        ttk.Label(filters, text="Show").pack(side="left", padx=(0, 6))
+        self.filter_var = tk.StringVar(value="All")
+        self.filter_buttons = {}
+        for kind in ("All", "Kept", "Auto"):
+            button = ttk.Radiobutton(
+                filters,
+                variable=self.filter_var,
+                value=kind,
+                style="Toolbutton",
+                command=self._change_filter,
+            )
+            button.pack(side="left", padx=(0, 4))
+            self.filter_buttons[kind] = button
+
         mid = ttk.Frame(main)
-        mid.grid(row=2, column=0, sticky="nsew")
-        cols = ("date", "label", "chapter", "kind", "live")
-        self.tree = ttk.Treeview(mid, columns=cols, show="headings", selectmode="browse")
-        for col, title, width, stretch in (
-            ("date", "Date", 160, False),
-            ("label", "Label", 300, True),
-            ("chapter", "Chapter", 70, False),
-            ("kind", "Kind", 100, False),
-            ("live", "Live", 55, False),
-        ):
-            self.tree.heading(col, text=title, anchor="w")
-            self.tree.column(col, width=width, stretch=stretch, anchor="w")
+        mid.grid(row=3, column=0, sticky="nsew")
+        self.tree = BackupList(mid, self.heading_font)
+        self.root.bind("<Control-l>", self._select_live)
         scroll = ttk.Scrollbar(mid, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
@@ -171,7 +179,7 @@ class App:
 
     def _build_panel(self, main: ttk.Frame) -> None:
         panel = ttk.Frame(main)
-        panel.grid(row=3, column=0, sticky="ew", pady=(8, 0))
+        panel.grid(row=4, column=0, sticky="ew", pady=(8, 0))
         panel.columnconfigure(1, weight=1)
         ttk.Label(panel, text="Label").grid(row=0, column=0, padx=(0, 6))
         self.label_var = tk.StringVar()
@@ -321,6 +329,7 @@ class App:
         # Save while the original game still owns the field, even if IDs coincide.
         self._save_label()
         self.tree.selection_remove(*self.tree.selection())
+        self.tree.yview_moveto(0)
         self._selected_index = index
         self.game_index.set(index)
         self.root.title(f"Choice Saves – {self.game.name}")
@@ -356,7 +365,6 @@ class App:
         self.error(title, message)
 
     def refresh(self, select: str | None = None) -> None:
-        keep = select or (self.selected().id if self.selected() else None)
         try:
             scan = scan_backups(self.game, self.backup_root)
         except OSError as e:
@@ -373,21 +381,44 @@ class App:
         else:
             self.log.success(self.game, "scan", "Backup folders can be read again.")
         self.backups = backups
-        self.tree.delete(*self.tree.get_children())
-        for b in scan.backups:
-            self.tree.insert(
-                "",
-                "end",
-                iid=b.id,
-                values=(b.when, b.label, chapter_text(b), b.kind.capitalize(), ""),
-            )
-        self._live_matches.clear()
-        if self.backups:
-            self._update_live_matches(self._read_save_folder())
-        if keep in self.backups:
-            self.tree.selection_set(keep)
-            self.tree.see(keep)
+        files = self._read_save_folder() if backups else None
+        self._live_matches = matching_backup_ids(files, backups.values()) if files else set()
+        auto = sum(b.kind == "auto" for b in backups.values())
+        counts = {"All": len(backups), "Kept": len(backups) - auto, "Auto": auto}
+        for kind, count in counts.items():
+            self.filter_buttons[kind].configure(text=f"{kind} {count}")
+        self._show_backups(select)
+
+    def _show_backups(self, select: str | None = None) -> None:
+        # Only the view is filtered. Live detection and auto backups need the entire set.
+        kind = self.filter_var.get()
+        visible = list(self.backups.values())
+        if kind != "All":
+            want_auto = kind == "Auto"
+            filtered = [b for b in visible if (b.kind == "auto") == want_auto]
+            if select in self.backups and self.backups[select] not in filtered:
+                # Back up now, Keep and Edit stats must reveal their result.
+                self.filter_var.set("All")
+            else:
+                visible = filtered
+        self.tree.show_backups(visible, self._live_matches, select)
         self._update_panel()
+
+    def _change_filter(self) -> None:
+        self._save_label()
+        self._show_backups()
+
+    def _select_live(self, event: tk.Event) -> str:
+        if not self._save_label():
+            return "break"
+        matches = [key for key in self.backups if key in self._live_matches]
+        if matches:
+            target = next((key for key in matches if self.tree.exists(key)), matches[0])
+            self._show_backups(target)
+            self.tree.focus_set()
+        else:
+            self.log.write(self.game, "No live backup found.")
+        return "break"
 
     def check_running(self) -> None:
         for i, game in enumerate(self.games):
@@ -426,13 +457,15 @@ class App:
     def _update_live_matches(self, files: Files | None) -> None:
         matches = set() if files is None else matching_backup_ids(files, self.backups.values())
         for backup_id in matches ^ self._live_matches:
-            self.tree.set(backup_id, "live", "Yes" if backup_id in matches else "")
+            if self.tree.exists(backup_id):
+                self.tree.mark_live(self.backups[backup_id], backup_id in matches)
         self._live_matches = matches
         self._update_hint(self.selected())
 
     def _poll(self) -> None:
         # Schedule the next poll even after an error, so auto backups do not stop.
         self._poll_id = self.root.after(POLL_MS, self._poll)
+        self.tree.update_dates(self.backups)
         self.check_running()
         running = self.game_state == "running"
         # A failed running check ("unknown") neither starts nor ends a game.
@@ -502,7 +535,7 @@ class App:
         self._update_hint(selected)
 
     def _backup_info(self, backup: Backup) -> str:
-        text = f"{backup.when} · Chapter {chapter_text(backup)} · {backup.kind.capitalize()}"
+        text = f"{backup.when} · {chapter_description(backup)} · {backup.kind.capitalize()}"
         if backup.kind == "auto":
             remaining = auto_remaining(backup, self.backups.values())
             text += f" · deleted after {remaining} unless you keep it"
@@ -720,13 +753,16 @@ class App:
             return
         if not self.confirm_delete(b):
             return
+        neighbor = None
+        if self.tree.exists(b.id):
+            neighbor = self.tree.next(b.id) or self.tree.prev(b.id) or None
         try:
             delete_backup(self.game, b, root=self.backup_root)
         except (BackupError, OSError) as e:
             self.refresh()
             self._action_error("Delete failed", str(e))
             return
-        self.refresh()
+        self.refresh(select=neighbor)
         self.log.write(self.game, f"Deleted backup {b.describe()}.")
 
 

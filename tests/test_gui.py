@@ -9,15 +9,16 @@ import time
 import tkinter as tk
 import tkinter.font as tkfont
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from tkinter import ttk
 
 import pytest
 from conftest import PREFIX, SCENES, page, run_game, snapshot
 
-from choicesaves import backups, config, gui, statcli
+from choicesaves import backup_list, backups, config, gui, statcli
 from choicesaves.backups import BackupError, create_backup, scan_backups, verify_backup
 from choicesaves.gui import App
+from choicesaves.gui_common import chapter_description, chapter_text
 
 
 @pytest.fixture
@@ -93,13 +94,71 @@ def rows(app):
     return [app.tree.item(i, "values") for i in app.tree.get_children()]
 
 
+@pytest.mark.parametrize(
+    ("raw", "shown"),
+    [
+        ("11", "11"),
+        ("chaptereleven", "11"),
+        ("chapseven", "7"),
+        ("chap_1", "1"),
+        ("chaptertwentyone", "21"),
+        ("prologue", "prologue"),
+        ("startup", "startup"),
+        ("replay", "replay"),
+        ("estate_management", "estate_management"),
+        ("chapterhouse", "chapterhouse"),
+    ],
+)
+def test_chapter_numbers_and_scene_names(env, raw, shown):
+    backup = replace(create_backup(env.game, root=env.root), chapter=raw)
+    assert chapter_text(backup) == shown
+    assert chapter_description(backup) == (f"Chapter {shown}" if shown.isdigit() else shown)
+
+
+def test_chapter_display_in_list_and_panel_leaves_raw_metadata_alone(env, app):
+    from choicesaves.savefile import StateSave
+
+    name = env.game.main_file
+    for scene, display, description in (
+        ("chaptereleven", "11", "Chapter 11"),
+        ("estate_management", "estate_management", "estate_management"),
+    ):
+        save = StateSave(name.encode(), {"stats": {"chapter": scene}})
+        b = create_backup(env.game, root=env.root, files={name: (save.to_bytes(), 0o600)})
+        app.refresh(select=b.id)
+        assert app.tree.set(b.id, "chapter") == display
+        assert f" · {description} · " in app.backup_info.cget("text")
+        assert app.selected().chapter == scene
+
+
+def test_backup_dates_roll_over_at_midnight_without_losing_seconds(env, app, monkeypatch):
+    today = date(2025, 12, 31)
+
+    class Calendar(date):
+        @classmethod
+        def today(cls):
+            return today
+
+    monkeypatch.setattr(backup_list, "date", Calendar)
+    backup = create_backup(env.game, root=env.root, now=datetime(2025, 12, 31, 23, 59, 58))
+    app.refresh(select=backup.id)
+    assert app.tree.set(backup.id, "date") == "Today 23:59:58"
+    today = date(2026, 1, 1)
+    poll_once(app)
+    assert app.tree.set(backup.id, "date") == "Yesterday 23:59:58"
+    today = date(2026, 1, 2)
+    poll_once(app)
+    assert app.tree.set(backup.id, "date") == "2025-12-31 23:59:58"
+    assert app.selected().when == "2025-12-31 23:59:58"
+
+
 def test_lists_backups_newest_first_with_all_live_matches(env, app):
     create_backup(env.game, label="old", root=env.root, now=datetime(2026, 1, 1, 9, 0))
     create_backup(env.game, label="new", root=env.root, now=datetime(2026, 1, 2, 9, 0))
     app.refresh()
     assert rows(app) == [
-        ("2026-01-02 09:00:00", "new", "2", "Manual", "Yes"),
-        ("2026-01-01 09:00:00", "old", "2", "Manual", "Yes"),
+        ("2026-01-02 09:00:00", "new", "2", "Manual", "Live"),
+        ("2026-01-01 09:00:00", "old", "2", "Manual", "Live"),
     ]
     assert app.game_statuses[0].cget("text") == "Not running"
 
@@ -115,11 +174,11 @@ def test_live_match_follows_restore_then_same_size_change(env, app):
     path.write_bytes(b"PStestgamePSstate\n{}")
     other = create_backup(env.game, root=env.root)
     app.refresh(select=target.id)
-    assert app.tree.set(other.id, "live") == "Yes"
+    assert app.tree.set(other.id, "live") == "Live"
     assert app.tree.set(target.id, "live") == ""
 
     app.on_restore()
-    assert app.tree.set(target.id, "live") == "Yes"
+    assert app.tree.set(target.id, "live") == "Live"
     assert app.tree.set(other.id, "live") == ""
 
     original = path.read_bytes()
@@ -136,7 +195,7 @@ def test_live_match_follows_restore_then_same_size_change(env, app):
 def test_live_match_recovers_after_save_folder_error(env, app, failure, monkeypatch):
     b = create_backup(env.game, root=env.root)
     app.refresh(select=b.id)
-    assert app.tree.set(b.id, "live") == "Yes"
+    assert app.tree.set(b.id, "live") == "Live"
     with monkeypatch.context() as patch:
         if failure == "missing":
             moved = env.save_dir.rename(env.save_dir.with_name("away"))
@@ -151,7 +210,7 @@ def test_live_match_recovers_after_save_folder_error(env, app, failure, monkeypa
         if failure == "missing":
             moved.rename(env.save_dir)
     poll_once(app)
-    assert app.tree.set(b.id, "live") == "Yes"
+    assert app.tree.set(b.id, "live") == "Live"
     assert app.calls == []
 
 
@@ -177,6 +236,144 @@ def clock(monkeypatch):
     monkeypatch.setattr(gui, "create_auto_backup", lambda *a, **k: real(*a, now=next(times), **k))
 
 
+def test_filter_counts_and_choice_follow_game_switches(env, make_app, two_games):
+    first, other = two_games
+    for day, kind in enumerate(("manual", "auto", "edited", "auto", "pre-restore"), 1):
+        create_backup(first, kind=kind, root=env.root, now=datetime(2026, 1, day))
+    create_backup(other, kind="auto", root=env.root)
+    app = make_app(two_games)
+
+    def counts():
+        return [app.filter_buttons[k].cget("text") for k in ("All", "Kept", "Auto")]
+
+    assert app.filter_var.get() == "All"
+    assert counts() == ["All 5", "Kept 3", "Auto 2"]
+    app.filter_buttons["Kept"].invoke()
+    assert [r[3] for r in rows(app)] == ["Pre-restore", "Edited", "Manual"]
+    app.game_buttons[1].invoke()
+    assert app.filter_var.get() == "Kept"
+    assert counts() == ["All 1", "Kept 0", "Auto 1"]
+    assert rows(app) == []
+    app.filter_buttons["Auto"].invoke()
+    app.game_buttons[0].invoke()
+    assert [r[3] for r in rows(app)] == ["Auto", "Auto"]
+    app.filter_buttons["All"].invoke()
+    assert len(rows(app)) == 5
+
+
+def test_filter_hidden_live_copy_prevents_duplicate_and_ctrl_l_reveals_it(env, app, clock):
+    play_page(env, 2)
+    auto = create_backup(env.game, kind="auto", root=env.root)
+    app.refresh()
+    app.filter_buttons["Kept"].invoke()
+    focus_widget(app.tree)
+    start_game(env, app)
+    play_page(env, 5)
+    poll_once(app)
+    play_page(env, 2)
+    poll_once(app)
+    poll_once(app)
+    assert rows(app) == []
+    assert auto_ids(env) == [auto.id]
+    app.tree.event_generate("<Control-l>")
+    app.root.update()
+    assert app.filter_var.get() == "All"
+    assert app.tree.selection() == (auto.id,)
+    assert app.tree.set(auto.id, "live") == "Live"
+    assert app.tree.bbox(auto.id)
+
+
+def test_filter_ctrl_l_prefers_newest_visible_match_and_saves_label(env, app):
+    old = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    recent = create_backup(env.game, root=env.root, now=datetime(2026, 1, 2))
+    create_backup(env.game, kind="auto", root=env.root, now=datetime(2026, 1, 3))
+    app.refresh(select=old.id)
+    app.filter_buttons["Kept"].invoke()
+    focus_widget(app.label_entry)
+    app.label_var.set("before the duel")
+    app.label_entry.event_generate("<Control-l>")
+    app.root.update()
+    assert app.filter_var.get() == "Kept"
+    assert app.tree.selection() == (recent.id,)
+    assert app.tree.set(old.id, "label") == "before the duel"
+    assert app.label_entry.get() == ""
+
+
+def test_filter_auto_live_style_follows_current_saves(env, app):
+    auto = create_backup(env.game, kind="auto", root=env.root)
+    app.refresh()
+    app.filter_buttons["Auto"].invoke()
+    assert set(app.tree.item(auto.id, "tags")) == {"auto", "live"}
+    font = app.tree.tag_configure("live", "font")
+    assert tkfont.Font(root=app.root, font=font).actual("weight") == "bold"
+    red, green, blue = app.root.winfo_rgb(app.tree.tag_configure("auto", "foreground"))
+    assert 0 < red == green == blue < 65535
+    play_page(env, 8)
+    poll_once(app)
+    assert app.tree.set(auto.id, "live") == ""
+    assert app.tree.item(auto.id, "tags") == ("auto",)
+
+
+def test_filter_auto_reveals_manual_result_after_keep_and_backup(env, app):
+    auto = create_backup(env.game, kind="auto", root=env.root)
+    app.refresh(select=auto.id)
+    app.filter_buttons["Auto"].invoke()
+    app.keep_btn.invoke()
+    assert app.filter_var.get() == "All"
+    assert app.selected().id == auto.id and app.selected().kind == "manual"
+    assert app.filter_buttons["Auto"].cget("text") == "Auto 0"
+    app.filter_buttons["Auto"].invoke()
+    assert app.selected() is None and app.label_entry.instate(["disabled"])
+    app.backup_btn.invoke()
+    assert app.filter_var.get() == "All"
+    assert app.selected().id != auto.id and app.selected().kind == "manual"
+    assert app.filter_buttons["Kept"].cget("text") == "Kept 2"
+
+
+def test_filter_delete_selects_next_visible_then_previous_when_last(env, app):
+    oldest, _, middle, newest = [
+        create_backup(env.game, kind=kind, root=env.root, now=datetime(2026, 1, day))
+        for day, kind in enumerate(("manual", "auto", "manual", "manual"), 1)
+    ]
+    app.refresh(select=middle.id)
+    app.filter_buttons["Kept"].invoke()
+    app.delete_btn.invoke()
+    assert app.tree.selection() == (oldest.id,)
+    app.delete_btn.invoke()
+    assert app.tree.selection() == (newest.id,)
+    app.delete_btn.invoke()
+    assert app.selected() is None and rows(app) == []
+    assert app.filter_var.get() == "Kept"
+    assert app.filter_buttons["Auto"].cget("text") == "Auto 1"
+
+
+def test_filter_refresh_and_auto_backup_keep_view_when_selection_is_offscreen(env, app, clock):
+    for minute in range(30):
+        create_backup(env.game, root=env.root, now=datetime(2025, 1, 1, 8, minute))
+    app.refresh()
+    focus_widget(app.tree)
+    newest = app.tree.get_children()[0]
+    app.tree.selection_set(newest)
+    app.tree.yview_moveto(0.5)
+    app.root.update()
+
+    def first_visible():
+        return next(i for i in app.tree.get_children() if app.tree.bbox(i))
+
+    top = first_visible()
+    assert top != newest
+    app.refresh()
+    app.root.update()
+    assert first_visible() == top and app.tree.selection() == (newest,)
+    start_game(env, app)
+    play_page(env, 5)
+    poll_once(app)
+    poll_once(app)
+    app.root.update()
+    assert len(auto_ids(env)) == 1
+    assert first_visible() == top and app.tree.selection() == (newest,)
+
+
 def test_auto_backup_after_each_settled_change_keeps_newest_ten(env, app, clock):
     manual = create_backup(env.game, root=env.root, now=datetime(2025, 1, 1))
     start_game(env, app)
@@ -194,7 +391,7 @@ def test_auto_backup_after_each_settled_change_keeps_newest_ten(env, app, clock)
         poll_once(app)  # still unchanged: nothing more
         made.insert(0, auto_ids(env)[0])
         assert auto_ids(env) == made[:10]
-        assert app.tree.set(made[0], "live") == "Yes"
+        assert app.tree.set(made[0], "live") == "Live"
         assert rows(app)[0][3] == "Auto"
     assert "Deleted 1 older auto backup" in log_text(app)
     assert not (env.root / "testgame" / made[-1]).exists()
@@ -243,7 +440,7 @@ def test_no_auto_backup_when_files_match_an_existing_backup(env, app, clock):
     poll_once(app)
     poll_once(app)
     assert len(auto_ids(env)) == 2
-    assert app.tree.set(first, "live") == "Yes"
+    assert app.tree.set(first, "live") == "Live"
 
 
 def test_no_auto_backup_while_stopped_or_still_changing(env, app, clock):
@@ -279,7 +476,7 @@ def test_auto_backup_when_game_quits_before_files_settle(env, app, clock):
     assert app.game_statuses[0].cget("text") == "Not running"
     (auto,) = [b for b in scan_backups(env.game, env.root).backups if b.kind == "auto"]
     assert auto.chapter == "7"
-    assert app.tree.set(auto.id, "live") == "Yes"
+    assert app.tree.set(auto.id, "live") == "Live"
     assert "Created auto backup" in log_text(app)
     poll_once(app)
     assert [b.id for b in scan_backups(env.game, env.root).backups] == [auto.id, manual.id]
@@ -388,7 +585,7 @@ def test_prune_failure_still_lists_the_new_auto_backup(env, app, clock, monkeypa
     poll_once(app)
     newest = auto_ids(env)[0]
     assert len(auto_ids(env)) == 11
-    assert app.tree.set(newest, "live") == "Yes"
+    assert app.tree.set(newest, "live") == "Live"
     status = log_text(app)
     assert "Created auto backup" in status and "could not delete" in status
     assert "failed" not in status
@@ -905,7 +1102,7 @@ def test_restore_with_pre_restore_backup(env, app):
     assert app.calls[0][3] is True
     pre = scan_backups(env.game, env.root).backups[0]
     assert pre.describe() in log_text(app)
-    assert app.tree.set(target.id, "live") == "Yes"
+    assert app.tree.set(target.id, "live") == "Live"
     assert [r[3] for r in rows(app)] == ["Pre-restore", "Manual"]
 
 

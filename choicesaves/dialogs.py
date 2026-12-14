@@ -15,7 +15,7 @@ from .backups import (
     verify_backup,
 )
 from .config import GameConfig
-from .gui_common import auto_remaining, chapter_text
+from .gui_common import auto_remaining, chapter_description
 
 
 def restore_advice(game: GameConfig, root: Path) -> tuple[str, bool]:
@@ -98,7 +98,7 @@ class BackupDialog(simpledialog.Dialog):
             anchor="w", pady=(0, 12)
         )
         _detail(frame, self.backup.describe())
-        details = f"{self.backup.kind.capitalize()} · Chapter {chapter_text(self.backup)}"
+        details = f"{self.backup.kind.capitalize()} · {chapter_description(self.backup)}"
         _detail(frame, details)
         if self.folder is not None:
             _detail(frame, f"Save folder: {self.folder}")

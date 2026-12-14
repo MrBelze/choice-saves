@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from .backups import Backup
 from .editor import EditError, EditView, create_edited_backup
-from .gui_common import chapter_text
+from .gui_common import chapter_description
 from .savefile import fmt
 
 if TYPE_CHECKING:
@@ -34,7 +34,7 @@ class EditDialog:
         frame = ttk.Frame(top, padding=10)
         frame.pack(fill="both", expand=True)
 
-        ttk.Label(frame, text=f"Backup: {backup.describe()} (chapter {chapter_text(backup)})").grid(
+        ttk.Label(frame, text=f"Backup: {backup.describe()} ({chapter_description(backup)})").grid(
             row=0, column=0, columnspan=3, sticky="w"
         )
         others = ", ".join(game.other_saves)
