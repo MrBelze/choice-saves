@@ -34,7 +34,7 @@ House style:
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: lords_config_then_backup_list_features
-* updated_on: 2026-12-13
+* updated_on: 2026-12-14
 * source_docs: [README.md, docs/planning/stat-tool.md]
 * notes: v1.2 adds Lords of Infinity, automatic backups while the game runs, a mark on the backup that matches the live save, and renaming a backup's label.
 
@@ -262,6 +262,12 @@ House style:
 * reason: Adding a game means finding its name, save folder and file prefix by hand, and `--draft` prints only the `stats` list; the `*PSstate` file in each Steam `remote/` folder and its `choice_title` give all three.
 * revisit_after: The user adds another game, or the next version is planned.
 * notes: The Unity save manager in D11 finds games this way at each start. The five supported games' saves all hold `choice_title`.
+
+### D13 — Redesign the GUI from three AI proposals
+* status: deferred
+* reason: Updating the window's look and workflow is outside M24; separate proposals from Claude, ChatGPT and Gemini, which Claude then reads to pick a winner or merge into a better design, would give more ideas than one model.
+* revisit_after: M24 is merged into `main`, or the next version is planned.
+* notes: Give all three models the same brief, such as screenshots of the current window and the README, so their proposals can be compared. Claude's comparison and the chosen design go in a docs/planning/ subdoc before tasks are planned.
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
