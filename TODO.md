@@ -142,8 +142,8 @@ House style:
 * milestone: M29
 * recommended_model: OpenAI Codex / medium effort
 * depends_on: [T80]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: `choicesaves/gui.py` holds the whole window in about 760 lines, and the redesign would grow it past 2,000.

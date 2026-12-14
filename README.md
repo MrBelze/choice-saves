@@ -222,7 +222,9 @@ To add a game:
 | `choicesaves/gamecheck.py` | Running check by executable. |
 | `choicesaves/restore.py` | Restore. The only code that writes to a save folder. |
 | `choicesaves/editor.py` | Builds edited backups. |
-| `choicesaves/gui.py` | Tkinter window and Edit stats dialog. Calls the modules above. |
+| `choicesaves/gui.py` | Main Tkinter window. |
+| `choicesaves/edit_dialog.py` | Edit stats dialog. |
+| `choicesaves/gui_common.py` | Chapter display shared by both windows. |
 | `choicesaves/cli.py` | Entry point: `stats` goes to the stats report, anything else opens the window. |
 | `choicesaves/statcli.py` | The `choice-saves stats` command: report, draft and config check. |
 | `choicesaves/asar.py` | Reads Electron `app.asar` archives. |
