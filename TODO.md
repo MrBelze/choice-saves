@@ -28,7 +28,7 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v3
+* plan_version: v4
 * plan_status: active
 * project_status: in_progress
 * planning_mode: single_session_plan
@@ -36,7 +36,7 @@ House style:
 * ordering_strategy: lords_config_then_backup_list_features
 * updated_on: 2026-12-14
 * source_docs: [README.md, docs/planning/stat-tool.md]
-* notes: v1.2 adds Lords of Infinity, automatic backups while the game runs, a mark on the backup that matches the live save, and renaming a backup's label.
+* notes: v1.2 adds Lords of Infinity, automatic backups while the game runs that the user can keep, a mark on the backup that matches the live save, and renaming a backup's label.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -57,8 +57,8 @@ House style:
 * notes: none
 
 ### M24 — Backup list features
-* outcome: The user can undo recent choices from automatic backups, see which backup matches the live save, and rename a backup's label.
-* task_ids: [T73, T74, T68, T69, T70, T71, T72]
+* outcome: The user can undo recent choices from automatic backups and keep any of them, see which backup matches the live save, and rename a backup's label.
+* task_ids: [T73, T74, T68, T69, T70, T71, T75, T72]
 * notes: none
 
 ## TASKS
@@ -188,14 +188,28 @@ House style:
 * verify: The evidence file lists the auto backups made for each page played, and the window marks the restored backup as matching the live save before the game starts.
 * notes: Steam Cloud stays off for the game, as in T66, so Steam does not replace the restored files.
 
-### T72 — Review M24 changes
+### T75 — Keep an auto backup
 * milestone: M24
-* recommended_model: Claude Code / Opus
-* depends_on: [T73, T74, T68, T69, T70, T71]
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T70]
 * status: pending
 * completed_on: none
 * blocked_reason: none
-* updated_on: 2026-12-13
+* updated_on: 2026-12-14
+* goal: Only the newest 10 auto backups are kept and renaming one does not protect it, so keeping one means quitting the game, restoring it and using Back up now.
+* deliverable: A "Keep" button that turns the selected auto backup into a manual one by rewriting only its `backup.json`, and a README line about it.
+* done_when: In a GUI test, a kept auto backup still passes `verify_backup` and survives the next ten auto backups.
+* verify: `python3 -m pytest -q tests/test_backups.py tests/test_gui.py -k keep`
+* notes: From D14. Change `kind` from `auto` to `manual` the way `rename_backup` changes `label`, and enable Keep only for auto backups.
+
+### T72 — Review M24 changes
+* milestone: M24
+* recommended_model: Claude Code / Opus
+* depends_on: [T73, T74, T68, T69, T70, T71, T75]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
 * goal: M24's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M24 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M24 branch or recorded as a deferred item.
@@ -270,10 +284,10 @@ House style:
 * notes: Give all three models the same brief, such as screenshots of the current window and the README, so their proposals can be compared. Claude's comparison and the chosen design go in a docs/planning/ subdoc before tasks are planned.
 
 ### D14 — Keep an auto backup
-* status: deferred
+* status: done
 * reason: Only the newest 10 auto backups are kept and renaming one does not protect it, so keeping an auto backup means quitting the game, restoring it and using Back up now.
 * revisit_after: T71 is done, or the user loses an auto backup they wanted to keep.
-* notes: One option is a Keep action that changes the backup's kind from `auto` to `manual` in its `backup.json`, the way Rename changes only the label.
+* notes: Promoted to M24 (T75).
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
@@ -282,6 +296,7 @@ House style:
 * T66 needs T65's config to make the edited backup, and T67 reviews both before M23 merges into `main`.
 * Each milestone runs on its own branch from `main`, so T68 depends on T67.
 * T70 comes after T69 because it skips files that match an existing backup with T69's comparison, and T71 checks T70 in a real game before T72.
+* T75 needs only T70's auto backups, not T71's in-game check, because Keep changes only `backup.json`.
 
 ## DOC_GAPS
 * 2026-12-04: closed entries recorded up to 2026-12-04 are in docs/planning/DOC_GAPS_ARCHIVE.md
