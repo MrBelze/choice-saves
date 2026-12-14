@@ -537,6 +537,18 @@ def test_delete_with_confirmation(env, app):
     assert "cannot be undone" in app.calls[0][2]
 
 
+def test_delete_of_a_backup_pruned_behind_the_dialog_says_it_is_gone(env, app):
+    b = create_backup(env.game, kind="auto", root=env.root, now=datetime(2026, 1, 1))
+    app.refresh(select=b.id)
+    # A poll can prune the backup while the confirmation is open.
+    app.confirm = lambda title, msg: shutil.rmtree(b.path) or True
+    app.on_delete()
+    ((kind, title, message),) = app.calls
+    assert (kind, title) == ("error", "Delete failed")
+    assert "no longer exists" in message
+    assert rows(app) == []
+
+
 def test_edit_dialog_creates_edited_backup(env, app):
     from choicesaves.savefile import parse_state
 

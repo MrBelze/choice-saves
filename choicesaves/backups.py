@@ -288,6 +288,9 @@ def _own_folder(game: GameConfig, backup: Backup, root: Path | None, action: str
     reached through a link, before `action` changes or removes it."""
     path = backup.path
     metadata = path / META
+    if not path.exists() and not path.is_symlink():
+        # For example, pruned by an auto backup while a dialog was open.
+        raise BackupError(f"backup {backup.id} no longer exists; not {action}")
     if (
         backup.game != game.id
         or path.name.startswith(".")

@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 from datetime import datetime
 
 import pytest
@@ -299,6 +300,22 @@ def test_delete_refuses_symlinked_backup(env):
         delete_backup(env.game, backups.load_backup(link), root=env.root)
     assert link.is_symlink()
     verify_backup(target, env.game)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda game, b, root: delete_backup(game, b, root=root),
+        lambda game, b, root: backups.keep_backup(game, b, root=root),
+        lambda game, b, root: backups.rename_backup(game, b, "new", root=root),
+    ],
+    ids=["delete", "keep", "rename"],
+)
+def test_change_of_a_removed_backup_says_it_no_longer_exists(env, change):
+    b = create_backup(env.game, kind="auto", root=env.root, now=NOW)
+    shutil.rmtree(b.path)
+    with pytest.raises(BackupError, match="no longer exists"):
+        change(env.game, b, env.root)
 
 
 def test_atomic_write_replaces_and_cleans_up(tmp_path, monkeypatch):
