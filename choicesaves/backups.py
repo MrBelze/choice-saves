@@ -319,13 +319,14 @@ def create_auto_backup(
     now: datetime | None = None,
 ) -> tuple[Backup | None, list[Backup]]:
     """Back up `files` as an auto backup unless a backup already holds them, then delete
-    all but the newest `keep` auto backups. Returns the new backup (None when skipped) and
-    the deleted ones. Other kinds are never deleted."""
+    the oldest auto backups so that `keep` are left. Returns the new backup (None when
+    skipped) and the deleted ones. The new backup and other kinds are never deleted, even
+    when a clock change gave older auto backups later times."""
     if matching_backup_ids(files, scan_backups(game, root).backups):
         return None, []
     new = create_backup(game, kind="auto", files=files, root=root, now=now)
-    autos = [b for b in scan_backups(game, root).backups if b.kind == "auto"]
-    old = autos[keep:]
+    others = [b for b in scan_backups(game, root).backups if b.kind == "auto" and b.id != new.id]
+    old = others[max(keep - 1, 0) :]
     for b in old:
         delete_backup(game, b, root)
     return new, old

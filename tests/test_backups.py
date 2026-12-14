@@ -194,6 +194,21 @@ def test_auto_backup_keeps_newest_ten_and_never_deletes_other_kinds(env):
     assert not (env.root / "testgame" / made[0]).exists()
 
 
+def test_auto_backup_survives_pruning_when_older_autos_have_later_times(env):
+    # A clock that ran ahead left ten auto backups dated after the new one.
+    later = [
+        backups.create_auto_backup(
+            env.game, page(n), root=env.root, now=datetime(2027, 1, 1, 9, n)
+        )[0]
+        for n in range(10)
+    ]
+    new, deleted = backups.create_auto_backup(env.game, page(99), root=env.root, now=NOW)
+    assert [b.id for b in deleted] == [later[0].id]
+    assert new.path.is_dir()
+    autos = [b.id for b in scan_backups(env.game, env.root).backups if b.kind == "auto"]
+    assert sorted(autos) == sorted([new.id] + [b.id for b in later[1:]])
+
+
 METADATA_CHANGES = [
     pytest.param(backups.keep_backup, (), {"kind": "manual"}, id="keep"),
     pytest.param(backups.rename_backup, ("  Café / ♥  ",), {"label": "Café / ♥"}, id="rename"),
