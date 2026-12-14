@@ -91,6 +91,7 @@ Right-click a backup to select it and see its actions and shortcuts. Double-clic
 | Stats window | Ctrl+F | Focus Find |
 | Stats window | F5 | Refresh the report with the current options |
 | Find field | Enter or Shift+Enter | Go to the next or previous match |
+| Edit stats | Ctrl+Enter | Save as a new backup |
 | Stats, Edit stats or a confirmation dialog | Escape | Close the window or cancel the action |
 
 While editing a label, Delete only edits text. Press Tab to move between controls.
@@ -116,10 +117,12 @@ If anything fails after a pre-restore backup was taken, the error names that bac
 ### Edit stats
 
 1. Select a backup and click **Edit stats…**.
-2. Change values (each stat has a min and max from the config), enter a label, and click **Save as new backup**.
-   If you type a whole number outside the allowed range, the editor sets it to the nearest limit when you leave the field, press Enter, or save.
-   Existing values outside the range stay unchanged unless you edit them.
-3. Check the old and new values in the activity log, then restore the new backup. If saving fails, the editor shows the error above its buttons and keeps your entries.
+2. Read down each column, then across. Groups stay together when they fit. Select a value to see its allowed range below the columns. For disabled fields, the reasons appear under the stats.
+3. Change the values you want. A grey `temp` note shows a different value in `statetemp`. When you edit a stat, its name turns bold and `was` shows the original value. The footer counts the changes. **Reset** restores all original values and keeps your label.
+4. Enter a label and click **Save as new backup** or press **Ctrl+Enter**. If saving fails, the editor shows the error above its buttons and keeps your entries. If you close the editor with unsaved changes, it asks before discarding them.
+5. Check the old and new values in the activity log, then restore the new backup.
+
+If you type a whole number outside the allowed range, the editor sets it to the nearest limit when you leave the field, press Enter, or save. Existing values outside the range stay unchanged unless you edit them.
 
 ### What to expect in the game
 
@@ -287,7 +290,7 @@ To add a game:
 | `choicesaves/text_viewer.py` | Read-only report viewer with Find and Jump to. |
 | `choicesaves/stats_window.py` | Stats options, backup selection and background reports. |
 | `choicesaves/dialogs.py` | Restore and Delete confirmations and the pre-restore backup default. |
-| `choicesaves/edit_dialog.py` | Edit stats dialog. |
+| `choicesaves/edit_dialog.py` | Edit stats dialog, group layout and change tracking. |
 | `choicesaves/gui_common.py` | Chapter, date and Auto backup expiry text, read-only text controls, scrolling and shortcuts. |
 | `choicesaves/cli.py` | Entry point: `stats` goes to the stats report, anything else opens the window. |
 | `choicesaves/statcli.py` | The `choice-saves stats` command: report, draft and config check. |

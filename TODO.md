@@ -282,8 +282,8 @@ House style:
 * milestone: M30
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T98]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: Edit stats lists up to 43 stats in one scrolling column that fills most of the screen height, and repeats a long note on each stat that differs in `statetemp`.

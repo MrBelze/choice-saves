@@ -1453,6 +1453,13 @@ def open_mapped_editor(make_app, game, source):
     return dialog
 
 
+def assert_in_view(canvas, widget):
+    x = widget.winfo_rootx() - canvas.winfo_rootx()
+    y = widget.winfo_rooty() - canvas.winfo_rooty()
+    assert 0 <= x and x + widget.winfo_width() <= canvas.winfo_width()
+    assert 0 <= y and y + widget.winfo_height() <= canvas.winfo_height()
+
+
 @pytest.mark.parametrize("height", [720, 1080, 1440])
 @pytest.mark.parametrize("game_id", ["lordsofinfinity", "wayhaven3"])
 def test_long_editor_keeps_save_visible_and_edits_last_stat(
@@ -1464,7 +1471,7 @@ def test_long_editor_keeps_save_visible_and_edits_last_stat(
     original = verify_backup(dialog.backup)
     game = dialog.app.game
     top = dialog.top
-    assert top.winfo_height() <= int(height * 0.85)
+    assert top.winfo_height() <= int(height * 0.8)
     boxes = spinboxes(dialog)
     assert len(boxes) == len(game.stats)
     stats = {s.name: s.min for s in game.stats}
@@ -1479,13 +1486,9 @@ def test_long_editor_keeps_save_visible_and_edits_last_stat(
         assert widget.winfo_rooty() + widget.winfo_height() <= bottom
 
     last = boxes[-1]
-    if height == 720:
-        assert dialog.canvas.yview()[1] < 1
     last.event_generate("<FocusIn>")
     top.update()
-    assert last.winfo_rooty() + last.winfo_height() <= (
-        dialog.canvas.winfo_rooty() + dialog.canvas.winfo_height()
-    )
+    assert_in_view(dialog.canvas, last)
     assert save.winfo_rooty() == footer_y
 
     stat = game.stats[-1]
@@ -1500,8 +1503,43 @@ def test_long_editor_keeps_save_visible_and_edits_last_stat(
     assert verify_backup(dialog.backup) == original
 
 
-def test_wheel_and_scrollbar_scroll_without_changing_stats(env, make_app, monkeypatch):
+def test_edit_columns_keep_short_groups_whole_and_repeat_long_headings(env, make_app, monkeypatch):
+    dialog = open_long_editor(env, make_app, monkeypatch, "lordsofinfinity", 600)
+    boxes = spinboxes(dialog)
+    assert len(boxes) == 43
+    columns = list(dict.fromkeys(box.master for box in boxes))
+    assert len(columns) > 1
+    assert [c.winfo_x() for c in columns] == sorted(c.winfo_x() for c in columns)
+    groups = {}
+    for spec, box in zip(dialog.game.stats, boxes, strict=True):
+        column = box.master
+        row = box.grid_info()["row"]
+        (name,) = column.grid_slaves(row=row, column=0)
+        assert name.cget("text") == spec.label
+        groups.setdefault(spec.group, set()).add(column)
+    assert [group for group, cols in groups.items() if len(cols) > 1] == ["Relations"]
+    headings = [
+        w.cget("text")
+        for w in descendants(dialog.rows_frame)
+        if isinstance(w, ttk.Label) and str(w.cget("style")) == "Heading.TLabel"
+    ]
+    assert headings.count("Relations (cont.)") == len(groups["Relations"]) - 1
+    assert [h for h in headings if not h.endswith("(cont.)")] == list(groups)
+
+
+def test_edit_ungrouped_stats_fit_one_column_without_temp_legend(env, make_app, monkeypatch):
+    dialog = open_long_editor(env, make_app, monkeypatch, "bloodmoney", 1080)
+    assert len({box.master for box in spinboxes(dialog)}) == 1
+    assert not any(
+        "temp:" in w.cget("text") for w in descendants(dialog.top) if isinstance(w, ttk.Label)
+    )
+
+
+def test_edit_wheel_and_scrollbar_scroll_without_changing_stats(env, make_app, monkeypatch):
     dialog = open_long_editor(env, make_app, monkeypatch, "lordsofinfinity", 720)
+    dialog.top.geometry("640x350")
+    dialog.top.update()
+    assert dialog.canvas.yview()[1] < 1 and dialog.canvas.xview()[1] < 1
     first = spinboxes(dialog)[0]
     first.event_generate("<Button-5>")
     dialog.top.update()
@@ -1513,7 +1551,85 @@ def test_wheel_and_scrollbar_scroll_without_changing_stats(env, make_app, monkey
     bar.tk.call(bar.cget("command"), "moveto", 1)
     dialog.top.update()
     assert dialog.canvas.yview()[1] == 1
+    last = spinboxes(dialog)[-1]
+    focus_widget(last)
+    assert dialog.canvas.xview()[0] > 0
+    assert_in_view(dialog.canvas, last)
     assert dialog.changed_values() == {}
+    last.set("10")
+    dialog.top.update()
+    dialog.canvas.xview_moveto(1)
+    dialog.top.update()
+    (note,) = last.master.grid_slaves(row=last.grid_info()["row"], column=2)
+    assert note.cget("text") == "was 0"
+    assert_in_view(dialog.canvas, note)
+
+
+def test_edit_shows_original_value_count_range_and_reset(env, make_app):
+    dialog = open_mapped_editor(make_app, env.game, create_backup(env.game, root=env.root))
+    box = spinboxes(dialog)[2]
+    focus_widget(box)
+    assert dialog.info.cget("text") == "Mystical: 0 to 100"
+    labels = [w for w in descendants(dialog.top) if isinstance(w, ttk.Label)]
+    assert any("temp:" in w.cget("text") for w in labels)
+    name = next(w for w in labels if w.cget("text") == "Mystical")
+    note = next(w for w in labels if w.cget("text") == "temp 41")
+    box.set("035")
+    assert dialog.change_count.cget("text") == "0 changed"
+    assert note.cget("text") == "temp 41"
+    box.set("65")
+    dialog.top.update()
+    assert note.cget("text") == "was 35"
+    assert tkfont.Font(root=dialog.top, font=name.cget("font")).actual("weight") == "bold"
+    assert dialog.change_count.cget("text") == "1 changed"
+    dialog.vars["health"].set("60")
+    assert dialog.change_count.cget("text") == "2 changed"
+    reset = next(
+        w
+        for w in descendants(dialog.footer)
+        if isinstance(w, ttk.Button) and w.cget("text") == "Reset"
+    )
+    reset.invoke()
+    assert dialog.changed_values() == {}
+    assert dialog.change_count.cget("text") == "0 changed"
+    assert box.get() == "35" and note.cget("text") == "temp 41"
+
+
+def test_edit_disabled_stat_lists_reason_without_focus(env, make_app):
+    stat = replace(env.game.stats[0], name="seen_intro", title="Intro")
+    game = replace(env.game, stats=(stat,))
+    dialog = open_mapped_editor(make_app, game, create_backup(game, root=env.root))
+    (box,) = spinboxes(dialog)
+    assert box.instate(["disabled"])
+    labels = [w.cget("text") for w in descendants(dialog.top) if isinstance(w, ttk.Label)]
+    assert "not editable" in labels
+    assert any("Intro" in text and "boolean" in text for text in labels)
+
+
+@pytest.mark.parametrize("event", ["<Control-Return>", "<Control-KP_Enter>"])
+def test_edit_ctrl_enter_saves_focused_field(env, make_app, event):
+    dialog = open_mapped_editor(make_app, env.game, create_backup(env.game, root=env.root))
+    box = spinboxes(dialog)[0]
+    focus_widget(box)
+    box.set("150")
+    box.event_generate(event)
+    dialog.app.root.update()
+    assert not dialog.top.winfo_exists()
+    assert dialog.app.selected().changes == {"forceful": ["20", "100"]}
+
+
+def test_edit_escape_asks_before_discarding_changes(env, make_app, monkeypatch):
+    dialog = open_mapped_editor(make_app, env.game, create_backup(env.game, root=env.root))
+    box = spinboxes(dialog)[0]
+    focus_widget(box)
+    box.set("70")
+    answers = iter([False, True])
+    monkeypatch.setattr(dialog, "confirm_discard", lambda: next(answers))
+    box.event_generate("<Escape>")
+    assert dialog.top.winfo_exists() and box.get() == "70"
+    box.event_generate("<Escape>")
+    assert not dialog.top.winfo_exists()
+    assert scan_backups(env.game, env.root).backups == [dialog.backup]
 
 
 @pytest.mark.parametrize(
@@ -2139,7 +2255,7 @@ def test_edit_dialog_shows_group_headings(env, app):
     source = create_backup(app.game, root=env.root, now=datetime(2026, 1, 1))
     app.refresh(select=source.id)
     dialog = app.on_edit()
-    frame = dialog.rows_frame
+    frame = spinboxes(dialog)[0].master
     labels = sorted(
         (w for w in frame.grid_slaves(column=0) if isinstance(w, ttk.Label)),
         key=lambda w: int(w.grid_info()["row"]),
