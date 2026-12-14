@@ -7,7 +7,7 @@ Choice Saves is an unofficial tool. It has no connection to Choice of Games, whi
 What it does:
 
 - **Back up** copies the whole save folder into a new timestamped backup, with an optional label.
-- **Auto backups** are taken while the window is open and the game is running. Each time the save folder changes and then stays the same for one check (two seconds), the app backs it up with the kind **Auto**, unless a backup already holds the same files. It keeps the newest 10 auto backups per game and deletes the oldest when it makes an eleventh. Manual, pre-restore and edited backups are never deleted by the app.
+- **Auto backups** are taken while the window is open and the game is running. Each time the save folder changes and then stays the same for one check (two seconds), the app backs it up with the kind **Auto**. When it sees the game quit, it backs up the folder at once, because the game can no longer write. It skips both when a backup already holds the same files. It keeps the newest 10 auto backups per game and deletes the oldest when it makes an eleventh. Manual, pre-restore and edited backups are never deleted by the app.
 - **Live** shows **Yes** for every backup whose recorded file names and SHA-256 hashes match the current save folder. The list checks again every two seconds.
 - **Rename…** changes only the selected backup’s label. Leave it blank to clear it.
 - **Restore** makes the save folder match a backup exactly. It is blocked while the game is running. Tick **Back up current saves first** to take a "pre-restore" backup of the current saves before it; an empty save folder has nothing to keep, so the restore then goes ahead without one. The box is off each time the app starts.
@@ -78,7 +78,7 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 - **Steam Cloud:** with Steam running and Steam Cloud off for the game, Steam notices the restored files ("SHA mismatch with cache - setting local changes") and keeps them.
   - Restores have not been tested with Cloud on. Turn Cloud off for the game before you restore (Steam → the game's Properties → General).
   - If you turn Cloud on again, Steam will do a full sync and may ask which copy to keep. Choose the local copy to keep your restored saves.
-- **Auto backups:** in a check with Lords of Infinity on 2026-12-14, each page turn gave one auto backup 2 to 4 seconds later, and restoring one reopened the game on that page. A page turned in the last few seconds before you quit the game gets no auto backup, so tick **Back up current saves first** when you restore after a quick quit.
+- **Auto backups:** in a check with Lords of Infinity on 2026-12-14, each page turn gave one auto backup 2 to 4 seconds later, and restoring one reopened the game on that page. In that check, a page turned two seconds before quitting got no auto backup. The app now also takes one when it sees the game quit.
 - **Lords of Infinity checkpoints:** at each chapter checkpoint the game keeps its own copy of every stat (`swealth` for `wealth`, and so on). It loads those copies on "Restart the previous chapter" and on "Restart from the last checkpoint" after a bad ending, so an edit made after the last checkpoint is lost then. The edit stays once you pass the next checkpoint with "Save and continue to the next chapter".
 
 ## Stats report

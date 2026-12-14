@@ -275,21 +275,22 @@ class App:
         self._live_matches = matches
 
     def _poll(self) -> None:
+        was_running = self.game_state == "running"
         self.check_running()
         running = self.game_state == "running"
-        files = self._read_save_folder() if running or self.backups else None
+        game_quit = was_running and self.game_state == "stopped"
+        files = self._read_save_folder() if running or game_quit or self.backups else None
         self._update_live_matches(files)
-        if running:
+        previous, self._auto_previous = self._auto_previous, files if running else None
+        # The game has finished writing once the folder reads the same at two polls in a
+        # row, or as soon as it has quit.
+        if (running and files == previous) or game_quit:
             self._auto_backup(files)
-        else:
-            self._auto_previous = None
         self._poll_id = self.root.after(POLL_MS, self._poll)
 
     def _auto_backup(self, files: Files | None) -> None:
-        """Back up the save folder once it is the same as at the last poll, so the game
-        has finished writing, and no backup holds it."""
-        previous, self._auto_previous = self._auto_previous, files
-        if not files or files != previous or self._live_matches:
+        """Back up the live save files unless a backup already holds them."""
+        if not files or self._live_matches:
             return
         try:
             new, deleted = create_auto_backup(self.game, files, root=self.backup_root)

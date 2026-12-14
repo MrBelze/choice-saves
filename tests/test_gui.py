@@ -224,6 +224,54 @@ def test_no_auto_backup_while_stopped_or_still_changing(env, app, clock):
     assert only.chapter == "5"
 
 
+def stop_game(app):
+    shutil.rmtree(app.proc / "99")
+
+
+def test_auto_backup_when_game_quits_before_files_settle(env, app, clock):
+    manual = create_backup(env.game, root=env.root, now=datetime(2025, 1, 1))
+    start_game(env, app)
+    app.refresh()
+    poll_once(app)
+    poll_once(app)
+    play_page(env, 7)
+    stop_game(app)  # before the next poll can see the files settle
+    poll_once(app)
+    assert "is not running" in app.running_label.cget("text")
+    (auto,) = [b for b in scan_backups(env.game, env.root).backups if b.kind == "auto"]
+    assert auto.chapter == "7"
+    assert app.tree.set(auto.id, "live") == "Yes"
+    assert "Created auto backup" in app.status.cget("text")
+    poll_once(app)
+    assert [b.id for b in scan_backups(env.game, env.root).backups] == [auto.id, manual.id]
+
+
+@pytest.mark.parametrize("held_by", ["auto", "manual"])
+def test_no_auto_backup_when_game_quits_with_files_a_backup_holds(env, app, clock, held_by):
+    start_game(env, app)
+    play_page(env, 3)
+    if held_by == "manual":
+        create_backup(env.game, root=env.root, now=datetime(2025, 1, 1))
+        app.refresh()
+    poll_once(app)
+    poll_once(app)
+    before = scan_backups(env.game, env.root).backups
+    assert [b.kind for b in before] == [held_by]
+    stop_game(app)
+    poll_once(app)
+    assert scan_backups(env.game, env.root).backups == before
+
+
+def test_no_auto_backup_when_running_check_fails(env, app, clock):
+    start_game(env, app)
+    poll_once(app)
+    play_page(env, 3)
+    env.exe.unlink()  # the running check now fails, so the game may still be writing
+    poll_once(app)
+    assert app.game_state == "unknown"
+    assert auto_ids(env) == []
+
+
 def test_auto_backup_failure_shows_in_status(env, app, monkeypatch):
     def full(*args, **kwargs):
         raise OSError("disk full")

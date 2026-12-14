@@ -206,8 +206,8 @@ House style:
 * milestone: M24
 * recommended_model: Claude Code / Opus
 * depends_on: [T71]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: A page turned less than about 4 seconds before the game quits gets no auto backup, so a restore without a pre-restore backup loses that page.
