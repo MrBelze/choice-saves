@@ -240,8 +240,8 @@ House style:
 * milestone: M29
 * recommended_model: Claude Code / Opus
 * depends_on: [T89, T90, T91, T92, T93, T94, T95]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: M29's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
@@ -468,6 +468,24 @@ House style:
 * reason: Adding a game means finding its name, save folder and file prefix by hand, and `--draft` prints only the `stats` list; the `*PSstate` file in each Steam `remote/` folder and its `choice_title` give all three.
 * revisit_after: The user adds another game.
 * notes: carried from v1.2; earlier notes at v1.2-archive. The five supported games' saves all hold `choice_title`, and https://github.com/yasirkula/UnityChoiceOfGamesSaveManager finds games this way at each start.
+
+### D16 — One table for backup actions
+* status: deferred
+* reason: Each backup action is wired separately as a panel button, a shortcut and a row menu item, and the menu copies only Restore's and Keep's enabled state, by button caption, so a new action can show enabled in the menu when it is not.
+* revisit_after: T86 adds Current page… as a button, Ctrl+P and a row menu item.
+* notes: Found by the T96 review; see docs/evidence/T96-review-m29.md (/simplify finding 19).
+
+### D17 — Dialog helper without a backup
+* status: deferred
+* reason: `BackupDialog` needs a Backup and picks its focused button by the caption Delete, so the spoiler warning cannot use it, although docs/planning/gui-redesign.md (Tkinter notes) gives Restore, Delete and the spoiler warning one dialog helper.
+* revisit_after: T86 builds the spoiler warning.
+* notes: Found by the T96 review; see docs/evidence/T96-review-m29.md (/simplify finding 21).
+
+### D18 — Stale list while a label draft's backup is unreadable
+* status: deferred
+* reason: When a scan reads some backups but not the one whose label the user is still typing, `App.refresh` keeps the old list to save the draft, so new auto backups, counts and Live marks wait until the draft is saved or undone.
+* revisit_after: A user reports a list that stopped updating, or T81 changes how the window refreshes.
+* notes: Found by the T96 review; see docs/evidence/T96-review-m29.md (/code-review finding 5).
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
