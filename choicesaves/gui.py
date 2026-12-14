@@ -279,6 +279,8 @@ class App:
         self._live_matches = matches
 
     def _poll(self) -> None:
+        # Schedule the next poll even after an error, so auto backups do not stop.
+        self._poll_id = self.root.after(POLL_MS, self._poll)
         was_running = self.game_state == "running"
         self.check_running()
         running = self.game_state == "running"
@@ -292,7 +294,6 @@ class App:
         settled = (running and files == previous) or game_quit
         if settled and files and files != self._auto_done:
             self._auto_backup(files)
-        self._poll_id = self.root.after(POLL_MS, self._poll)
 
     def _auto_backup(self, files: Files) -> None:
         """Back up the live save files unless a backup already holds them. After a

@@ -321,6 +321,16 @@ def test_deleted_auto_backup_is_not_made_again_for_the_same_files(env, app, cloc
     assert (second.kind, second.chapter) == ("auto", "2")
 
 
+def test_poll_error_does_not_stop_polling(env, app, monkeypatch):
+    def broken():
+        raise PermissionError("cannot list /proc")
+
+    monkeypatch.setattr(app, "check_running", broken)
+    with pytest.raises(PermissionError):
+        poll_once(app)
+    assert app._poll_id in app.root.tk.splitlist(app.root.tk.call("after", "info"))
+
+
 def test_auto_backup_failure_shows_in_status(env, app, monkeypatch):
     def full(*args, **kwargs):
         raise OSError("disk full")
