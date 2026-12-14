@@ -73,7 +73,7 @@ House style:
 
 ### M27 — Current page view
 * outcome: The user can open, after a spoiler warning, a window that shows the code of the page a save is on with the save's values.
-* task_ids: [T84, T85, T86, T87]
+* task_ids: [T84, T85, T102, T103, T86, T87]
 * notes: none
 
 ### M28 — Release v1.3
@@ -332,7 +332,7 @@ House style:
 * deliverable: Auto backups for every configured game whose save folder exists, whichever game the window shows, each game's new-backup count and failure flag in the sidebar, and README text without the advice to wait before switching games.
 * done_when: In a GUI test with two fake games, switching away from a running game still gives it its settled and quit auto backups.
 * verify: `python3 -m pytest -q tests/test_backups.py tests/test_gui.py -k auto`, including a game that quits while the window shows the other.
-* notes: From D15 at v1.2-archive; see docs/evidence/T72-review-m24.md and docs/planning/gui-redesign.md (Games sidebar). Each game needs its own running, settle and quit-backup state, which the window now keeps for one game.
+* notes: From D15 at v1.2-archive; each game needs its own running, settle and quit-backup state, which the window now keeps for one game (docs/evidence/T72-review-m24.md, docs/planning/gui-redesign.md Games sidebar). If this reworks `App.refresh`, check whether D18 still applies and mark it done if not.
 
 ### T82 — In-game check: auto backups for another game
 * milestone: M26
@@ -390,10 +390,38 @@ House style:
 * verify: The evidence file gives each save's scene and line and whether the game's page matched.
 * notes: Steam Cloud stays off, as in T66, so each restored save is the one the game loads.
 
+### T102 — One table for backup actions
+* milestone: M27
+* recommended_model: OpenAI Codex / medium effort
+* depends_on: [T83]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: Each backup action is wired separately as a panel button, a shortcut and a row menu item, so the Current page… action from T86 could show enabled in the menu while its button is disabled (D16).
+* deliverable: Backup actions each defined once, with the panel button, shortcut and row menu item taking their caption, key and enabled state from that definition, no visible change, and D16 marked done.
+* done_when: In a GUI test, each row menu item has its panel button's enabled state for an auto and a kept backup, with the game stopped and running.
+* verify: `python3 -m pytest -q tests/test_gui.py -k "key or menu"`
+* notes: See docs/evidence/T96-review-m29.md (/simplify findings 19 and 22). The table also replaces `BackupMenu`'s F2 label action and its call to the private `App._update_panel`.
+
+### T103 — Dialog helper without a backup
+* milestone: M27
+* recommended_model: OpenAI Codex / medium effort
+* depends_on: [T83]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: `BackupDialog` needs a Backup and picks its focused button by the caption Delete, so the spoiler warning from T86 cannot share it with Restore and Delete (D17).
+* deliverable: A confirmation dialog helper that takes its text, buttons and focused button from the caller and needs no Backup, used by Restore and Delete with no visible change, and D17 marked done.
+* done_when: In a GUI test, the helper opens without a Backup, focuses the button the caller names and returns the button pressed.
+* verify: `python3 -m pytest -q tests/test_gui.py -k dialog`, with the Restore and Delete dialog tests unchanged.
+* notes: See docs/evidence/T96-review-m29.md (/simplify finding 21). docs/planning/gui-redesign.md (Tkinter notes) gives Restore, Delete and the spoiler warning one dialog helper.
+
 ### T86 — Current page window
 * milestone: M27
 * recommended_model: OpenAI Codex / high effort
-* depends_on: [T85]
+* depends_on: [T85, T102, T103]
 * status: pending
 * completed_on: none
 * blocked_reason: none
@@ -402,12 +430,12 @@ House style:
 * deliverable: A window on T97's text viewer that shows the selected backup's current page and values after a spoiler warning, and a README section about it.
 * done_when: In a GUI test, the page window opens only after the spoiler warning is accepted and then shows the test save's page.
 * verify: `python3 -m pytest -q tests/test_gui.py -k page`
-* notes: Layout, warning text and the opt-out until the app closes are in docs/planning/gui-redesign.md (Current page window).
+* notes: Current page… is a T102 action and the spoiler warning uses T103's helper. Layout, warning text and the opt-out until the app closes are in docs/planning/gui-redesign.md (Current page window).
 
 ### T87 — Review M27 changes
 * milestone: M27
 * recommended_model: Claude Code / Opus
-* depends_on: [T84, T85, T86]
+* depends_on: [T84, T85, T102, T103, T86]
 * status: pending
 * completed_on: none
 * blocked_reason: none
@@ -473,13 +501,13 @@ House style:
 * status: deferred
 * reason: Each backup action is wired separately as a panel button, a shortcut and a row menu item, and the menu copies only Restore's and Keep's enabled state, by button caption, so a new action can show enabled in the menu when it is not.
 * revisit_after: T86 adds Current page… as a button, Ctrl+P and a row menu item.
-* notes: Found by the T96 review; see docs/evidence/T96-review-m29.md (/simplify finding 19).
+* notes: Planned as T102. Found by the T96 review; see docs/evidence/T96-review-m29.md (/simplify finding 19).
 
 ### D17 — Dialog helper without a backup
 * status: deferred
 * reason: `BackupDialog` needs a Backup and picks its focused button by the caption Delete, so the spoiler warning cannot use it, although docs/planning/gui-redesign.md (Tkinter notes) gives Restore, Delete and the spoiler warning one dialog helper.
 * revisit_after: T86 builds the spoiler warning.
-* notes: Found by the T96 review; see docs/evidence/T96-review-m29.md (/simplify finding 21).
+* notes: Planned as T103. Found by the T96 review; see docs/evidence/T96-review-m29.md (/simplify finding 21).
 
 ### D18 — Stale list while a label draft's backup is unreadable
 * status: deferred
@@ -496,6 +524,7 @@ House style:
 * M26 and M27 come after M30 so their window changes build on the redesign: T81 fills in the sidebar's per-game news, and T86 uses T97's text viewer.
 * Each milestone runs on its own branch from `main`, so each milestone's first task depends on the previous milestone's review; M25 has none, so T89 depends on T80.
 * T85 checks T84's reader in a real game before T86 builds the window on it.
+* T102 and T103 reshape the backup actions and dialogs before T86 adds Current page… and the spoiler warning; they need only T83, so they can run while T85 waits for the user.
 
 ## DOC_GAPS
 * 2026-12-04: closed entries recorded up to 2026-12-04 are in docs/planning/DOC_GAPS_ARCHIVE.md
