@@ -76,8 +76,8 @@ House style:
 * milestone: M25
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [none]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: Proposals from three models can only be compared if every model gets the same description of the app and the same questions.
@@ -111,7 +111,7 @@ House style:
 * goal: The three proposals overlap and conflict, so the code needs one agreed design to build.
 * deliverable: docs/planning/gui-redesign.md comparing the proposals and giving the chosen or merged design, including what each current control becomes.
 * done_when: The user approves the design in docs/planning/gui-redesign.md.
-* verify: The design keeps every current action (back up, restore, edit stats, keep, rename, delete, stats report, open save folder) or says why one goes.
+* verify: The design keeps every current action (back up, restore, edit stats, keep, rename, delete, stats report, open save file) or says why one goes.
 * notes: none
 
 ### T80 — Plan the redesign tasks
