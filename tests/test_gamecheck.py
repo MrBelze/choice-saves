@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from choicesaves.gamecheck import GameCheckError, game_pids, is_running
+from choicesaves.gamecheck import GameCheckError, game_pids, is_running, running_executables
 
 
 @pytest.fixture
@@ -57,6 +57,17 @@ def test_missing_executable_is_an_error(env, proc):
     root, _ = proc
     with pytest.raises(GameCheckError, match="not found"):
         is_running(env.exe.parent / "nope", root)
+
+
+def test_running_executables_checks_each_game_in_one_scan(env, proc, tmp_path):
+    root, pid = proc
+    stopped = tmp_path / "bin/stopped"
+    stopped.write_bytes(b"stopped")
+    missing = tmp_path / "bin/missing"
+    pid(1240, env.exe)
+    running, errors = running_executables([env.exe, stopped, missing], root)
+    assert running == {env.exe}
+    assert list(errors) == [missing] and "not found" in str(errors[missing])
 
 
 def test_real_proc_finds_this_python():

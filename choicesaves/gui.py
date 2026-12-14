@@ -8,7 +8,6 @@ import sys
 import tkinter as tk
 import tkinter.font as tkfont
 import traceback
-from dataclasses import replace
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Thread
@@ -37,13 +36,19 @@ from .config import ConfigError, GameConfig, installed_games, load_games
 from .dialogs import BackupDialog, restore_advice
 from .edit_dialog import EditDialog
 from .editor import EditError, load_for_edit
-from .gamecheck import PROC, GameCheckError, is_running
-from .gui_common import auto_remaining, chapter_description
+from .gamecheck import PROC, running_executables
+from .gui_common import auto_remaining, chapter_description, reveal, scroll_canvas
 from .restore import RestoreError, restore
 from .shortcuts import BackupMenu, bind_shortcuts
 
 POLL_MS = 2000
 STATS_POLL_MS = 50
+# Which backups each list filter shows. Kept is every backup the app never prunes.
+FILTERS = {
+    "All": lambda b: True,
+    "Kept": lambda b: b.kind != "auto",
+    "Auto": lambda b: b.kind == "auto",
+}
 
 
 def _build_stats(inputs: statcli.Inputs, results: SimpleQueue[tuple[bool, str]]) -> None:
@@ -81,6 +86,7 @@ class App:
         self.last_game_file = last_game_file or prefs.last_game_path()
         self.backups: dict[str, Backup] = {}
         self.game_state = "unknown"  # running / stopped / unknown
+        self.restore_block_reason = ""  # why Restore is blocked, empty when the game is stopped
         self._live_matches: set[str] = set()
         self._label_backup: Backup | None = None
         self._auto_previous: Files | None = None  # save folder at the last poll while running
@@ -152,7 +158,7 @@ class App:
         ttk.Label(filters, text="Show").pack(side="left", padx=(0, 6))
         self.filter_var = tk.StringVar(value="All")
         self.filter_buttons = {}
-        for kind in ("All", "Kept", "Auto"):
+        for kind in FILTERS:
             button = ttk.Radiobutton(
                 filters,
                 variable=self.filter_var,
@@ -216,13 +222,7 @@ class App:
             row=0, column=0, sticky="w", padx=8, pady=10
         )
         # Extra game configs or larger system fonts can exceed the available height.
-        canvas = self.sidebar_canvas = tk.Canvas(
-            panel,
-            width=190,
-            height=1,
-            highlightthickness=0,
-            background=ttk.Style().lookup("TFrame", "background"),
-        )
+        canvas = self.sidebar_canvas = scroll_canvas(panel, width=190)
         canvas.grid(row=1, column=0, sticky="ns")
         canvas.bind("<Map>", lambda e: canvas.after_idle(self._reveal_game, self._selected_index))
         scroll = ttk.Scrollbar(panel, orient="vertical", command=canvas.yview)
@@ -263,16 +263,9 @@ class App:
             self.game_statuses.append(status)
 
     def _reveal_game(self, index: int) -> None:
-        canvas = self.sidebar_canvas
-        button = self.game_buttons[index]
-        status = self.game_statuses[index]
-        top = button.winfo_y()
+        button, status = self.game_buttons[index], self.game_statuses[index]
         bottom = status.winfo_y() + status.winfo_height()
-        height = button.master.winfo_height()
-        if top < canvas.canvasy(0):
-            canvas.yview_moveto(top / height)
-        elif bottom > canvas.canvasy(canvas.winfo_height()):
-            canvas.yview_moveto((bottom - canvas.winfo_height()) / height)
+        reveal(self.sidebar_canvas, button.winfo_y(), bottom, button.master.winfo_height())
 
     def _move_game(self, index: int) -> str:
         if 0 <= index < len(self.games):
@@ -336,11 +329,7 @@ class App:
         self.game_index.set(index)
         self.root.title(f"Choice Saves – {self.game.name}")
         self.game_title.configure(text=self.game.name)
-        folder = self.game.save_dir
-        home = Path.home()
-        if folder.is_relative_to(home):
-            folder = Path("~") / folder.relative_to(home)
-        self.folder_path.set(str(folder))
+        self.folder_path.set(statcli.short(self.game.save_dir))
         self.folder_entry.xview_moveto(0)
         self._auto_previous = self._auto_done = None
         self._game_ran = False
@@ -383,26 +372,20 @@ class App:
         else:
             self.log.success(self.game, "scan", "Backup folders can be read again.")
         self.backups = backups
-        files = self._read_save_folder() if backups else None
-        self._live_matches = matching_backup_ids(files, backups.values()) if files else set()
-        auto = sum(b.kind == "auto" for b in backups.values())
-        counts = {"All": len(backups), "Kept": len(backups) - auto, "Auto": auto}
-        for kind, count in counts.items():
+        self._live_matches = self._live_ids(self._read_save_folder() if backups else None)
+        for kind, shows in FILTERS.items():
+            count = sum(map(shows, backups.values()))
             self.filter_buttons[kind].configure(text=f"{kind} {count}")
         self._show_backups(select)
 
     def _show_backups(self, select: str | None = None) -> None:
         # Only the view is filtered. Live detection and auto backups need the entire set.
-        kind = self.filter_var.get()
-        visible = list(self.backups.values())
-        if kind != "All":
-            want_auto = kind == "Auto"
-            filtered = [b for b in visible if (b.kind == "auto") == want_auto]
-            if select in self.backups and self.backups[select] not in filtered:
-                # Back up now, Keep and Edit stats must reveal their result.
-                self.filter_var.set("All")
-            else:
-                visible = filtered
+        shows = FILTERS[self.filter_var.get()]
+        if select in self.backups and not shows(self.backups[select]):
+            # Back up now, Keep and Edit stats must reveal their result.
+            self.filter_var.set("All")
+            shows = FILTERS["All"]
+        visible = [b for b in self.backups.values() if shows(b)]
         self.tree.show_backups(visible, self._live_matches, select)
         self._update_panel()
 
@@ -422,22 +405,24 @@ class App:
             self.log.write(self.game, "No live backup found.")
 
     def check_running(self) -> None:
+        executables = [game.executable for game in self.games]
+        try:
+            running, errors = running_executables(executables, self.proc_root)
+        except OSError as e:
+            running, errors = set(), dict.fromkeys(executables, e)
         for i, game in enumerate(self.games):
-            try:
-                running = is_running(game.executable, self.proc_root)
-            except (GameCheckError, OSError) as e:
+            error = errors.get(game.executable)
+            if error is not None:
                 state, text, color = "unknown", "⚠ Cannot tell if running", "firebrick"
-                reason = f"cannot tell whether {game.name} is running: {e}"
-                self.log.problem(
-                    game, "running", f"Cannot tell whether {game.name} is running: {e}"
-                )
+                reason = f"cannot tell whether {game.name} is running: {error}"
+                self.log.problem(game, "running", reason[0].upper() + reason[1:])
             else:
                 self.log.success(game, "running", "Running checks work again.")
-                if running:
+                if game.executable in running:
                     state, text, color = "running", "● Running", "darkgreen"
+                    reason = f"{game.name} is running. Quit the game to restore."
                 else:
-                    state, text, color = "stopped", "Not running", "gray35"
-                reason = f"{game.name} is running. Quit the game to restore." if running else ""
+                    state, text, color, reason = "stopped", "Not running", "gray35", ""
             self.game_statuses[i].configure(text=text, foreground=color)
             if i == self._selected_index:
                 self.game_state = state
@@ -455,8 +440,11 @@ class App:
         self.log.success(self.game, "saves", "The save folder can be read again.")
         return files
 
+    def _live_ids(self, files: Files | None) -> set[str]:
+        return matching_backup_ids(files, self.backups.values()) if files else set()
+
     def _update_live_matches(self, files: Files | None) -> None:
-        matches = set() if files is None else matching_backup_ids(files, self.backups.values())
+        matches = self._live_ids(files)
         for backup_id in matches ^ self._live_matches:
             if self.tree.exists(backup_id):
                 self.tree.mark_live(self.backups[backup_id], backup_id in matches)
@@ -578,16 +566,16 @@ class App:
             self._reset_label()
             return True
         try:
-            rename_backup(self.game, backup, label, root=self.backup_root)
+            renamed = rename_backup(self.game, backup, label, root=self.backup_root)
         except (BackupError, OSError) as e:
             self._reset_label()
             self.refresh()
             self._action_error("Rename failed", str(e))
             return False
         # Update the row in place so a pending click keeps its selection and focus.
-        self._label_backup = self.backups[backup.id] = replace(backup, label=label)
-        self.tree.set(backup.id, "label", label)
-        self.label_var.set(label)
+        self._label_backup = self.backups[backup.id] = renamed
+        self.tree.set(backup.id, "label", renamed.label)
+        self.label_var.set(renamed.label)
         self.log.write(self.game, f"Updated label for backup {backup.when}.")
         return True
 

@@ -41,19 +41,9 @@ class BackupList(ttk.Treeview):
         self.delete(*previous)
         self._today = date.today()
         for b in backups:
-            self.insert(
-                "",
-                "end",
-                iid=b.id,
-                values=(
-                    date_text(b, self._today),
-                    b.label,
-                    chapter_text(b),
-                    b.kind.capitalize(),
-                    "",
-                ),
-            )
-            self.mark_live(b, b.id in live)
+            tags, live_text = _live_style(b, b.id in live)
+            values = (date_text(b, self._today), b.label, chapter_text(b), b.kind.capitalize())
+            self.insert("", "end", iid=b.id, values=(*values, live_text), tags=tags)
         if anchor and self.exists(anchor):
             self.yview_moveto(self.index(anchor) / len(backups))
         else:
@@ -66,11 +56,9 @@ class BackupList(ttk.Treeview):
                 self.see(target)
 
     def mark_live(self, backup: Backup, live: bool) -> None:
-        tags = ["auto"] if backup.kind == "auto" else []
-        if live:
-            tags.append("live")
+        tags, live_text = _live_style(backup, live)
         self.item(backup.id, tags=tags)
-        self.set(backup.id, "live", "Live" if live else "")
+        self.set(backup.id, "live", live_text)
 
     def update_dates(self, backups: dict[str, Backup]) -> None:
         today = date.today()
@@ -78,3 +66,11 @@ class BackupList(ttk.Treeview):
             self._today = today
             for key in self.get_children():
                 self.set(key, "date", date_text(backups[key], today))
+
+
+def _live_style(backup: Backup, live: bool) -> tuple[list[str], str]:
+    """The row's tags and Live column text."""
+    tags = ["auto"] if backup.kind == "auto" else []
+    if live:
+        tags.append("live")
+    return tags, "Live" if live else ""

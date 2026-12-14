@@ -92,8 +92,9 @@ def env(tmp_path, fake_home) -> Env:
     )
 
 
-def page(n: int) -> dict[str, tuple[bytes, int]]:
-    """The save files the test game writes after a choice on page n: only its state save."""
+def page(n: int | str) -> dict[str, tuple[bytes, int]]:
+    """The save files the test game writes after a choice on page n, a number or a scene
+    name stored as its chapter: only its state save."""
     text = f'PStestgamePSstate\n{{"stats":{{"chapter":"{n}"}}}}'
     return {STATE: (text.encode(), 0o664)}
 

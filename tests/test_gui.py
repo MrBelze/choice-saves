@@ -61,10 +61,11 @@ def make_app(env, tmp_path, last_game_file):
         return a
 
     yield make
-    for a in made:
-        if a._poll_id:
-            root.after_cancel(a._poll_id)
-    root.destroy()
+    if root.tk.call("info", "commands", "."):  # a test may have closed the window
+        for a in made:
+            if a._poll_id:
+                root.after_cancel(a._poll_id)
+        root.destroy()
 
 
 @pytest.fixture
@@ -94,6 +95,10 @@ def rows(app):
     return [app.tree.item(i, "values") for i in app.tree.get_children()]
 
 
+def toplevels(app):
+    return [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
+
+
 @pytest.mark.parametrize(
     ("raw", "shown"),
     [
@@ -116,15 +121,11 @@ def test_chapter_numbers_and_scene_names(env, raw, shown):
 
 
 def test_chapter_display_in_list_and_panel_leaves_raw_metadata_alone(env, app):
-    from choicesaves.savefile import StateSave
-
-    name = env.game.main_file
     for scene, display, description in (
         ("chaptereleven", "11", "Chapter 11"),
         ("estate_management", "estate_management", "estate_management"),
     ):
-        save = StateSave(name.encode(), {"stats": {"chapter": scene}})
-        b = create_backup(env.game, root=env.root, files={name: (save.to_bytes(), 0o600)})
+        b = create_backup(env.game, root=env.root, files=page(scene))
         app.refresh(select=b.id)
         assert app.tree.set(b.id, "chapter") == display
         assert f" · {description} · " in app.backup_info.cget("text")
@@ -668,23 +669,19 @@ def test_log_repeated_backup_scan_error_then_recovery(env, app, monkeypatch):
     assert app.calls == []
 
 
-def test_log_running_failures_and_recoveries_are_per_game(make_app, two_games, monkeypatch):
+def test_log_running_failures_and_recoveries_are_per_game(make_app, two_games, tmp_path):
     app = make_app(two_games)
-    failing = {game.executable for game in two_games}
-
-    def check(executable, proc_root):
-        if executable in failing:
-            raise OSError("cannot read process list")
-        return False
-
-    monkeypatch.setattr(gui, "is_running", check)
+    moved = {game.executable: tmp_path / game.executable.name for game in two_games}
+    for executable, away in moved.items():
+        executable.rename(away)
     poll_once(app)
     poll_once(app)
     lines = log_text(app).splitlines()
     for game in two_games:
         assert sum(game.name in line and "Error:" in line for line in lines) == 1
 
-    failing.remove(two_games[1].executable)
+    restored = two_games[1].executable
+    moved[restored].rename(restored)
     poll_once(app)
     poll_once(app)
     (recovery,) = log_text(app).splitlines()[len(lines) :]
@@ -812,7 +809,7 @@ def test_key_keep_and_stats_do_not_apply_entry_shortcuts_to_the_label(env, app):
     gc.collect()
     app.label_entry.event_generate("<Control-t>")
     wait_for_stats(app)
-    assert len(stats_windows(app)) == 1
+    assert len(toplevels(app)) == 1
     assert app.label_entry.get() == "second draft"  # No Tk transpose.
 
 
@@ -822,7 +819,7 @@ def test_key_edit_stats_and_child_window_shortcut_isolation(env, app):
     focus_widget(app.tree)
     app.tree.event_generate("<Control-e>")
     app.root.update()
-    (editor,) = [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
+    (editor,) = toplevels(app)
     assert "Edit stats" in editor.title()
     field = next(w for w in descendants(editor) if isinstance(w, ttk.Spinbox))
     focus_widget(field)
@@ -846,6 +843,23 @@ def test_key_game_numbers_select_only_available_games(make_app, two_games, last_
     assert last_game_file.read_text() == two_games[0].id + "\n"
 
 
+def row_point(tree, iid):
+    x, y, _, _ = tree.bbox(iid)
+    return x + 5, y + 5
+
+
+def below_rows(tree):
+    """A point in the empty space under the last row."""
+    return 10, tree.winfo_height() - 6
+
+
+def capture_popup(menu, monkeypatch, record):
+    """Replace the menu's popup with a list of record() at each opening."""
+    opened = []
+    monkeypatch.setattr(menu, "tk_popup", lambda *args: opened.append(record()))
+    return opened
+
+
 def double_click(tree, x, y):
     # Tk rejects Double in event_generate, so send two clicks at the same spot.
     for stamp in (1000, 1100):
@@ -859,10 +873,9 @@ def test_key_double_click_restores_only_the_clicked_row(env, app):
     app.refresh(select=first.id)
     app.answers["restore"] = None
     focus_widget(app.tree)
-    double_click(app.tree, 10, app.tree.winfo_height() - 6)
+    double_click(app.tree, *below_rows(app.tree))
     assert app.calls == []
-    x, y, _, _ = app.tree.bbox(second.id)
-    double_click(app.tree, x + 5, y + 5)
+    double_click(app.tree, *row_point(app.tree, second.id))
     assert [call[:2] for call in app.calls] == [("restore", second)]
 
 
@@ -874,8 +887,7 @@ def test_key_restore_blocked_for_running_game_logs_each_attempt(env, app):
     focus_widget(app.tree)
     app.tree.event_generate("<Return>")
     app.tree.event_generate("<Control-r>")
-    x, y, _, _ = app.tree.bbox(target.id)
-    double_click(app.tree, x + 5, y + 5)
+    double_click(app.tree, *row_point(app.tree, target.id))
     assert app.calls == []
     assert log_text(app).count("Restore blocked:") == 3
 
@@ -886,12 +898,12 @@ def test_row_menu_selects_clicked_backup_and_shows_shortcuts(env, app, monkeypat
     app.refresh(select=first.id)
     focus_widget(app.tree)
     menu = app.row_menu
-    opened = []
-    monkeypatch.setattr(menu, "tk_popup", lambda *args: opened.append(app.selected()))
-    app.tree.event_generate("<Button-3>", x=10, y=app.tree.winfo_height() - 6)
+    opened = capture_popup(menu, monkeypatch, app.selected)
+    x, y = below_rows(app.tree)
+    app.tree.event_generate("<Button-3>", x=x, y=y)
     assert opened == []
-    x, y, _, _ = app.tree.bbox(second.id)
-    app.tree.event_generate("<Button-3>", x=x + 5, y=y + 5)
+    x, y = row_point(app.tree, second.id)
+    app.tree.event_generate("<Button-3>", x=x, y=y)
     assert opened == [second]
     for label, key in (
         ("Restore…", "Ctrl+R"),
@@ -917,8 +929,7 @@ def test_row_menu_keyboard_uses_selection_and_respects_disabled_actions(
     app.refresh(select=target.id)
     app.check_running()
     focus_widget(app.tree)
-    opened = []
-    monkeypatch.setattr(app.row_menu, "tk_popup", lambda *args: opened.append(app.selected()))
+    opened = capture_popup(app.row_menu, monkeypatch, app.selected)
     app.tree.event_generate(event)
     assert opened == [target]
     assert app.row_menu.entrycget("Keep", "state") == "disabled"
@@ -938,8 +949,7 @@ def test_row_menu_key_reveals_offscreen_selection(env, app, monkeypatch):
     app.tree.yview_moveto(1)
     app.root.update()
     assert not app.tree.bbox(target)
-    opened = []
-    monkeypatch.setattr(app.row_menu, "tk_popup", lambda *args: opened.append(app.selected().id))
+    opened = capture_popup(app.row_menu, monkeypatch, lambda: app.selected().id)
     app.tree.event_generate("<Menu>")
     app.root.update()
     assert opened == [target]
@@ -974,28 +984,13 @@ def test_back_up_now_creates_unlabelled_backup_then_enter_saves_label(env, app):
     assert app.backup_info.cget("text") == ""
 
 
-def test_closing_window_saves_label_without_focus_out(env, tmp_path, last_game_file):
+def test_closing_window_saves_label_without_focus_out(env, app):
     b = create_backup(env.game, label="old", root=env.root)
-    try:
-        root = tk.Tk()
-    except tk.TclError as e:
-        pytest.skip(f"no display: {e}")
-    try:
-        app = App(
-            root,
-            [env.game],
-            backup_root=env.root,
-            proc_root=tmp_path,
-            last_game_file=last_game_file,
-        )
-        root.after_cancel(app._poll_id)
-        app.refresh(select=b.id)
-        app.label_var.set("before closing")
-        root.tk.call(root.protocol("WM_DELETE_WINDOW"))
-        assert scan_backups(env.game, env.root).backups[0].label == "before closing"
-    finally:
-        if root.tk.call("info", "commands", "."):
-            root.destroy()
+    app.refresh(select=b.id)
+    app.label_var.set("before closing")
+    app.root.tk.call(app.root.protocol("WM_DELETE_WINDOW"))
+    assert not app.root.tk.call("info", "commands", ".")
+    assert scan_backups(env.game, env.root).backups[0].label == "before closing"
 
 
 def test_label_escape_restores_saved_text_and_blank_focus_out_clears_it(env, app):
@@ -1160,7 +1155,7 @@ def test_restore_and_delete_dialogs_show_backup_and_focus_safe_choice(
     deadline = time.monotonic() + 3
 
     def respond():
-        (dialog,) = [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
+        (dialog,) = toplevels(app)
         # The dialog sets its focus before it is shown, but on X a widget in it has the
         # focus only once the window manager gives the dialog the focus. Escape goes to
         # the widget with the focus.
@@ -1604,10 +1599,6 @@ def invoke_stats(app):
     app.stats_btn.invoke()
 
 
-def stats_windows(app):
-    return [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
-
-
 def add_scenes(env):
     shutil.copytree(SCENES, env.exe.parent / "scenes")
 
@@ -1631,7 +1622,7 @@ def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, 
     invoke_stats(app)
     wait_for_stats(app)
     assert not app.calls
-    (window,) = stats_windows(app)
+    (window,) = toplevels(app)
     (text,) = [w for w in window.winfo_children() if isinstance(w, tk.Text)]
     assert text.get("1.0", "end-1c") == expected
     assert text.cget("state") == "disabled"
@@ -1669,13 +1660,13 @@ def test_stats_build_keeps_tk_responsive_and_reports_original_game(
         assert app.game.id == "other"
         assert env.game.name in log_text(app)
         assert app.stats_btn.instate(["disabled"])
-        assert not stats_windows(app)
+        assert not toplevels(app)
     finally:
         release.set()
         wait_for_stats(app)
 
     assert not app.calls
-    (window,) = stats_windows(app)
+    (window,) = toplevels(app)
     assert env.game.name in window.title()
 
 
@@ -1702,7 +1693,7 @@ def test_stats_bug_shows_its_traceback(env, app, monkeypatch, capsys):
     invoke_stats(app)
     wait_for_stats(app)
     assert not app.calls
-    (window,) = stats_windows(app)
+    (window,) = toplevels(app)
     assert env.game.name in window.title()
     (text,) = [w for w in descendants(window) if isinstance(w, tk.Text)]
     message = text.get("1.0", "end-1c")
@@ -1716,7 +1707,7 @@ def test_stats_worker_that_ends_without_a_result_frees_the_button(env, app, monk
     invoke_stats(app)
     wait_for_stats(app)
     assert not app.calls
-    (window,) = stats_windows(app)
+    (window,) = toplevels(app)
     (text,) = [w for w in descendants(window) if isinstance(w, tk.Text)]
     assert "The report stopped without a result." in text.get("1.0", "end-1c")
     assert "The report stopped without a result." in log_text(app)
@@ -1778,6 +1769,17 @@ def test_sidebar_tracks_each_game_and_switches_backups(env, make_app, two_games)
     assert app.restore_btn.instate(["disabled"])
 
 
+def test_unreadable_process_list_marks_every_game_unknown(make_app, two_games, tmp_path):
+    app = make_app(two_games)
+    app.proc.rename(tmp_path / "proc-gone")
+    poll_once(app)
+    assert app.game_state == "unknown"
+    assert [s.cget("text") for s in app.game_statuses] == ["⚠ Cannot tell if running"] * 2
+    lines = log_text(app).splitlines()
+    for game in two_games:
+        assert sum(game.name in line and "Error:" in line for line in lines) == 1
+
+
 def test_sidebar_failed_check_blocks_only_that_game(env, make_app, two_games):
     target = create_backup(env.game, root=env.root)
     other = create_backup(two_games[1], root=env.root)
@@ -1798,10 +1800,7 @@ def test_sidebar_failed_check_blocks_only_that_game(env, make_app, two_games):
 
 def test_sidebar_arrow_keys_change_game_and_remember_selection(make_app, two_games, last_game_file):
     app = make_app(two_games)
-    app.root.deiconify()
-    app.root.update()
-    app.game_buttons[0].focus_force()
-    app.root.update()
+    focus_widget(app.game_buttons[0])
     app.game_buttons[0].event_generate("<Down>")
     app.root.update()
     assert app.game == two_games[1]
@@ -1904,7 +1903,7 @@ def test_edit_dialog_shows_group_headings(env, app):
         "Health",
         "Otavia",
     ]
-    bold = str(dialog.heading_font)
-    assert [w.cget("text") for w in labels if str(w.cget("font")) == bold] == ["Body", "Mind"]
+    headings = [w.cget("text") for w in labels if str(w.cget("style")) == "Heading.TLabel"]
+    assert headings == ["Body", "Mind"]
     assert set(dialog.vars) == set(groups) | {"otavia"}
     dialog.top.destroy()

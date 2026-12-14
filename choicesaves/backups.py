@@ -16,7 +16,7 @@ import shutil
 import stat
 import tempfile
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -271,16 +271,18 @@ def scan_backups(game: GameConfig, root: Path | None = None) -> Scan:
     return Scan(backups=backups, problems=problems)
 
 
-def rename_backup(game: GameConfig, backup: Backup, label: str, root: Path | None = None) -> None:
-    """Change only the label, keeping even metadata fields we don't interpret."""
-    _update_metadata(game, backup, root, label=label.strip())
+def rename_backup(game: GameConfig, backup: Backup, label: str, root: Path | None = None) -> Backup:
+    """Change only the label, keeping even metadata fields we don't interpret. Returns
+    the backup as it is now on disk."""
+    return _update_metadata(game, backup, root, label=label.strip())
 
 
-def keep_backup(game: GameConfig, backup: Backup, root: Path | None = None) -> None:
-    """Make an auto backup manual so it no longer counts toward the auto limit."""
+def keep_backup(game: GameConfig, backup: Backup, root: Path | None = None) -> Backup:
+    """Make an auto backup manual so it no longer counts toward the auto limit. Returns
+    the backup as it is now on disk."""
     if backup.kind != "auto":
         raise BackupError("Only auto backups can be kept.")
-    _update_metadata(game, backup, root, kind="manual")
+    return _update_metadata(game, backup, root, kind="manual")
 
 
 def _own_folder(game: GameConfig, backup: Backup, root: Path | None, action: str) -> Path:
@@ -303,7 +305,7 @@ def _own_folder(game: GameConfig, backup: Backup, root: Path | None, action: str
     return path
 
 
-def _update_metadata(game: GameConfig, backup: Backup, root: Path | None, **changes: str) -> None:
+def _update_metadata(game: GameConfig, backup: Backup, root: Path | None, **changes: str) -> Backup:
     path = _own_folder(game, backup, root, "updating")
     metadata = path / META
     current, meta = _read_metadata(path)
@@ -311,6 +313,7 @@ def _update_metadata(game: GameConfig, backup: Backup, root: Path | None, **chan
         raise BackupError(f"Backup {backup.id} has changed. Check the backup and try again.")
     meta.update(changes)
     _write_metadata(path, meta, stat.S_IMODE(metadata.stat().st_mode))
+    return replace(current, **changes)
 
 
 class PruneError(BackupError):

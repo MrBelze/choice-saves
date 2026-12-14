@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import tkinter as tk
-import tkinter.font as tkfont
 from tkinter import ttk
 from typing import TYPE_CHECKING
 
 from .backups import Backup
 from .editor import EditError, EditView, create_edited_backup
-from .gui_common import chapter_description
+from .gui_common import chapter_description, reveal, scroll_canvas
 from .savefile import fmt
 
 if TYPE_CHECKING:
@@ -56,12 +55,7 @@ class EditDialog:
 
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(3, weight=1)
-        canvas = self.canvas = tk.Canvas(
-            frame,
-            height=1,
-            highlightthickness=0,
-            background=ttk.Style().lookup("TFrame", "background"),
-        )
+        canvas = self.canvas = scroll_canvas(frame)
         canvas.grid(row=3, column=0, columnspan=2, sticky="nsew")
         self.scrollbar = ttk.Scrollbar(frame, orient="vertical", command=canvas.yview)
         self.scrollbar.grid(row=3, column=2, sticky="ns")
@@ -117,14 +111,12 @@ class EditDialog:
 
     def _build_rows(self, view: EditView) -> None:
         frame = self.rows_frame
-        self.heading_font = tkfont.nametofont("TkDefaultFont").copy()
-        self.heading_font.configure(weight="bold")
         i = 0
         group = None
         for row in view.rows:
             spec = row.spec
             if spec.group is not None and spec.group != group:
-                ttk.Label(frame, text=spec.group, font=self.heading_font).grid(
+                ttk.Label(frame, text=spec.group, style="Heading.TLabel").grid(
                     row=i, column=0, columnspan=3, sticky="w", pady=(8, 2)
                 )
                 i += 1
@@ -160,15 +152,9 @@ class EditDialog:
 
     def _reveal_stat(self, event: tk.Event) -> None:
         """Keep the focused spinbox visible when tabbing through the list."""
-        canvas = self.canvas
         y = event.widget.winfo_y()
         bottom = y + event.widget.winfo_height()
-        if y < canvas.canvasy(0):
-            canvas.yview_moveto(y / self.rows_frame.winfo_reqheight())
-        elif bottom > canvas.canvasy(canvas.winfo_height()):
-            canvas.yview_moveto(
-                (bottom - canvas.winfo_height()) / self.rows_frame.winfo_reqheight()
-            )
+        reveal(self.canvas, y, bottom, self.rows_frame.winfo_reqheight())
 
     def _stat_value(self, name: str, *, saving: bool = False) -> int | None:
         """Clamp edited integers, leaving invalid text for the user to correct."""

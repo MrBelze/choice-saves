@@ -234,8 +234,9 @@ def test_metadata_change_touches_only_its_field(env, change, args, expected):
     copied = snapshot(b.files_dir)
     live = snapshot(env.save_dir)
 
-    change(env.game, b, *args, root=env.root)
+    changed = change(env.game, b, *args, root=env.root)
 
+    assert changed == backups.load_backup(b.path)
     assert json.loads(path.read_text()) == {**meta, **expected}
     assert path.stat().st_mode & 0o777 == 0o600
     assert snapshot(b.files_dir) == copied

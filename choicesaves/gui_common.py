@@ -1,7 +1,9 @@
 """Display helpers shared by Choice Saves windows."""
 
+import tkinter as tk
 from collections.abc import Iterable
 from datetime import date
+from tkinter import ttk
 
 from .backups import AUTO_KEEP, Backup
 
@@ -51,3 +53,18 @@ def auto_remaining(backup: Backup, backups: Iterable[Backup]) -> str:
     remaining = max(1, AUTO_KEEP - autos.index(backup.id))
     noun = "backup" if remaining == 1 else "backups"
     return f"{remaining} more auto {noun}"
+
+
+def scroll_canvas(parent: tk.Misc, **options: object) -> tk.Canvas:
+    """A canvas that scrolls a frame of widgets, in the theme's frame colour."""
+    background = ttk.Style().lookup("TFrame", "background")
+    return tk.Canvas(parent, height=1, highlightthickness=0, background=background, **options)
+
+
+def reveal(canvas: tk.Canvas, top: int, bottom: int, height: int) -> None:
+    """Scroll the canvas so that its content from top to bottom shows. height is the
+    height of all its content."""
+    if top < canvas.canvasy(0):
+        canvas.yview_moveto(top / height)
+    elif bottom > canvas.canvasy(canvas.winfo_height()):
+        canvas.yview_moveto((bottom - canvas.winfo_height()) / height)
