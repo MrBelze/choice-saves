@@ -58,7 +58,7 @@ House style:
 
 ### M24 — Backup list features
 * outcome: The user can undo recent choices from automatic backups and keep any of them, see which backup matches the live save, and rename a backup's label.
-* task_ids: [T73, T74, T68, T69, T70, T71, T75, T72]
+* task_ids: [T73, T74, T68, T69, T70, T71, T75, T76, T72]
 * notes: none
 
 ## TASKS
@@ -178,15 +178,15 @@ House style:
 * milestone: M24
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T70]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
-* updated_on: 2026-12-13
+* updated_on: 2026-12-14
 * goal: It is unknown whether real games write `state` and `statetemp` in a way that gives one complete automatic backup per page.
 * deliverable: docs/evidence/T71-auto-backups.md with the auto backups made while the user plays a few pages of one installed game, and the restore of one of them.
 * done_when: After a restore of the auto backup taken before the last choice, the game reopens on the page with that choice.
 * verify: The evidence file lists the auto backups made for each page played, and the window marks the restored backup as matching the live save before the game starts.
-* notes: Steam Cloud stays off for the game, as in T66, so Steam does not replace the restored files.
+* notes: Lords of Infinity gave one auto backup per page, but the page turned two seconds before the game quit got none, which T76 covers. See docs/evidence/T71-auto-backups.md.
 
 ### T75 — Keep an auto backup
 * milestone: M24
@@ -202,10 +202,24 @@ House style:
 * verify: `python3 -m pytest -q tests/test_backups.py tests/test_gui.py -k keep`
 * notes: From D14. Change `kind` from `auto` to `manual` the way `rename_backup` changes `label`, and enable Keep only for auto backups.
 
+### T76 — Auto backup the last page when the game quits
+* milestone: M24
+* recommended_model: Claude Code / Opus
+* depends_on: [T71]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: A page turned less than about 4 seconds before the game quits gets no auto backup, so a restore without a pre-restore backup loses that page.
+* deliverable: When the window sees the game stop, an `auto` backup of the save folder unless a backup already holds it, plus README text.
+* done_when: In a GUI test, a save change followed by the game stopping before the next poll adds exactly one auto backup.
+* verify: `python3 -m pytest -q tests/test_gui.py -k auto`, including a case where the game stops with files that match a backup and no auto backup is made.
+* notes: Found in T71, see docs/evidence/T71-auto-backups.md. The game cannot write once it has quit, so the folder read after it stops needs no settle wait.
+
 ### T72 — Review M24 changes
 * milestone: M24
 * recommended_model: Claude Code / Opus
-* depends_on: [T73, T74, T68, T69, T70, T71, T75]
+* depends_on: [T73, T74, T68, T69, T70, T71, T75, T76]
 * status: pending
 * completed_on: none
 * blocked_reason: none
@@ -297,6 +311,7 @@ House style:
 * Each milestone runs on its own branch from `main`, so T68 depends on T67.
 * T70 comes after T69 because it skips files that match an existing backup with T69's comparison, and T71 checks T70 in a real game before T72.
 * T75 needs only T70's auto backups, not T71's in-game check, because Keep changes only `backup.json`.
+* T76 comes after T71, whose in-game check found that the last page before the game quits gets no auto backup.
 
 ## DOC_GAPS
 * 2026-12-04: closed entries recorded up to 2026-12-04 are in docs/planning/DOC_GAPS_ARCHIVE.md
