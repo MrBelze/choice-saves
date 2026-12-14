@@ -303,6 +303,12 @@ House style:
 * revisit_after: T71 is done, or the user loses an auto backup they wanted to keep.
 * notes: Promoted to M24 (T75).
 
+### D15 — Auto backups for games the window does not show
+* status: deferred
+* reason: The window watches only the game it shows, so switching games while one runs, or just after it quits, drops that game's pending auto backup; watching every installed game would need running and settle state per game.
+* revisit_after: The user loses a page after switching games in the window, or the next version is planned.
+* notes: Found in T72; see docs/evidence/T72-review-m24.md. The README tells users to switch only after the last auto backup shows in the list.
+
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
 * history: T52-T64, M19-M22, D03-D06 belong to v1.1; read with git show v1.1-archive:TODO.md
