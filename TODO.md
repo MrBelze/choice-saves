@@ -29,8 +29,8 @@ House style:
 ## PLAN_METADATA
 * workflow_version: 2
 * plan_version: v4
-* plan_status: active
-* project_status: in_progress
+* plan_status: archived
+* project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: lords_config_then_backup_list_features
