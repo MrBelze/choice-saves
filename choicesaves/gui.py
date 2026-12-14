@@ -75,6 +75,7 @@ class App:
         self.game_state = "unknown"  # running / stopped / unknown
         self._live_matches: set[str] = set()
         self._auto_previous: Files | None = None  # save folder at the last poll while running
+        self._auto_done: Files | None = None  # save folder last backed up or found held
         self._stats_status = ""
         self._status_text = ""
 
@@ -201,7 +202,7 @@ class App:
     def select_game(self, index: int) -> None:
         self.game_box.current(index)
         self.folder_label.config(text=f"Save folder: {self.game.save_dir}")
-        self._auto_previous = None
+        self._auto_previous = self._auto_done = None
         self.check_running()
         self.refresh()
 
@@ -286,20 +287,25 @@ class App:
         self._update_live_matches(files)
         previous, self._auto_previous = self._auto_previous, files if running else None
         # The game has finished writing once the folder reads the same at two polls in a
-        # row, or as soon as it has quit.
-        if (running and files == previous) or game_quit:
+        # row, or as soon as it has quit. Each settled folder is handled once, so a backup
+        # the user deletes is not made again until the files change.
+        settled = (running and files == previous) or game_quit
+        if settled and files and files != self._auto_done:
             self._auto_backup(files)
         self._poll_id = self.root.after(POLL_MS, self._poll)
 
-    def _auto_backup(self, files: Files | None) -> None:
-        """Back up the live save files unless a backup already holds them."""
-        if not files or self._live_matches:
+    def _auto_backup(self, files: Files) -> None:
+        """Back up the live save files unless a backup already holds them. After a
+        failure, the next poll tries again."""
+        if self._live_matches:
+            self._auto_done = files
             return
         try:
             new, deleted = create_auto_backup(self.game, files, root=self.backup_root)
         except (BackupError, OSError) as e:
             self.set_status(f"Auto backup failed: {e}")
             return
+        self._auto_done = files
         # Refresh even when skipped: a backup the list did not show yet holds these files.
         self.refresh()
         if new is not None:

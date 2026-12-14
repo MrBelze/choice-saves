@@ -297,6 +297,30 @@ def test_no_auto_backup_when_running_check_fails(env, app, clock):
     assert auto_ids(env) == []
 
 
+def test_deleted_auto_backup_is_not_made_again_for_the_same_files(env, app, clock):
+    start_game(env, app)
+    play_page(env, 1)
+    poll_once(app)
+    poll_once(app)
+    (first,) = auto_ids(env)
+    app.refresh(select=first)
+    app.on_delete()
+    assert auto_ids(env) == []
+    poll_once(app)
+    poll_once(app)
+    assert auto_ids(env) == []  # the folder has not changed since its backup
+    stop_game(app)
+    poll_once(app)
+    assert auto_ids(env) == []
+
+    start_game(env, app)
+    play_page(env, 2)
+    poll_once(app)
+    poll_once(app)
+    (second,) = scan_backups(env.game, env.root).backups
+    assert (second.kind, second.chapter) == ("auto", "2")
+
+
 def test_auto_backup_failure_shows_in_status(env, app, monkeypatch):
     def full(*args, **kwargs):
         raise OSError("disk full")
