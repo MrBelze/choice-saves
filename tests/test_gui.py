@@ -19,6 +19,7 @@ from choicesaves import backup_list, backups, config, gui, statcli
 from choicesaves.backups import BackupError, create_backup, scan_backups, verify_backup
 from choicesaves.gui import App
 from choicesaves.gui_common import chapter_description, chapter_text
+from choicesaves.text_viewer import TextViewer
 
 
 @pytest.fixture
@@ -1616,11 +1617,19 @@ def add_scenes(env):
     shutil.copytree(SCENES, env.exe.parent / "scenes")
 
 
-def wait_for_stats(app):
+def stats_viewer(window):
+    (viewer,) = [w for w in descendants(window) if isinstance(w, TextViewer)]
+    return viewer
+
+
+def wait_for_stats(app, reports=1):
     deadline = time.monotonic() + 5
-    while app.stats_btn.instate(["disabled"]):
+    while True:
+        log = log_text(app)
+        if log.count("Stats report ready.") + log.count("Cannot show stats for ") >= reports:
+            return
         if time.monotonic() >= deadline:
-            pytest.fail("Stats button did not return to ready")
+            pytest.fail(f"Stats did not finish: {log}")
         app.root.update()
         time.sleep(0.005)
 
@@ -1636,7 +1645,9 @@ def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, 
     wait_for_stats(app)
     assert not app.calls
     (window,) = toplevels(app)
-    (text,) = [w for w in window.winfo_children() if isinstance(w, tk.Text)]
+    viewer = stats_viewer(window)
+    assert "Stat table" in viewer.jump.cget("values")
+    text = viewer.text
     assert text.get("1.0", "end-1c") == expected
     assert text.cget("state") == "disabled"
     assert tkfont.Font(root=app.root, font=text.cget("font")).metrics("fixed")
@@ -1652,19 +1663,18 @@ def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, 
 def test_stats_build_keeps_tk_responsive_and_reports_original_game(
     env, make_app, two_games, monkeypatch
 ):
-    add_scenes(env)
     app = make_app(two_games)
     started = threading.Event()
     release = threading.Event()
-    build = statcli.build_report
+    report = "Magic magic\n\nWarnings\n  Check MAGIC"
 
     def blocked_build(inputs):
         started.set()
         if not release.wait(5):
             raise TimeoutError("Tk did not release the report build")
-        return build(inputs)
+        return report
 
-    monkeypatch.setattr(statcli, "build_report", blocked_build)
+    monkeypatch.setattr(statcli, "report_text", blocked_build)
     try:
         invoke_stats(app)
         assert started.wait(2)
@@ -1672,24 +1682,123 @@ def test_stats_build_keeps_tk_responsive_and_reports_original_game(
         app.root.update()
         assert app.game.id == "other"
         assert env.game.name in log_text(app)
-        assert app.stats_btn.instate(["disabled"])
-        assert not toplevels(app)
+        (window,) = toplevels(app)
+        assert window.winfo_ismapped()
+        assert env.game.name in window.title()
+        viewer = stats_viewer(window)
+        assert viewer.text.get("1.0", "end-1c") == f"Building stats for {env.game.name}…"
+        viewer.find.insert(0, "magic")
     finally:
         release.set()
         wait_for_stats(app)
 
     assert not app.calls
-    (window,) = toplevels(app)
-    assert env.game.name in window.title()
+    assert toplevels(app) == [window]
+    assert viewer.text.get("1.0", "end-1c") == report
+    assert viewer.count.cget("text") == "1 of 3"
+    assert len(viewer.text.tag_ranges("match")) == 6
 
 
-def test_stats_missing_scenes_shows_error_on_main_thread(app):
-    errors = []
-    app._show_stats = lambda name, report: errors.append((threading.current_thread(), report))
+def test_stats_closing_slow_window_leaves_second_report_alone(make_app, two_games, monkeypatch):
+    app = make_app(two_games)
+    release = threading.Event()
+
+    def report(inputs):
+        if inputs.config == two_games[0] and not release.wait(5):
+            raise TimeoutError("First report was never released")
+        return inputs.title
+
+    monkeypatch.setattr(statcli, "report_text", report)
+    try:
+        invoke_stats(app)
+        (slow,) = toplevels(app)
+        app.select_game(1)
+        invoke_stats(app)
+        wait_for_stats(app)
+        _, fast = toplevels(app)
+        text = stats_viewer(fast).text
+        assert text.get("1.0", "end-1c") == "Other Game (other)"
+        find = stats_viewer(slow).find
+        focus_widget(find)
+        find.event_generate("<Escape>")
+        assert not slow.winfo_exists()
+    finally:
+        release.set()
+    wait_for_stats(app, reports=2)
+    assert toplevels(app) == [fast]
+    assert text.get("1.0", "end-1c") == "Other Game (other)"
+
+
+def test_stats_find_navigation_case_and_copy(app, monkeypatch):
+    report = "a.b axb A.B a.b"
+    monkeypatch.setattr(statcli, "report_text", lambda inputs: report)
     invoke_stats(app)
     wait_for_stats(app)
-    ((thread, message),) = errors
-    assert thread is threading.main_thread()
+    (window,) = toplevels(app)
+    viewer = stats_viewer(window)
+    text = viewer.text
+    focus_widget(text)
+    clipboard = []
+    monkeypatch.setattr(tk.Misc, "clipboard_clear", lambda self: clipboard.clear())
+    monkeypatch.setattr(tk.Misc, "clipboard_append", lambda self, data: clipboard.append(data))
+    text.event_generate("<Control-a>")
+    text.event_generate("<Control-c>")
+    assert clipboard == [report]
+
+    text.event_generate("<Control-f>")
+    window.update()
+    assert window.focus_get() == viewer.find
+    viewer.find.insert(0, "a.b")
+    assert viewer.count.cget("text") == "1 of 3"
+    viewer.find.event_generate("<Return>")
+    assert viewer.count.cget("text") == "2 of 3"
+    assert text.get("current.first", "current.last") == "A.B"
+    viewer.find.event_generate("<Shift-Return>")
+    viewer.find.event_generate("<Shift-Return>")
+    assert viewer.count.cget("text") == "3 of 3"
+    viewer.match_case.invoke()
+    assert viewer.count.cget("text") == "1 of 2"
+    viewer.find.insert("end", "z")
+    assert viewer.count.cget("text") == "0 of 0"
+    assert not text.tag_ranges("current")
+    viewer.find.delete(0, "end")
+    assert viewer.count.cget("text") == ""
+    assert not text.tag_ranges("match")
+    viewer.find.insert(0, "axb")
+    assert viewer.count.cget("text") == "1 of 1"
+
+
+def test_stats_jump_to_sections_ignores_indented_lines(app, monkeypatch):
+    report = "Title\n\n  notes\n\nWarnings\n" + "  warning\n" * 100 + "\nConfig check (a.json)"
+    monkeypatch.setattr(statcli, "report_text", lambda inputs: report)
+    invoke_stats(app)
+    wait_for_stats(app)
+    (window,) = toplevels(app)
+    viewer = stats_viewer(window)
+    jump = viewer.jump
+    assert tuple(jump.cget("values")) == ("Warnings", "Config check (a.json)")
+    target = viewer.text.search("Config check", "1.0")
+    assert not viewer.text.bbox(target)
+    jump.current(1)
+    jump.event_generate("<<ComboboxSelected>>")
+    window.update()
+    assert viewer.text.bbox(target)
+
+
+def test_stats_missing_scenes_shows_error_on_main_thread(app, monkeypatch):
+    threads = []
+    set_text = TextViewer.set_text
+
+    def record_thread(viewer, content):
+        threads.append(threading.current_thread())
+        set_text(viewer, content)
+
+    monkeypatch.setattr(TextViewer, "set_text", record_thread)
+    invoke_stats(app)
+    wait_for_stats(app)
+    (window,) = toplevels(app)
+    message = stats_viewer(window).text.get("1.0", "end-1c")
+    assert threads[-1] is threading.main_thread()
     assert "no ChoiceScript scenes found" in message
     assert "Traceback" not in message
     assert "no ChoiceScript scenes found" in log_text(app)
@@ -1708,20 +1817,20 @@ def test_stats_bug_shows_its_traceback(env, app, monkeypatch, capsys):
     assert not app.calls
     (window,) = toplevels(app)
     assert env.game.name in window.title()
-    (text,) = [w for w in descendants(window) if isinstance(w, tk.Text)]
+    text = stats_viewer(window).text
     message = text.get("1.0", "end-1c")
     assert "Traceback" in message and "ZeroDivisionError: a bug" in message
     assert "ZeroDivisionError: a bug" in capsys.readouterr().err
     assert "ZeroDivisionError: a bug" in log_text(app)
 
 
-def test_stats_worker_that_ends_without_a_result_frees_the_button(env, app, monkeypatch):
+def test_stats_worker_that_ends_without_a_result_shows_error(env, app, monkeypatch):
     monkeypatch.setattr(gui, "_build_stats", lambda inputs, results: None)  # queues nothing
     invoke_stats(app)
     wait_for_stats(app)
     assert not app.calls
     (window,) = toplevels(app)
-    (text,) = [w for w in descendants(window) if isinstance(w, tk.Text)]
+    text = stats_viewer(window).text
     assert "The report stopped without a result." in text.get("1.0", "end-1c")
     assert "The report stopped without a result." in log_text(app)
 

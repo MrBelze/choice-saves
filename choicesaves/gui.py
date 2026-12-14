@@ -46,6 +46,7 @@ from .gui_common import (
 )
 from .restore import RestoreError, restore
 from .shortcuts import BackupMenu, bind_shortcuts
+from .text_viewer import TextViewer
 
 POLL_MS = 2000
 STATS_POLL_MS = 50
@@ -598,52 +599,46 @@ class App:
 
     def on_stats(self) -> None:
         game = self.game
+        top = tk.Toplevel(self.root)
+        top.title(f"Stats – {game.name}")
+        viewer = TextViewer(top)
+        viewer.pack(fill="both", expand=True)
+        viewer.set_text(f"Building stats for {game.name}…")
+        viewer.text.focus_set()
+        top.bind("<Escape>", lambda e: top.destroy())
+
         inputs = statcli.game_inputs(game, self.games_dir)
         results: SimpleQueue[tuple[bool, str]] = SimpleQueue()
         worker = Thread(target=_build_stats, args=(inputs, results), daemon=True)
         worker.start()
-        _enable(self.stats_btn, False)
         self.log.write(game, "Building stats…")
-        self.root.after(STATS_POLL_MS, self._check_stats, game, results, worker)
+        self.root.after(STATS_POLL_MS, self._check_stats, game, viewer, results, worker)
 
     def _check_stats(
-        self, game: GameConfig, results: SimpleQueue[tuple[bool, str]], worker: Thread
+        self,
+        game: GameConfig,
+        viewer: TextViewer,
+        results: SimpleQueue[tuple[bool, str]],
+        worker: Thread,
     ) -> None:
         try:
             ok, text = results.get_nowait()
         except Empty:
             if worker.is_alive():
-                self.root.after(STATS_POLL_MS, self._check_stats, game, results, worker)
+                self.root.after(STATS_POLL_MS, self._check_stats, game, viewer, results, worker)
                 return
             try:  # it may have finished just after the first look
                 ok, text = results.get_nowait()
             except Empty:
                 ok, text = False, "The report stopped without a result."
 
-        _enable(self.stats_btn, True)
         if ok:
             self.log.write(game, "Stats report ready.")
         else:
             text = f"Cannot show stats for {game.name}: {text}"
             self.log.write(game, text, error=True)
-        self._show_stats(game.name, text)
-
-    def _show_stats(self, name: str, report: str) -> None:
-        top = tk.Toplevel(self.root)
-        top.title(f"Stats – {name}")
-        top.rowconfigure(0, weight=1)
-        top.columnconfigure(0, weight=1)
-        text = tk.Text(top, font="TkFixedFont", wrap="none", width=110, height=32)
-        vertical = ttk.Scrollbar(top, orient="vertical", command=text.yview)
-        horizontal = ttk.Scrollbar(top, orient="horizontal", command=text.xview)
-        text.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
-        text.grid(row=0, column=0, sticky="nsew")
-        vertical.grid(row=0, column=1, sticky="ns")
-        horizontal.grid(row=1, column=0, sticky="ew")
-        text.insert("1.0", report)
-        text.configure(state="disabled")
-        text.focus_set()
-        top.bind("<Escape>", lambda e: top.destroy())
+        if viewer.winfo_exists():
+            viewer.set_text(text)
 
     def on_backup(self) -> None:
         if not self._save_label():

@@ -90,3 +90,26 @@ def reveal(canvas: tk.Canvas, top: int, bottom: int, height: int) -> None:
         canvas.yview_moveto(top / height)
     elif bottom > canvas.canvasy(canvas.winfo_height()):
         canvas.yview_moveto((bottom - canvas.winfo_height()) / height)
+
+
+class ReadOnlyText(tk.Text):
+    """Selectable text with keyboard copy even when editing is disabled."""
+
+    def __init__(self, parent: tk.Misc, **options):
+        super().__init__(parent, state="disabled", takefocus=True, exportselection=False, **options)
+        for sequence in with_caps_lock("<Control-a>"):
+            self.bind(sequence, self._select_all)
+        for sequence in with_caps_lock("<Control-c>"):
+            self.bind(sequence, self.copy_selection)
+        self.bind("<Button-1>", lambda e: self.focus_set())
+
+    def _select_all(self, event: tk.Event) -> str:
+        self.tag_add("sel", "1.0", "end-1c")
+        return "break"
+
+    def copy_selection(self, event: tk.Event | None = None) -> str:
+        if self.tag_ranges("sel"):
+            selection = self.get("sel.first", "sel.last")
+            self.clipboard_clear()
+            self.clipboard_append(selection)
+        return "break"

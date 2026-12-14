@@ -254,8 +254,8 @@ House style:
 * milestone: M30
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T96]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: The Stats window shows up to 1,792 lines with no search, and the main window waits for the report before opening it.

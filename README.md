@@ -87,7 +87,9 @@ Right-click a backup to select it and see its actions and shortcuts. Double-clic
 | Backup list | F2 | Edit the selected backup’s label |
 | Backup list | Shift+F10 or Menu | Open the selected row’s menu |
 | Label field | Enter or Escape | Save the label or undo the current edit |
-| Activity log | Ctrl+A or Ctrl+C | Select all or copy the selection |
+| Activity log or Stats report | Ctrl+A or Ctrl+C | Select all or copy the selection |
+| Stats window | Ctrl+F | Focus Find |
+| Find field | Enter or Shift+Enter | Go to the next or previous match |
 | Stats, Edit stats or a confirmation dialog | Escape | Close the window or cancel the action |
 
 While editing a label, Delete only edits text. Press Tab to move between controls.
@@ -132,7 +134,9 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 
 ## Stats report
 
-In the window, **Stats…** (top right) shows the report for the selected game, with the values in its live save. The activity log shows when the report starts and finishes. If the report fails, the Stats window shows the error. The text is the same as `choice-saves stats <game id>` prints.
+**Stats…** opens a new window straight away. It shows a loading message while it reads the selected game's live save, then displays the same text as `choice-saves stats <game id>` or an error. You can switch games or open another report while you wait. The activity log records when each report starts and finishes.
+
+Use **Jump to** to go straight to the stat table or another section. Press **Ctrl+F** and type to highlight all matches and see the count. Use **Match case** to distinguish uppercase and lowercase letters. **Next** and **Previous** wrap around at either end of the report.
 
 `choice-saves stats` reads a game's scene files and a save and prints a report. With a game id it uses that game's config:
 
@@ -274,9 +278,10 @@ To add a game:
 | `choicesaves/backup_list.py` | Backup rows, Live styling and scroll position. |
 | `choicesaves/shortcuts.py` | Main-window shortcuts and the backup row menu. |
 | `choicesaves/activity_log.py` | Session history, repeated errors and recovery messages. |
+| `choicesaves/text_viewer.py` | Read-only report viewer with Find and Jump to. |
 | `choicesaves/dialogs.py` | Restore and Delete confirmations and the pre-restore backup default. |
 | `choicesaves/edit_dialog.py` | Edit stats dialog. |
-| `choicesaves/gui_common.py` | Chapter, date and Auto backup expiry text, and helpers for scrolling and shortcuts. |
+| `choicesaves/gui_common.py` | Chapter, date and Auto backup expiry text, read-only text controls, scrolling and shortcuts. |
 | `choicesaves/cli.py` | Entry point: `stats` goes to the stats report, anything else opens the window. |
 | `choicesaves/statcli.py` | The `choice-saves stats` command: report, draft and config check. |
 | `choicesaves/asar.py` | Reads Electron `app.asar` archives. |
