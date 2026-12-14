@@ -708,6 +708,18 @@ def test_edit_dialog_clamps_on_save_and_preserves_untouched_outlier(env, make_ap
     assert verify_backup(source) == original
 
 
+def test_edit_dialog_keeps_its_game_after_the_window_switches(env, make_app, two_games):
+    app = make_app(two_games)
+    source = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    app.refresh(select=source.id)
+    dialog = app.on_edit()
+    app.select_game(1)  # possible when the dialog's grab fails
+    dialog.vars["forceful"].set("150")
+    new = dialog.save()
+    assert new is not None, app.calls
+    assert (new.game, new.changes) == (env.game.id, {"forceful": ["20", "100"]})
+
+
 def test_edit_dialog_rejects_bad_text(env, app):
     source = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
     app.refresh(select=source.id)

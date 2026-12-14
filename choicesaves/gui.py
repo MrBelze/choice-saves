@@ -531,7 +531,8 @@ class EditDialog:
         self.backup = backup = view.backup
         self.vars: dict[str, tk.StringVar] = {}
         self.initial: dict[str, str] = {}
-        game = app.game
+        # The window can switch games while the dialog is open (its grab can fail).
+        self.game = game = app.game
 
         top = self.top = tk.Toplevel(app.root)
         top.withdraw()  # Let the window manager place the fully sized dialog.
@@ -680,7 +681,7 @@ class EditDialog:
         text = var.get().strip()
         if text == self.initial[name]:
             return None  # Older saves can already exceed the configured limits.
-        spec = self.app.game.stat(name)
+        spec = self.game.stat(name)
         try:
             value = int(text)
         except ValueError:
@@ -705,7 +706,7 @@ class EditDialog:
         try:
             values = self.changed_values()
             new = create_edited_backup(
-                self.app.game,
+                self.game,
                 self.backup,
                 values,
                 self.label_var.get(),
@@ -718,7 +719,7 @@ class EditDialog:
         self.app.refresh(select=new.id)
         self.app.set_status(f"Created edited backup {new.describe()}.")
         changes = "\n".join(
-            f"{self.app.game.stat(n).label}: {old} → {new_value}"
+            f"{self.game.stat(n).label}: {old} → {new_value}"
             for n, (old, new_value) in new.changes.items()
         )
         self.app.info(
