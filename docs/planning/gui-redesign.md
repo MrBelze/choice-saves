@@ -209,7 +209,7 @@ Edit stats – Lords of Infinity
 
 Names are cut short only in this wireframe, and `*Current Funds*` marks a bold name.
 
-- **Columns**: stats keep config order under their group headings and flow top to bottom, then into the next column. The dialog uses the fewest columns that keep it within 80 % of the screen height. A group moves whole to the next column when it does not fit; only a group taller than a column splits, and its heading repeats with `(cont.)`. Lords of Infinity (43 stats, 8 groups) gets three columns; Blood Money (19 stats, no groups) gets one. On a small screen the area still scrolls.
+- **Columns**: stats keep config order under their group headings and flow top to bottom, then into the next column. The dialog uses the fewest columns that keep it within 80 % of the screen height. A group moves whole to the next column when it does not fit; only a group taller than a column splits, and its heading repeats with `(cont.)`. On a 1080-pixel-high screen, Lords of Infinity (43 stats, 8 groups) gets about three columns and Blood Money (19 stats, no groups) one; the count follows the screen, not a fixed number. On a small screen the area still scrolls.
 - **statetemp note**: `temp 29` in grey after the box when `statetemp` holds another value. The legend line at the top shows only when some stat has such a note.
 - **Changed stat**: bold name and `was 1500` after the box. The footer counts changes, and Reset puts back every value.
 - **Not editable**: the box is disabled with `not editable` after it, and the reasons are listed under the columns. Disabled ttk widgets get no events, so a reason cannot wait for focus.
@@ -424,7 +424,7 @@ Things to get right:
 
 T80 (Plan the redesign tasks) turns these steps into tasks. Each step leaves the app working, updates `tests/test_gui.py`, and updates the README text for what it changes.
 
-The redesign milestone, before M26:
+The redesign milestones, before M26:
 
 1. Split `choicesaves/gui.py` into modules with no change in behaviour.
 2. `clam` theme, 900 × 560 window, games sidebar with every game's running state (C1 and C2 go), toolbar row and save folder row.
@@ -436,9 +436,9 @@ The redesign milestone, before M26:
 8. Shared text viewer with find and Jump to; P8 moves onto it and opens at once.
 9. P8's Read from and `--all` options, and Stats for this backup…; close D06.
 10. Edit stats: columns, change markers, `temp` notes, Reset, inline error, Ctrl+Enter.
-11. Review of the milestone.
+11. Review of each milestone.
 
-Ten build steps is large for one milestone. T80 may split them into two milestones, the main window (steps 1–7) and the other windows (steps 8–10), each with its own review.
+T80 split the steps into M29 (New main window, steps 1–7) and M30 (Stats and Edit stats windows, steps 8–10), each with its own review. M30 also has T100 (Try the new window with the user).
 
 Later milestones:
 

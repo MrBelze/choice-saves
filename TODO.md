@@ -28,7 +28,7 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v1
+* plan_version: v2
 * plan_status: active
 * project_status: in_progress
 * planning_mode: single_session_plan
@@ -55,6 +55,16 @@ House style:
 * outcome: The app has one approved window design, chosen from proposals by Claude, ChatGPT and Gemini, and the tasks that build it.
 * task_ids: [T77, T78, T79, T80]
 * notes: Docs only, so M25 has no review task.
+
+### M29 — New main window
+* outcome: The main window shows every game in a sidebar, the selected backup in a panel with its label, and a log of the session's results, with the new Restore dialog and shortcuts.
+* task_ids: [T89, T90, T91, T92, T93, T94, T95, T96]
+* notes: Each task updates tests/test_gui.py and the README text for what it changes, as docs/planning/gui-redesign.md (Build order) says.
+
+### M30 — Stats and Edit stats windows
+* outcome: The Stats window can be searched and can read a backup, Edit stats shows up to 43 stats in columns, and the user has tried the new window beside a game.
+* task_ids: [T97, T98, T99, T100, T101]
+* notes: Each task updates tests/test_gui.py and the README text for what it changes, as docs/planning/gui-redesign.md (Build order) says.
 
 ### M26 — Auto backups for every game
 * outcome: Every installed game gets its auto backups while the window is open, whichever game the window shows.
@@ -118,29 +128,211 @@ House style:
 * milestone: M25
 * recommended_model: Claude Code / Opus
 * depends_on: [T79]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-14
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: The tasks that build the redesign cannot be written until the design is chosen.
 * deliverable: A milestone in TODO.md that builds the chosen design, placed before M26 and ending in its review task.
 * done_when: T81 depends on the review task of the milestone that builds the design, not on T80.
 * verify: `next_task.py` names the new milestone's first task.
-* notes: Rewrite T81 or T86 in the same commit if the design changes them.
+* notes: The design's ten build steps became two milestones, M29 and M30, each with its own review, and T100 adds a check with the user.
 
-### T81 — Watch every game for auto backups
-* milestone: M26
-* recommended_model: Claude Code / Opus
+### T89 — Split the window code into modules
+* milestone: M29
+* recommended_model: OpenAI Codex / medium effort
 * depends_on: [T80]
 * status: pending
 * completed_on: none
 * blocked_reason: none
 * updated_on: 2026-12-14
+* goal: `choicesaves/gui.py` holds the whole window in about 760 lines, and the redesign would grow it past 2,000.
+* deliverable: The main window and the Edit stats dialog in separate modules, with the window unchanged.
+* done_when: `tests/test_gui.py` passes with only its imports changed.
+* verify: `python3 -m pytest -q tests/test_gui.py`, and `./choice-saves` opens the same window as before.
+* notes: Later tasks add modules for dialogs, the text viewer and the Current page window (docs/planning/gui-redesign.md, Tkinter notes).
+
+### T90 — Game sidebar and new layout
+* milestone: M29
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T89]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: The game drop-down shows one game at a time, and its running text covers only that game.
+* deliverable: The `clam` theme, a 900 × 560 window, a games sidebar with each installed game's running state, and the toolbar and save folder rows above the backup list.
+* done_when: In a GUI test with two fake games, the sidebar shows one running and one not, and clicking a game shows its backups.
+* verify: `python3 -m pytest -q tests/test_gui.py -k sidebar`
+* notes: Layout is in docs/planning/gui-redesign.md (Main window, Games sidebar). T81 adds each game's new-backup count and failure flag later.
+
+### T91 — Selected backup panel
+* milestone: M29
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T90]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: Rename and Back up now each need a dialog, the action buttons crowd one row, and long labels are cut off.
+* deliverable: A panel under the backup list with the selected backup's Label field, info line, action buttons and hint line, and Back up now without its label dialog.
+* done_when: In a GUI test, Back up now makes a backup at once, and a label typed into the Label field with Enter is saved to that backup.
+* verify: `python3 -m pytest -q tests/test_gui.py -k "label or hint"`
+* notes: Saving on focus-out must write to the backup the field showed (docs/planning/gui-redesign.md, Tkinter notes). C13 stays beside Restore… until T92.
+
+### T92 — Restore and Delete dialogs
+* milestone: M29
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T91]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: The pre-restore check box sits in the main window apart from Restore, starts off at every launch, and the Yes/No message boxes cannot hold it.
+* deliverable: The app's own Restore dialog with the pre-restore check box and its default from the design, and its own Delete dialog with Cancel focused.
+* done_when: GUI tests show the box unticked when a kept backup holds the current saves and ticked when only an Auto backup or no backup does.
+* verify: `python3 -m pytest -q tests/test_gui.py -k restore`
+* notes: The cases are in docs/planning/gui-redesign.md (Restore and Delete dialogs). The README's Restore steps change with it.
+
+### T93 — Activity log
+* milestone: M29
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T92]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: Results and auto backup errors show only in a one-line status bar that the next message replaces, and Restored and Edited backup created each need a click.
+* deliverable: A log pane in place of the status bar that keeps every result and error of the session, with Restored and Edited backup created as log lines.
+* done_when: A GUI test with an auto backup that fails at three polls in a row finds one error line in the log, and one line when it works again.
+* verify: `python3 -m pytest -q tests/test_gui.py -k log`
+* notes: Which events stay message boxes is in docs/planning/gui-redesign.md (Activity log and feedback).
+
+### T94 — Backup list display and filter
+* milestone: M29
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T93]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: The list shows raw chapter values such as `chaptereleven` and full dates for today, and has no quick way to find the Live backup or hide Auto backups.
+* deliverable: Today and Yesterday dates, chapter numbers, grey Auto and bold Live rows, the All, Kept and Auto filter, Ctrl+L, and selection of the next row after Delete.
+* done_when: Tests turn `11`, `chaptereleven`, `chapseven` and `chap_1` into 11, 11, 7 and 1, keep `prologue`, and show the Kept filter hiding every Auto backup.
+* verify: `python3 -m pytest -q tests/test_gui.py -k "chapter or filter"`
+* notes: Rules are in docs/planning/gui-redesign.md (Backup list).
+
+### T95 — Shortcuts and right-click menu
+* milestone: M29
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T94]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: The main window has no keyboard shortcuts, double-click action or right-click menu.
+* deliverable: The design's shortcuts, a right-click menu on backup rows that shows each shortcut, and Restore… on double-click or Enter.
+* done_when: GUI tests show that the Delete key edits text in the Label field and opens the Delete dialog in the backup list.
+* verify: `python3 -m pytest -q tests/test_gui.py -k "key or menu"`
+* notes: The key table is in docs/planning/gui-redesign.md (Keyboard and mouse). The README gets a list of the shortcuts.
+
+### T96 — Review M29 changes
+* milestone: M29
+* recommended_model: Claude Code / Opus
+* depends_on: [T89, T90, T91, T92, T93, T94, T95]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: M29's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
+* deliverable: Fixes on the M29 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
+* done_when: Every finding is fixed on the M29 branch or recorded as a deferred item.
+* verify: `docs/evidence/T96-review-m29.md` gives each finding with its fix commit or its D## ID.
+* notes: Steps are in structured-project-workflow-reference.md (Milestone review).
+
+### T97 — Text viewer with search
+* milestone: M30
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T96]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: The Stats window shows up to 1,792 lines with no search, and the main window waits for the report before opening it.
+* deliverable: A read-only text viewer with find, match count and Jump to, used by the Stats window, which now opens at once and fills in when the report is built.
+* done_when: In a GUI test, the Stats window opens before the report is built, and its find bar then counts every match of a word.
+* verify: `python3 -m pytest -q tests/test_gui.py -k "stats or find"`
+* notes: T86 builds the Current page window on the same viewer (docs/planning/gui-redesign.md, Stats window).
+
+### T98 — Stats window options
+* milestone: M30
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T97]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: The Stats window reads only the live saves and hides text and true/false stats, and its report names command options the window cannot set (D06).
+* deliverable: Read from (live saves or any backup) and Show text and true/false (--all) in the Stats window, Stats for this backup… in the row menu, and D06 marked done.
+* done_when: In a GUI test, picking a backup in Read from gives the report that `choice-saves stats` prints with `--save-dir` set to that backup's `remote/` folder.
+* verify: `python3 -m pytest -q tests/test_gui.py -k stats`
+* notes: Options are in docs/planning/gui-redesign.md (Stats window). A backup's files are in `Backup.files_dir`.
+
+### T99 — Edit stats in columns
+* milestone: M30
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T98]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: Edit stats lists up to 43 stats in one scrolling column that fills most of the screen height, and repeats a long note on each stat that differs in `statetemp`.
+* deliverable: Edit stats with stats in columns by group, short `temp` and `was` notes, a change count with Reset, an inline Edit not saved error, and Ctrl+Enter to save.
+* done_when: In a GUI test with a small height limit, Lords of Infinity's 43 stats fill several columns, and only a group taller than the limit is split.
+* verify: `python3 -m pytest -q tests/test_gui.py -k edit`
+* notes: Layout is in docs/planning/gui-redesign.md (Edit stats). Clamping and the mouse wheel work as today.
+
+### T100 — Try the new window with the user
+* milestone: M30
+* recommended_model: Claude Code / Opus with the user
+* depends_on: [T97, T98, T99]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: The design was chosen from wireframes, so it is unknown whether the new window works at its real size beside a running game.
+* deliverable: docs/evidence/T100-new-window-check.md with the result of W1 to W12 in the new window and each problem the user found.
+* done_when: Every problem the user finds while playing beside the new window is fixed or has a D## ID in the evidence file.
+* verify: The evidence file gives each of W1 to W12 with its result, and its screenshots use made-up saves, as the brief's do.
+* notes: Steam Cloud stays off for the game, as in T66 and T71, so Steam does not replace restored files.
+
+### T101 — Review M30 changes
+* milestone: M30
+* recommended_model: Claude Code / Opus
+* depends_on: [T97, T98, T99, T100]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
+* goal: M30's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
+* deliverable: Fixes on the M30 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
+* done_when: Every finding is fixed on the M30 branch or recorded as a deferred item.
+* verify: `docs/evidence/T101-review-m30.md` gives each finding with its fix commit or its D## ID.
+* notes: Steps are in structured-project-workflow-reference.md (Milestone review).
+
+### T81 — Watch every game for auto backups
+* milestone: M26
+* recommended_model: Claude Code / Opus
+* depends_on: [T101]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-14
 * goal: The window watches only the game it shows, so switching games while one runs, or just after it quits, drops that game's pending auto backup.
-* deliverable: Auto backups for every configured game whose save folder exists, whichever game the window shows, and README text without the advice to wait before switching games.
+* deliverable: Auto backups for every configured game whose save folder exists, whichever game the window shows, each game's new-backup count and failure flag in the sidebar, and README text without the advice to wait before switching games.
 * done_when: In a GUI test with two fake games, switching away from a running game still gives it its settled and quit auto backups.
 * verify: `python3 -m pytest -q tests/test_backups.py tests/test_gui.py -k auto`, including a game that quits while the window shows the other.
-* notes: From D15 at v1.2-archive; see docs/evidence/T72-review-m24.md. Each game needs its own running, settle and quit-backup state, which the window now keeps for one game.
+* notes: From D15 at v1.2-archive; see docs/evidence/T72-review-m24.md and docs/planning/gui-redesign.md (Games sidebar). Each game needs its own running, settle and quit-backup state, which the window now keeps for one game.
 
 ### T82 — In-game check: auto backups for another game
 * milestone: M26
@@ -207,10 +399,10 @@ House style:
 * blocked_reason: none
 * updated_on: 2026-12-14
 * goal: The user has no way to read a save's current page, and that page can spoil choices the user has not made yet.
-* deliverable: A window that shows the selected backup's current page and values after a spoiler warning, and a README section about it.
+* deliverable: A window on T97's text viewer that shows the selected backup's current page and values after a spoiler warning, and a README section about it.
 * done_when: In a GUI test, the page window opens only after the spoiler warning is accepted and then shows the test save's page.
 * verify: `python3 -m pytest -q tests/test_gui.py -k page`
-* notes: Where the window opens from follows docs/planning/gui-redesign.md.
+* notes: Layout, warning text and the opt-out until the app closes are in docs/planning/gui-redesign.md (Current page window).
 
 ### T87 — Review M27 changes
 * milestone: M27
@@ -263,7 +455,7 @@ House style:
 * status: deferred
 * reason: The Stats window shows the command's text, so lines such as "none given (--save-dir)" and "--all shows text and true/false" name options a window user cannot set.
 * revisit_after: The window gets its own options, or a user asks what those hints mean.
-* notes: carried from v1.2; earlier notes at v1.2-archive. The report text must stay the same as the command's, so a fix needs a hint style for format_report.
+* notes: carried from v1.2; earlier notes at v1.2-archive. T98 settles it: the Stats window's options name `--save-dir` and `--all` (docs/planning/gui-redesign.md, Stats window).
 
 ### D07 — Checkpoint scene jumps sum every scene
 * status: deferred
@@ -282,9 +474,9 @@ House style:
 * history: T52-T64, M19-M22, D03-D06 belong to v1.1; read with git show v1.1-archive:TODO.md
 * history: T65-T76, M23-M24, D07-D15 belong to v1.2; read with git show v1.2-archive:TODO.md
 * carried: D03-D07, D12
-* M25 chooses the design before any code changes, and T80 adds the milestone that builds it between M25 and M26.
-* M26 and M27 come after the redesign so their window changes follow docs/planning/gui-redesign.md; T81 depends on T80 only until T80 adds that milestone.
-* Each milestone runs on its own branch from `main`, so each milestone's first task depends on the previous milestone's review.
+* M25 chose the design before any code changes; M29 builds the main window and M30 the Stats and Edit stats windows, both before M26.
+* M26 and M27 come after M30 so their window changes build on the redesign: T81 fills in the sidebar's per-game news, and T86 uses T97's text viewer.
+* Each milestone runs on its own branch from `main`, so each milestone's first task depends on the previous milestone's review; M25 has none, so T89 depends on T80.
 * T85 checks T84's reader in a real game before T86 builds the window on it.
 
 ## DOC_GAPS
