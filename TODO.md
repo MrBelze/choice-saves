@@ -324,10 +324,10 @@ House style:
 * milestone: M30
 * recommended_model: Claude Code / Opus
 * depends_on: [T97, T98, T99, T104, T100]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-15
 * blocked_reason: none
-* updated_on: 2026-12-14
+* updated_on: 2026-12-15
 * goal: M30's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M30 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M30 branch or recorded as a deferred item.
@@ -534,6 +534,12 @@ House style:
 * reason: Tk's `Treeview.see` scrolls a row from below the view only until it is the partly shown last row, so Ctrl+L or the selection after Delete can leave the selected backup mostly hidden.
 * revisit_after: The user finds a selected backup hidden at the bottom of the list, or T81 changes how the list selects rows.
 * notes: Found while taking T100's screenshots; see docs/evidence/T100-new-window-check.md. One fix is to scroll one more row when `bbox` shows the row cut off.
+
+### D20 — Stats rebuilds the whole game for each option
+* status: deferred
+* reason: Each change of Read from or `--all` parses the game's scenes again, up to 2.75 s for Wayhaven Book Three, and a build that a newer one replaces keeps running and slows it.
+* revisit_after: The user finds the Stats window slow to switch options.
+* notes: Found by the T101 review; see docs/evidence/T101-review-m30.md (/simplify findings 14 and 15). One fix splits `statcli.build_report` so a window keeps the parsed game until F5 and only reads the saves and formats again.
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
