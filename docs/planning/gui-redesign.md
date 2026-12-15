@@ -417,7 +417,7 @@ Things to get right:
 - Disabled ttk widgets get no events, and Tk has no tooltips. The hint line, the info lines and the P6 reasons list carry that text instead.
 - A disabled `tk.Text` allows mouse selection only, so bind Ctrl+A and Ctrl+C.
 - Tests replace `App.ask_label`, `confirm`, `info`, `error` and `open_path` today. The new dialogs and the Label field need the same kind of seam so `tests/test_gui.py` can drive them.
-- Widgets are touched only on the Tk thread. Whether T81's watcher needs a worker thread is T81's decision; the window only needs per-game events.
+- Widgets are touched only on the Tk thread. T81 (Watch every game for auto backups) decided that the watcher needs no worker thread: each poll reads a hidden game's save folder only while that game runs or owes its quit backup, and save folders are small.
 - `choicesaves/gui.py` is about 760 lines and would pass 2,000. Split it into modules for the main window, dialogs, the text viewer, Edit stats and Current page.
 
 ## Build order

@@ -338,15 +338,15 @@ House style:
 * milestone: M26
 * recommended_model: Claude Code / Opus
 * depends_on: [T101]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-15
 * blocked_reason: none
-* updated_on: 2026-12-14
+* updated_on: 2026-12-15
 * goal: The window watches only the game it shows, so switching games while one runs, or just after it quits, drops that game's pending auto backup.
 * deliverable: Auto backups for every configured game whose save folder exists, whichever game the window shows, each game's new-backup count and failure flag in the sidebar, and README text without the advice to wait before switching games.
 * done_when: In a GUI test with two fake games, switching away from a running game still gives it its settled and quit auto backups.
 * verify: `python3 -m pytest -q tests/test_backups.py tests/test_gui.py -k auto`, including a game that quits while the window shows the other.
-* notes: From D15 at v1.2-archive; each game needs its own running, settle and quit-backup state, which the window now keeps for one game (docs/evidence/T72-review-m24.md, docs/planning/gui-redesign.md Games sidebar). If this reworks `App.refresh`, check whether D18 still applies and mark it done if not.
+* notes: From D15 at v1.2-archive; each game now keeps its running, settle and quit-backup state in a `GameWatch` in `choicesaves/gui.py` (docs/planning/gui-redesign.md Games sidebar). `App.refresh` is unchanged, so D18 still applies.
 
 ### T82 — In-game check: auto backups for another game
 * milestone: M26

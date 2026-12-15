@@ -6,6 +6,9 @@ import argparse
 import subprocess
 import tkinter as tk
 import tkinter.font as tkfont
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from tkinter import messagebox, ttk
 
@@ -51,6 +54,49 @@ FILTERS = {
     "Kept": lambda b: b.kind != "auto",
     "Auto": lambda b: b.kind == "auto",
 }
+# Sidebar status line for each running state: text and colour.
+STATES = {
+    "running": ("● Running", "darkgreen"),
+    "stopped": ("Not running", "gray35"),
+    "unknown": ("⚠ Cannot tell if running", "firebrick"),
+}
+
+
+@dataclass(eq=False)
+class GameWatch:
+    """One game's running state and auto backup progress, kept whichever game the
+    window shows, so switching games never drops a pending auto backup."""
+
+    state: str = "unknown"  # running / stopped / unknown
+    previous: Files | None = None  # save folder at the last poll while running
+    done: Files | None = None  # save folder last backed up or found held
+    ran: bool = False  # seen running, and its quit backup is not done yet
+    new: int = 0  # auto backups made while the window showed another game
+    failed: bool = False  # the last auto backup failed
+
+    @property
+    def busy(self) -> bool:
+        """The game runs or still owes its quit backup."""
+        return self.state == "running" or self.ran
+
+    def poll(self, files: Files | None, back_up: Callable[[Files], bool]) -> None:
+        """Pass the save files to back_up once they have settled or the game has quit.
+        `files` is None when the folder cannot be read; back_up returns False when it
+        fails, so the next poll tries again."""
+        running = self.state == "running"
+        # A failed running check ("unknown") neither starts nor ends a game.
+        game_quit = self.ran and self.state == "stopped"
+        previous, self.previous = self.previous, files if running else None
+        # The game has finished writing once the folder reads the same at two polls in a
+        # row, or as soon as it has quit. Each settled folder is handled once, so a backup
+        # the user deletes is not made again until the files change.
+        settled = (running and files == previous) or game_quit
+        if settled and files and files != self.done and back_up(files):
+            self.done = files
+        if running:
+            self.ran = True
+        elif game_quit and files is not None and (not files or files == self.done):
+            self.ran = False  # otherwise the next poll tries the quit backup again
 
 
 def _enable(widget: ttk.Widget, on: bool) -> None:
@@ -74,13 +120,10 @@ class App:
         self.proc_root = proc_root
         self.last_game_file = last_game_file or prefs.last_game_path()
         self.backups: dict[str, Backup] = {}
-        self.game_state = "unknown"  # running / stopped / unknown
+        self.watches = [GameWatch() for _ in games]
         self.restore_block_reason = ""  # why Restore is blocked, empty when the game is stopped
         self._live_matches: set[str] = set()
         self._label_backup: Backup | None = None
-        self._auto_previous: Files | None = None  # save folder at the last poll while running
-        self._auto_done: Files | None = None  # save folder last backed up or found held
-        self._game_ran = False  # seen running, and its quit backup is not done yet
 
         root.geometry("900x560")
         root.minsize(760, 440)
@@ -304,6 +347,11 @@ class App:
     def game(self) -> GameConfig:
         return self.games[self._selected_index]
 
+    @property
+    def game_state(self) -> str:
+        """Whether the shown game runs: running, stopped or unknown."""
+        return self.watches[self._selected_index].state
+
     def _start_index(self) -> int:
         """The game picked last time, else the first. It may no longer be installed."""
         last = prefs.read_last_game(self.last_game_file)
@@ -317,20 +365,24 @@ class App:
         self.tree.yview_moveto(0)
         self._selected_index = index
         self.game_index.set(index)
-        self.root.title(f"Choice Saves – {self.game.name}")
+        self.watches[index].new = 0  # the list now shows its new auto backups
+        self._update_title()
         self.game_title.configure(text=self.game.name)
         self.folder_path.set(statcli.short(self.game.save_dir))
         self.folder_entry.xview_moveto(0)
-        self._auto_previous = self._auto_done = None
-        self._game_ran = False
         self.check_running()
         self.refresh()
+
+    def _update_title(self) -> None:
+        # The warning shows on the taskbar while a game covers the window.
+        warning = "⚠ " if any(watch.failed for watch in self.watches) else ""
+        self.root.title(f"{warning}Choice Saves – {self.game.name}")
 
     def on_game_selected(self, index: int) -> None:
         """The user picked a game in the list: show it and remember it for the next start."""
         self.game_buttons[index].focus_set()
         if index == self._selected_index:
-            return  # Keep a pending quit backup when the current game is clicked again.
+            return  # Clicking the shown game again keeps its selection and scroll position.
         self.select_game(index)
         try:
             prefs.write_last_game(self.last_game_file, self.game.id)
@@ -362,7 +414,7 @@ class App:
         else:
             self.log.success(self.game, "scan", "Backup folders can be read again.")
         self.backups = backups
-        self._live_matches = self._live_ids(self._read_save_folder() if backups else None)
+        self._live_matches = self._live_ids(self._read_save_folder(self.game) if backups else None)
         for kind, shows in FILTERS.items():
             count = sum(map(shows, backups.values()))
             self.filter_buttons[kind].configure(text=f"{kind} {count}")
@@ -403,31 +455,39 @@ class App:
         for i, game in enumerate(self.games):
             error = errors.get(game.executable)
             if error is not None:
-                state, text, color = "unknown", "⚠ Cannot tell if running", "firebrick"
+                state = "unknown"
                 reason = f"cannot tell whether {game.name} is running: {error}"
                 self.log.problem(game, "running", reason[0].upper() + reason[1:])
             else:
                 self.log.success(game, "running", "Running checks work again.")
                 if game.executable in running:
-                    state, text, color = "running", "● Running", "darkgreen"
-                    reason = f"{game.name} is running. Quit the game to restore."
+                    state, reason = "running", f"{game.name} is running. Quit the game to restore."
                 else:
-                    state, text, color, reason = "stopped", "Not running", "gray35", ""
-            self.game_statuses[i].configure(text=text, foreground=color)
+                    state, reason = "stopped", ""
+            self.watches[i].state = state
+            self._show_status(i)
             if i == self._selected_index:
-                self.game_state = state
                 self.restore_block_reason = reason
         self._update_panel()
 
-    def _read_save_folder(self) -> Files | None:
-        """The live save files, or None when they cannot be read. The game may be
+    def _show_status(self, index: int) -> None:
+        watch = self.watches[index]
+        text, color = STATES[watch.state]
+        if watch.failed:
+            text, color = "⚠ Auto backup failed", "firebrick"
+        if watch.new:
+            text += f" · {watch.new} new"
+        self.game_statuses[index].configure(text=text, foreground=color)
+
+    def _read_save_folder(self, game: GameConfig) -> Files | None:
+        """The game's live save files, or None when they cannot be read. The game may be
         replacing files, so callers clear what depends on them and retry next poll."""
         try:
-            files = read_save_dir(self.game)
+            files = read_save_dir(game)
         except (BackupError, OSError) as e:
-            self.log.problem(self.game, "saves", f"Cannot read current saves: {e}")
+            self.log.problem(game, "saves", f"Cannot read current saves: {e}")
             return None
-        self.log.success(self.game, "saves", "The save folder can be read again.")
+        self.log.success(game, "saves", "The save folder can be read again.")
         return files
 
     def _live_ids(self, files: Files | None) -> set[str]:
@@ -446,51 +506,56 @@ class App:
         self._poll_id = self.root.after(POLL_MS, self._poll)
         self.tree.update_dates(self.backups)
         self.check_running()
-        running = self.game_state == "running"
-        # A failed running check ("unknown") neither starts nor ends a game.
-        game_quit = self._game_ran and self.game_state == "stopped"
-        files = self._read_save_folder()
-        self._update_live_matches(files)
-        previous, self._auto_previous = self._auto_previous, files if running else None
-        # The game has finished writing once the folder reads the same at two polls in a
-        # row, or as soon as it has quit. Each settled folder is handled once, so a backup
-        # the user deletes is not made again until the files change.
-        settled = (running and files == previous) or game_quit
-        if settled and files and files != self._auto_done:
-            self._auto_backup(files)
-        if running:
-            self._game_ran = True
-        elif game_quit and files is not None and (not files or files == self._auto_done):
-            self._game_ran = False  # otherwise the next poll tries the quit backup again
+        for index, (game, watch) in enumerate(zip(self.games, self.watches, strict=True)):
+            if index == self._selected_index:
+                files = self._read_save_folder(game)
+                self._update_live_matches(files)
+            elif watch.busy and game.save_dir.is_dir():
+                files = self._read_save_folder(game)
+            else:
+                continue  # a hidden game that is stopped or has no save folder
+            watch.poll(files, partial(self._auto_backup, index))
 
-    def _auto_backup(self, files: Files) -> None:
-        """Back up the live save files unless a backup already holds them. After a
-        failure, the next poll tries again."""
-        if self._live_matches:
-            self._auto_done = files
-            return
-        prune_error = None
-        try:
-            new, deleted = create_auto_backup(self.game, files, root=self.backup_root)
-        except PruneError as e:
-            new, deleted = e.backup, []
-            prune_error = str(e)
-        except (BackupError, OSError) as e:
-            self.log.problem(self.game, "auto", f"Auto backup failed: {e}")
-            return
-        self._auto_done = files
-        # Refresh even when skipped: a backup the list did not show yet holds these files.
-        self.refresh()
+    def _auto_backup(self, index: int, files: Files) -> bool:
+        """Back up a game's live save files unless a backup already holds them. Returns
+        False when it fails."""
+        game, watch = self.games[index], self.watches[index]
+        shown = index == self._selected_index
+        new, deleted, prune_error = None, [], None
+        if not (shown and self._live_matches):
+            try:
+                new, deleted = create_auto_backup(game, files, root=self.backup_root)
+            except PruneError as e:
+                new, prune_error = e.backup, str(e)
+            except (BackupError, OSError) as e:
+                self.log.problem(game, "auto", f"Auto backup failed: {e}")
+                self._set_failed(index, True)
+                return False
+            if shown:
+                # Refresh even when skipped: a backup the list did not show yet holds these files.
+                self.refresh()
+            elif new is not None:
+                watch.new += 1
         if new is None:
-            return
-        result = f"Created auto backup {new.describe()}."
-        if deleted:
-            result += f" Deleted {len(deleted)} older auto backup(s)."
-        self.log.success(self.game, "auto", "Auto backups work again.", result)
-        if prune_error:
-            self.log.problem(self.game, "prune", prune_error)
+            # A skip also ends a failure: a backup holds the files.
+            self.log.success(game, "auto", "Auto backups work again.")
         else:
-            self.log.success(self.game, "prune", "Auto backup pruning works again.")
+            result = f"Created auto backup {new.describe()}."
+            if deleted:
+                result += f" Deleted {len(deleted)} older auto backup(s)."
+            self.log.success(game, "auto", "Auto backups work again.", result)
+            if prune_error:
+                self.log.problem(game, "prune", prune_error)
+            else:
+                self.log.success(game, "prune", "Auto backup pruning works again.")
+        self._set_failed(index, False)
+        return True
+
+    def _set_failed(self, index: int, failed: bool) -> None:
+        """Show an auto backup failure in the sidebar and title until one succeeds."""
+        self.watches[index].failed = failed
+        self._show_status(index)
+        self._update_title()
 
     def _update_panel(self) -> None:
         previous = self._label_backup

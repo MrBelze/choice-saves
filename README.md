@@ -7,7 +7,7 @@ Choice Saves is an unofficial tool. It has no connection to Choice of Games, whi
 What it does:
 
 - **Back up now** immediately copies the whole save folder into a new timestamped backup. It selects the backup and puts the cursor in **Label** so you can name it.
-- **Auto backups** are taken while the window shows the game and the game is running. The window backs up only the selected game, so switch to another game only after the last auto backup shows in the list. Each time the save folder changes and then stays the same for one check (two seconds), the app backs it up with the kind **Auto**. When it sees the game quit, it backs up the folder at once, because the game can no longer write. It skips both when a backup already holds the same files, and it does not back up the same files again after you delete their auto backup. It keeps the newest 10 auto backups per game and deletes the oldest when it makes an eleventh. Manual, pre-restore and edited backups are never deleted by the app.
+- **Auto backups** are taken for every installed game while the game is running and the window is open, whichever game the window shows. Each time the save folder changes and then stays the same for one check (two seconds), the app backs it up with the kind **Auto**. When it sees the game quit, it backs up the folder at once, because the game can no longer write. It skips both when a backup already holds the same files, and it does not back up the same files again after you delete their auto backup. It keeps the newest 10 auto backups per game and deletes the oldest when it makes an eleventh. Manual, pre-restore and edited backups are never deleted by the app.
 - **Keep** turns the selected auto backup into a manual backup so it stays outside the 10-backup limit. You can use it while the game is running.
 - **Live** appears on every row whose recorded file names and SHA-256 hashes match the current save folder. These rows are bold. The list checks again every two seconds.
 - **Label** shows the selected backup’s full label. Press Enter or leave the field to save a change. Clear the field to remove the label, or press Escape to undo an unsaved edit.
@@ -52,6 +52,8 @@ From the cloned folder:
 The launcher works from any folder, and through a symlink, so you can link it into a folder on your `PATH`, for example `ln -s "$PWD/choice-saves" ~/.local/bin/`. From the cloned folder, `python3 -m choicesaves` also works. The command examples below run from the cloned folder.
 
 The **Games** sidebar lists supported games whose configured executable exists. If none is installed, the app shows an error and closes. Click a game or use Up and Down in the sidebar to see its backups. The sidebar checks every game every two seconds. **Restore…** stays disabled for a game while it is running or if the check fails.
+
+A game's status line adds **· 2 new** when auto backups arrive for it while the window shows another game. Showing the game clears the count. If an auto backup fails, the status line shows **⚠ Auto backup failed** until an auto backup of that game works again, and the window title starts with **⚠** so the taskbar shows it while the game covers the window.
 
 Above the backup list, **Back up now** and **Stats…** apply to the selected game. You can select and copy its read-only **Save folder** path, where `~` means your home folder.
 

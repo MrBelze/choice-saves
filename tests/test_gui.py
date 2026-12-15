@@ -632,11 +632,15 @@ def test_log_repeated_auto_backup_failure_and_recovery(env, app, monkeypatch):
     assert log_text(app).count("Error: Auto backup failed: disk full") == 1
     assert "Auto backups work again." not in log_text(app)
     assert app.log.text.tag_ranges("error")
+    assert app.game_statuses[0].cget("text") == "⚠ Auto backup failed"
+    assert app.root.title() == "⚠ Choice Saves – Test Game"
     assert app.calls == []
 
     poll_once(app)
     poll_once(app)
     assert len(auto_ids(env)) == 1
+    assert app.game_statuses[0].cget("text") == "● Running"
+    assert app.root.title() == "Choice Saves – Test Game"
     failure, recovery = log_text(app).splitlines()
     assert "Error: Auto backup failed: disk full" in failure
     assert "Auto backups work again." in recovery and "Created auto backup" in recovery
@@ -646,6 +650,112 @@ def test_log_repeated_auto_backup_failure_and_recovery(env, app, monkeypatch):
     poll_once(app)
     poll_once(app)
     assert log_text(app).count("Auto backup failed: disk full") == 2
+
+
+def test_auto_backups_continue_for_a_running_game_the_window_stops_showing(
+    env, make_app, two_games, clock
+):
+    first, other = two_games
+    app = make_app(two_games)
+    start_game(env, app)
+    play_page(env, 3)
+    poll_once(app)  # changed since the last poll: the game may still be writing
+    app.game_buttons[1].invoke()
+    poll_once(app)  # unchanged: back it up, though the window shows the other game
+    assert len(auto_ids(env)) == 1
+    assert app.game_statuses[0].cget("text") == "● Running · 1 new"
+    play_page(env, 4)
+    stop_game(app)  # quits while the window shows the other game
+    poll_once(app)
+    assert app.game_statuses[0].cget("text") == "Not running · 2 new"
+    assert log_text(app).count(f"{first.name}  Created auto backup") == 2
+    assert scan_backups(other, env.root).backups == []
+    assert rows(app) == []
+
+    app.game_buttons[0].invoke()
+    assert app.game_statuses[0].cget("text") == "Not running"
+    assert [(r[2], r[3], r[4]) for r in rows(app)] == [("4", "Auto", "Live"), ("3", "Auto", "")]
+    poll_once(app)
+    assert len(auto_ids(env)) == 2
+
+
+def test_auto_backup_when_game_quits_just_before_switching_away(env, make_app, two_games, clock):
+    first, _ = two_games
+    app = make_app(two_games)
+    start_game(env, app)
+    poll_once(app)
+    poll_once(app)
+    assert len(auto_ids(env)) == 1  # nothing held the files the game started with
+    play_page(env, 6)
+    stop_game(app)
+    app.game_buttons[1].invoke()  # before a poll sees the game quit
+    poll_once(app)
+    latest = scan_backups(first, env.root).backups[0]
+    assert (latest.kind, latest.chapter) == ("auto", "6")
+    assert app.game_statuses[0].cget("text") == "Not running · 1 new"
+    poll_once(app)
+    assert len(auto_ids(env)) == 2
+
+
+@pytest.mark.parametrize("recovery", ["new backup", "held files"])
+def test_auto_backup_failure_flags_a_hidden_game_and_title_until_one_works(
+    env, make_app, two_games, clock, monkeypatch, recovery
+):
+    first, _ = two_games
+    app = make_app(two_games)
+    app.game_buttons[1].invoke()
+
+    def full(*args, **kwargs):
+        raise OSError("disk full")
+
+    start_game(env, app)
+    play_page(env, 3)
+    with monkeypatch.context() as patch:
+        patch.setattr(gui, "create_auto_backup", full)
+        for _ in range(3):
+            poll_once(app)
+    status = app.game_statuses[0]
+    assert status.cget("text") == "⚠ Auto backup failed"
+    assert str(status.cget("foreground")) == "firebrick"
+    assert app.game_statuses[1].cget("text") == "Not running"
+    assert app.root.title() == "⚠ Choice Saves – Other Game"
+    assert f"{first.name}  Error: Auto backup failed: disk full" in log_text(app)
+
+    if recovery == "held files":
+        create_backup(first, root=env.root)
+    poll_once(app)
+    assert app.root.title() == "Choice Saves – Other Game"
+    assert f"{first.name}  Auto backups work again." in log_text(app)
+    if recovery == "held files":
+        assert auto_ids(env) == []
+        assert status.cget("text") == "● Running"
+    else:
+        assert len(auto_ids(env)) == 1
+        assert status.cget("text") == "● Running · 1 new"
+    assert str(status.cget("foreground")) == "darkgreen"
+    assert app.calls == []
+
+
+def test_auto_watch_reads_a_hidden_game_only_while_it_runs_with_a_save_folder(
+    env, make_app, two_games, monkeypatch
+):
+    first, other = two_games
+    app = make_app(two_games)
+    read = []
+    real = gui.read_save_dir
+    monkeypatch.setattr(gui, "read_save_dir", lambda game: read.append(game.id) or real(game))
+    poll_once(app)
+    assert read == [first.id]
+    run_game(app.proc, other.executable)
+    read.clear()
+    poll_once(app)
+    assert read == [first.id, other.id]
+    shutil.rmtree(other.save_dir)
+    read.clear()
+    poll_once(app)
+    poll_once(app)
+    assert read == [first.id, first.id]
+    assert "Error" not in log_text(app)
 
 
 def test_log_repeated_backup_scan_error_then_recovery(env, app, monkeypatch):
@@ -2143,12 +2253,8 @@ def test_sidebar_tracks_each_game_and_switches_backups(env, make_app, two_games)
     assert [button.cget("text") for button in app.game_buttons] == ["Test Game", "Other Game"]
     app.refresh(select=target.id)
     run_game(app.proc, other.executable)
-    play_page(other, 7)
-    poll_once(app)
     poll_once(app)
     assert [label.cget("text") for label in app.game_statuses] == ["Not running", "● Running"]
-    # Running checks cover every game, but auto backups still watch only the selected game.
-    assert [b.id for b in scan_backups(other, env.root).backups] == [second.id]
     assert app.restore_btn.instate(["!disabled"])
     assert [row[1] for row in rows(app)] == ["first"]
 
