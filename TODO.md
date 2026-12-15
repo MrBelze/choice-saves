@@ -366,10 +366,10 @@ House style:
 * milestone: M26
 * recommended_model: Claude Code / Opus
 * depends_on: [T81, T82]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-15
 * blocked_reason: none
-* updated_on: 2026-12-14
+* updated_on: 2026-12-15
 * goal: M26's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M26 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M26 branch or recorded as a deferred item.
@@ -540,6 +540,12 @@ House style:
 * reason: Each change of Read from or `--all` parses the game's scenes again, up to 2.75 s for Wayhaven Book Three, and a build that a newer one replaces keeps running and slows it.
 * revisit_after: The user finds the Stats window slow to switch options.
 * notes: Found by the T101 review; see docs/evidence/T101-review-m30.md (/simplify findings 14 and 15). One fix splits `statcli.build_report` so a window keeps the parsed game until F5 and only reads the saves and formats again.
+
+### D21 — Focus tests fail now and then
+* status: deferred
+* reason: `tests/test_gui.py` failed in 3 of 49 runs on the M26 branch, each time in a test that needs the window manager to focus a window, and passed in 50 of 50 runs on `main`.
+* revisit_after: A focus test fails again on `main` or in the next milestone review's test runs.
+* notes: Found by the T83 review; see docs/evidence/T83-review-m26.md (Test runs). The failing tests were added in M29, and no M26 change touches focus.
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
