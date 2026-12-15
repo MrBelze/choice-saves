@@ -750,12 +750,30 @@ def test_auto_watch_reads_a_hidden_game_only_while_it_runs_with_a_save_folder(
     read.clear()
     poll_once(app)
     assert read == [first.id, other.id]
+    exe = other.executable.read_bytes()
+    other.executable.unlink()  # a failed running check neither starts nor ends the game
+    read.clear()
+    poll_once(app)
+    assert read == [first.id]
+    other.executable.write_bytes(exe)
     shutil.rmtree(other.save_dir)
     read.clear()
     poll_once(app)
     poll_once(app)
     assert read == [first.id, first.id]
-    assert "Error" not in log_text(app)
+    assert "Cannot read current saves" not in log_text(app)
+
+
+def test_shown_game_auto_backup_checks_the_backups_on_disk(env, app, clock):
+    held = create_backup(env.game, root=env.root)
+    app.refresh(select=held.id)
+    start_game(env, app)
+    poll_once(app)
+    shutil.rmtree(held.path)  # deleted outside the app, so the list still marks it live
+    poll_once(app)
+    (auto,) = scan_backups(env.game, env.root).backups
+    assert auto.kind == "auto"
+    assert rows(app)[0][4] == "Live"
 
 
 def test_log_repeated_backup_scan_error_then_recovery(env, app, monkeypatch):
