@@ -28,7 +28,7 @@ Safety rules the code follows:
 ## Prerequisites
 
 - Linux with `/proc`, and Python 3.12 with Tkinter (`python3-tk`). The app uses the standard library only. The command-line stats report does not need Tkinter or a display.
-- For tests: pytest (`apt install python3-pytest`). For linting: ruff.
+- For tests: pytest (`apt install python3-pytest`), and Xephyr for the GUI tests (`apt install xserver-xephyr`). For linting: ruff.
 
 ## Install
 
@@ -319,6 +319,8 @@ ruff check .
 ```
 
 Tests point `HOME` at a temp folder (see `tests/conftest.py`), so they can't reach the real save folder or backups. GUI tests need a display and are skipped without one.
+
+The GUI tests in `tests/test_gui.py` run in a nested X server, Xephyr, that has no window manager, so no other window can take the keyboard focus from them. Its window opens on the desktop while they run. Without Xephyr they run on the desktop's display, where a window that takes the focus can make a test fail (see `docs/evidence/T105-focus-tests.md`).
 
 ## License
 

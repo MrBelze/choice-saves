@@ -3,7 +3,9 @@
 import gc
 import os
 import re
+import select
 import shutil
+import subprocess
 import threading
 import time
 import tkinter as tk
@@ -20,6 +22,42 @@ from choicesaves.backups import BackupError, create_backup, scan_backups, verify
 from choicesaves.gui import App
 from choicesaves.gui_common import chapter_description, chapter_text, descendants
 from choicesaves.text_viewer import TextViewer
+
+
+@pytest.fixture(scope="module", autouse=True)
+def nested_display():
+    """Run these tests in a nested X server (Xephyr) that has no window manager.
+
+    On the desktop's own display, another window can take the focus at any moment. Tk then
+    drops the keys a test sends and sends FocusOut, which saves a Label draft
+    (docs/evidence/T105-focus-tests.md). Without Xephyr, or without a display to show its
+    window on, the tests use $DISPLAY.
+    """
+    xephyr = shutil.which("Xephyr")
+    if xephyr is None or not os.environ.get("DISPLAY"):
+        yield
+        return
+    read, write = os.pipe()
+    server = subprocess.Popen(
+        [xephyr, "-displayfd", str(write), "-screen", "1280x800", "-noreset", "-nolisten", "tcp"],
+        pass_fds=[write],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    os.close(write)
+    try:
+        with os.fdopen(read) as ready_pipe:
+            # Xephyr writes its display number once it accepts clients.
+            ready = select.select([ready_pipe], [], [], 10)[0]
+            number = ready_pipe.readline().strip() if ready else ""
+        if not number:
+            pytest.fail(f"Xephyr did not start (exit status {server.poll()})")
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv("DISPLAY", f":{number}")
+            yield
+    finally:
+        server.terminate()
+        server.wait()
 
 
 @pytest.fixture
@@ -1314,8 +1352,8 @@ def test_restore_and_delete_dialogs_show_backup_and_focus_safe_choice(env, app, 
     def respond():
         (dialog,) = toplevels(app)
         # The dialog sets its focus before it is shown, but on X a widget in it has the
-        # focus only once the window manager gives the dialog the focus. Escape goes to
-        # the widget with the focus.
+        # focus only once the dialog is mapped and, under a window manager, the window
+        # manager gives it the focus. Escape goes to the widget with the focus.
         focused = str(dialog.tk.call("focus")).startswith(f"{dialog}.")
         if not (dialog.grab_current() and focused) and time.monotonic() < deadline:
             app.root.after(10, respond)
