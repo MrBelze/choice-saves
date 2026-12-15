@@ -2,7 +2,7 @@
 
 import re
 import tkinter as tk
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Iterator
 from datetime import date
 from tkinter import ttk
 
@@ -83,13 +83,53 @@ def with_caps_lock(sequence: str) -> tuple[str, ...]:
     return (sequence, f"<Control-{letter[1].upper()}>") if letter else (sequence,)
 
 
-def reveal(canvas: tk.Canvas, top: int, bottom: int, height: int) -> None:
-    """Scroll the canvas so that its content from top to bottom shows. height is the
-    height of all its content."""
-    if top < canvas.canvasy(0):
-        canvas.yview_moveto(top / height)
-    elif bottom > canvas.canvasy(canvas.winfo_height()):
-        canvas.yview_moveto((bottom - canvas.winfo_height()) / height)
+def reveal(canvas: tk.Canvas, start: int, end: int, size: int, axis: str = "y") -> None:
+    """Scroll the canvas so that its content from start to end shows along axis ("y"
+    or "x"). size is the height or width of all its content."""
+    if axis == "y":
+        to_canvas, moveto, shown = canvas.canvasy, canvas.yview_moveto, canvas.winfo_height()
+    else:
+        to_canvas, moveto, shown = canvas.canvasx, canvas.xview_moveto, canvas.winfo_width()
+    if start < to_canvas(0):
+        moveto(start / size)
+    elif end > to_canvas(shown):
+        moveto((end - shown) / size)
+
+
+def descendants(widget: tk.Misc) -> Iterator[tk.Misc]:
+    """Every widget inside widget, at any depth."""
+    for child in widget.winfo_children():
+        yield child
+        yield from descendants(child)
+
+
+def shortcut(command: Callable[[], object]) -> Callable[[tk.Event], str]:
+    """A key binding that runs command and stops the class bindings."""
+
+    def run(event: tk.Event) -> str:
+        command()
+        return "break"
+
+    return run
+
+
+def on_write(var: tk.Variable, widget: tk.Misc, callback: Callable[..., object]) -> None:
+    """Call callback whenever var changes, until widget is destroyed."""
+    trace = var.trace_add("write", callback)
+    widget.bind("<Destroy>", lambda e: var.trace_remove("write", trace), add=True)
+
+
+class CheckBox(ttk.Checkbutton):
+    """A check box that starts clear. Without a variable of its own, a ttk check box is
+    drawn half-ticked, so this one keeps its variable for as long as it lives."""
+
+    def __init__(self, parent: tk.Misc, **options: object):
+        self.var = tk.BooleanVar(parent, value=False)
+        super().__init__(parent, variable=self.var, **options)
+
+    @property
+    def checked(self) -> bool:
+        return self.var.get()
 
 
 class ReadOnlyText(tk.Text):
@@ -102,6 +142,18 @@ class ReadOnlyText(tk.Text):
         for sequence in with_caps_lock("<Control-c>"):
             self.bind(sequence, self.copy_selection)
         self.bind("<Button-1>", lambda e: self.focus_set())
+
+    def set_text(self, content: str) -> None:
+        """Show content in place of the current text."""
+        self.configure(state="normal")
+        self.delete("1.0", "end")
+        self.insert("1.0", content)
+        self.configure(state="disabled")
+
+    def append(self, content: str, tags: tuple[str, ...] = ()) -> None:
+        self.configure(state="normal")
+        self.insert("end", content, tags)
+        self.configure(state="disabled")
 
     def _select_all(self, event: tk.Event) -> str:
         self.tag_add("sel", "1.0", "end-1c")

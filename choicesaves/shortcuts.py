@@ -3,21 +3,12 @@
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from .gui_common import with_caps_lock
+from .gui_common import shortcut, with_caps_lock
 
 if TYPE_CHECKING:
     from .gui import App
-
-
-def _shortcut(command: Callable[[], object]) -> Callable[[tk.Event], str]:
-    def run(event: tk.Event) -> str:
-        command()
-        return "break"
-
-    return run
 
 
 def bind_shortcuts(app: App) -> None:
@@ -34,21 +25,21 @@ def bind_shortcuts(app: App) -> None:
     }
     for number, button in enumerate(app.game_buttons[:5], 1):
         actions[f"<Control-Key-{number}>"] = button.invoke
-    for shortcut, command in actions.items():
+    for key, command in actions.items():
         # Entry and Text have class bindings such as Ctrl+K (delete to end).
         # Handle these keys before the class runs, without binding child windows.
-        for sequence in with_caps_lock(shortcut):
+        for sequence in with_caps_lock(key):
             for widget in (app.root, app.label_entry, app.folder_entry, app.log.text):
-                widget.bind(sequence, _shortcut(command))
+                widget.bind(sequence, shortcut(command))
 
     for sequence in ("<Return>", "<KP_Enter>"):
-        app.tree.bind(sequence, _shortcut(app.on_restore))
-    app.tree.bind("<Delete>", _shortcut(app.delete_btn.invoke))
-    app.tree.bind("<F2>", _shortcut(app.row_menu.edit_label))
+        app.tree.bind(sequence, shortcut(app.on_restore))
+    app.tree.bind("<Delete>", shortcut(app.delete_btn.invoke))
+    app.tree.bind("<F2>", shortcut(app.row_menu.edit_label))
     app.tree.bind("<Double-Button-1>", app.row_menu.double_click)
     app.tree.bind("<Button-3>", app.row_menu.right_click)
     for sequence in ("<Shift-F10>", "<Menu>"):
-        app.tree.bind(sequence, _shortcut(app.row_menu.show_selected))
+        app.tree.bind(sequence, shortcut(app.row_menu.show_selected))
 
 
 class BackupMenu(tk.Menu):

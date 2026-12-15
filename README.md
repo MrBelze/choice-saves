@@ -293,7 +293,7 @@ To add a game:
 | `choicesaves/stats_window.py` | Stats options, backup selection and background reports. |
 | `choicesaves/dialogs.py` | Restore and Delete confirmations, and where the current saves are kept. |
 | `choicesaves/edit_dialog.py` | Edit stats dialog, group layout and change tracking. |
-| `choicesaves/gui_common.py` | Chapter, date and Auto backup expiry text, read-only text controls, scrolling and shortcuts. |
+| `choicesaves/gui_common.py` | Chapter, date and Auto backup expiry text, read-only text and check box controls, scrolling and shortcuts. |
 | `choicesaves/cli.py` | Entry point: `stats` goes to the stats report, anything else opens the window. |
 | `choicesaves/statcli.py` | The `choice-saves stats` command: report, draft and config check. |
 | `choicesaves/asar.py` | Reads Electron `app.asar` archives. |

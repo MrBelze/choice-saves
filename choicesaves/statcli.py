@@ -378,6 +378,17 @@ def format_report(report: Report, stats: list[str] | None = None, show_all: bool
     return "\n".join(out)
 
 
+def report_sections(text: str) -> list[tuple[int, str]]:
+    """Where a formatted report's sections start: (line number from 1, title) for each
+    line at column 0 after a blank line. The table's header line is titled Stat table."""
+    lines = text.split("\n")
+    return [
+        (i + 1, "Stat table" if line.startswith("Stat  ") else line)
+        for i, line in enumerate(lines)
+        if i and not lines[i - 1] and line and not line[0].isspace()
+    ]
+
+
 def _findings(findings: list[Finding]) -> list[str]:
     stat_width = max(len(f.stat) for f in findings)
     kind_width = max(len(f.kind) for f in findings)

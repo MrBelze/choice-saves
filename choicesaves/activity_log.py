@@ -40,11 +40,9 @@ class ActivityLog(ttk.Frame):
         stamp = datetime.now().strftime("%H:%M:%S")
         message = " ".join(message.splitlines())
         line = f"{stamp}  {game.name}  {'Error: ' if error else ''}{message}"
-        text.configure(state="normal")
         if text.compare("end-1c", ">", "1.0"):
-            text.insert("end", "\n", ())
-        text.insert("end", line, ("error",) if error else ())
-        text.configure(state="disabled")
+            text.append("\n")
+        text.append(line, ("error",) if error else ())
         if follow:
             text.see("end")
 
@@ -63,9 +61,7 @@ class ActivityLog(ttk.Frame):
             self.write(game, result)
 
     def _clear(self) -> None:
-        self.text.configure(state="normal")
-        self.text.delete("1.0", "end")
-        self.text.configure(state="disabled")
+        self.text.set_text("")
 
     def _popup(self, event: tk.Event) -> None:
         self.menu.entryconfigure(

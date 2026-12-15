@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from . import statcli
 from .backups import Backup, scan_backups
+from .gui_common import CheckBox, shortcut
 from .text_viewer import TextViewer
 
 if TYPE_CHECKING:
@@ -55,29 +56,23 @@ class StatsWindow(tk.Toplevel):
         self.source.grid(row=0, column=1, sticky="ew", padx=8)
         self._set_sources(list(app.backups.values()), backup)
         self.source.bind("<<ComboboxSelected>>", self._build)
-        # Without a variable a ttk check box starts half-ticked; keep a reference so it stays.
-        self._show_all = tk.BooleanVar(self, value=False)
-        self.show_all = ttk.Checkbutton(
-            options,
-            text="Show text and true/false (--all)",
-            variable=self._show_all,
-            command=self._build,
+        self.show_all = CheckBox(
+            options, text="Show text and true/false (--all)", command=self._build
         )
         self.show_all.grid(row=0, column=2)
         self.viewer = TextViewer(self)
         self.viewer.pack(fill="both", expand=True)
         self.viewer.text.focus_set()
         self.bind("<Escape>", lambda e: self.destroy())
-        self.bind("<F5>", self._refresh)
+        self.bind("<F5>", shortcut(self.refresh))
         self._build()
 
     def _set_sources(self, backups: list[Backup], selected: Backup | None) -> None:
         # Keep a deleted or pruned selection so a refresh reports the missing
         # save folder instead of silently showing the live save.
-        ids = [b.id for b in backups]
-        if selected and selected.id not in ids:
+        if selected and selected.id not in {b.id for b in backups}:
             backups.append(selected)
-            ids.append(selected.id)
+        ids = [b.id for b in backups]
         self._sources = [None, *backups]
         names = [f"{b.describe()} ({b.kind.capitalize()})" for b in backups]
         # Two backups can have the same timestamp, label and kind. Tk looks
@@ -95,14 +90,15 @@ class StatsWindow(tk.Toplevel):
         try:
             scan = scan_backups(self.game, self._backup_root)
         except OSError as e:
-            self._log.write(self.game, f"Cannot list backups: {e}", error=True)
+            # The list is read each time it opens; log a lasting failure once.
+            self._log.problem(self.game, "stats sources", f"Cannot list backups: {e}")
             return
+        self._log.success(self.game, "stats sources", "Backups can be listed again.")
         self._set_sources(scan.backups, selected)
 
-    def _refresh(self, event: tk.Event) -> str:
+    def refresh(self) -> None:
         self._refresh_sources()
         self._build()
-        return "break"
 
     def _build(self, event: tk.Event | None = None) -> None:
         # Only poll the newest request. Older workers have their own queues
@@ -111,7 +107,7 @@ class StatsWindow(tk.Toplevel):
             self.master.after_cancel(self._poll_id)
         backup = self._sources[self.source.current()]
         inputs = replace(self._live, save_dir=backup.files_dir) if backup else self._live
-        show_all = self.show_all.instate(["selected"])
+        show_all = self.show_all.checked
         self.viewer.set_text(f"Building stats for {self.game.name}…")
         results: SimpleQueue[tuple[bool, str]] = SimpleQueue()
         worker = Thread(target=_build_stats, args=(inputs, show_all, results), daemon=True)
@@ -131,8 +127,10 @@ class StatsWindow(tk.Toplevel):
 
         if ok:
             self._log.write(self.game, "Stats report ready.")
+            sections = statcli.report_sections(text)
         else:
             text = f"Cannot show stats for {self.game.name}: {text}"
             self._log.write(self.game, text, error=True)
+            sections = []
         if self.winfo_exists():
-            self.viewer.set_text(text)
+            self.viewer.set_text(text, sections)

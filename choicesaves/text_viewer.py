@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import tkinter as tk
+from collections.abc import Sequence
 from tkinter import ttk
 
-from .gui_common import ReadOnlyText, with_caps_lock
+from .gui_common import CheckBox, ReadOnlyText, on_write, with_caps_lock
 
 
 class TextViewer(ttk.Frame):
@@ -43,35 +44,24 @@ class TextViewer(ttk.Frame):
         ttk.Button(bar, text="Next", command=lambda: self._move(1)).grid(row=0, column=3)
         self.count = ttk.Label(bar)
         self.count.grid(row=0, column=4, padx=8)
-        # Without a variable a ttk check box starts half-ticked; keep a reference so it stays.
-        self._match_case = tk.BooleanVar(self, value=False)
-        self.match_case = ttk.Checkbutton(
-            bar, text="Match case", variable=self._match_case, command=self._search
-        )
+        self.match_case = CheckBox(bar, text="Match case", command=self._search)
         self.match_case.grid(row=0, column=5)
         self._matches: list[tuple[str, str]] = []
-        trace = self._query.trace_add("write", self._search)
-        self.find.bind("<Destroy>", lambda e: self._query.trace_remove("write", trace))
+        self._sections: Sequence[tuple[int, str]] = ()
+        on_write(self._query, self.find, self._search)
         for key in with_caps_lock("<Control-f>"):
             self.winfo_toplevel().bind(key, self._focus_find)
         for key in ("Return", "KP_Enter"):
             self.find.bind(f"<{key}>", lambda e: self._move(1))
             self.find.bind(f"<Shift-{key}>", lambda e: self._move(-1))
 
-    def set_text(self, content: str) -> None:
-        self.text.configure(state="normal")
-        self.text.delete("1.0", "end")
-        self.text.insert("1.0", content)
-        self.text.configure(state="disabled")
+    def set_text(self, content: str, sections: Sequence[tuple[int, str]] = ()) -> None:
+        """Show content. Jump to lists sections: (line number from 1, title) pairs."""
+        self.text.set_text(content)
         self.text.xview_moveto(0)
         self.text.yview_moveto(0)
 
-        lines = content.split("\n")
-        self._sections = [
-            (i + 1, "Stat table" if line.startswith("Stat  ") else line)
-            for i, line in enumerate(lines)
-            if i and not lines[i - 1] and line and not line[0].isspace()
-        ]
+        self._sections = sections
         self.jump.set("")
         self.jump.configure(values=[label for _, label in self._sections])
         self.jump.state(["!disabled"] if self._sections else ["disabled"])
@@ -101,7 +91,7 @@ class TextViewer(ttk.Frame):
 
         # Tk's -all returns every position in one call, even for long reports.
         lengths = tk.Variable(self)
-        options = () if self.match_case.instate(["selected"]) else ("-nocase",)
+        options = () if self.match_case.checked else ("-nocase",)
         starts = text.tk.call(
             text, "search", "-all", *options, "-count", lengths, "--", query, "1.0", "end-1c"
         )

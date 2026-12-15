@@ -18,7 +18,7 @@ from conftest import PREFIX, SCENES, page, run_game, snapshot
 from choicesaves import backup_list, backups, config, gui, statcli, stats_window
 from choicesaves.backups import BackupError, create_backup, scan_backups, verify_backup
 from choicesaves.gui import App
-from choicesaves.gui_common import chapter_description, chapter_text
+from choicesaves.gui_common import chapter_description, chapter_text, descendants
 from choicesaves.text_viewer import TextViewer
 
 
@@ -85,6 +85,15 @@ def two_games(env):
     shutil.copy2(env.exe, other.executable)
     shutil.copytree(env.save_dir, other.save_dir)
     return [env.game, other]
+
+
+@pytest.fixture
+def clipboard(monkeypatch):
+    """What the app copies, kept from the desktop's clipboard."""
+    copied = []
+    monkeypatch.setattr(tk.Misc, "clipboard_clear", lambda self: copied.clear())
+    monkeypatch.setattr(tk.Misc, "clipboard_append", lambda self, data: copied.append(data))
+    return copied
 
 
 def log_text(app):
@@ -689,7 +698,7 @@ def test_log_running_failures_and_recoveries_are_per_game(make_app, two_games, t
     assert app.calls == []
 
 
-def test_log_is_read_only_and_supports_copy_and_clear(app, monkeypatch):
+def test_log_is_read_only_and_supports_copy_and_clear(app, clipboard):
     text = app.log.text
     focus_widget(text)
     app.log.write(app.game, "First result.")
@@ -701,9 +710,6 @@ def test_log_is_read_only_and_supports_copy_and_clear(app, monkeypatch):
     for line in lines:
         assert re.match(r"^\d{2}:\d{2}:\d{2}\s+Test Game", line)
 
-    clipboard = []
-    monkeypatch.setattr(tk.Misc, "clipboard_clear", lambda self: clipboard.clear())
-    monkeypatch.setattr(tk.Misc, "clipboard_append", lambda self, data: clipboard.append(data))
     text.event_generate("<Control-a>")
     text.event_generate("<Control-c>")
     assert "".join(clipboard).splitlines() == lines
@@ -818,8 +824,7 @@ def test_key_keep_and_stats_do_not_apply_entry_shortcuts_to_the_label(env, app):
     assert app.label_entry.get() == "second draft"
     assert app.calls == []
     add_scenes(env)
-    gc.collect()
-    app.label_entry.event_generate("<Control-t>")
+    start_stats(app, lambda: app.label_entry.event_generate("<Control-t>"))
     wait_for_stats(app)
     assert len(toplevels(app)) == 1
     assert app.label_entry.get() == "second draft"  # No Tk transpose.
@@ -1410,14 +1415,13 @@ def test_edit_dialog_logs_edited_backup_and_changes(env, app):
     assert snapshot(env.save_dir) == before
 
 
-def descendants(parent):
-    for child in parent.winfo_children():
-        yield child
-        yield from descendants(child)
-
-
 def spinboxes(dialog):
     return [w for w in descendants(dialog.top) if isinstance(w, ttk.Spinbox)]
+
+
+def widgets_by_text(parent, cls):
+    """The widgets of one class inside parent, by their text."""
+    return {w.cget("text"): w for w in descendants(parent) if isinstance(w, cls)}
 
 
 def open_long_editor(env, make_app, monkeypatch, game_id, height):
@@ -1468,7 +1472,7 @@ def test_long_editor_keeps_save_visible_and_edits_last_stat(
     assert len(boxes) == len(game.stats)
     stats = {s.name: s.min for s in game.stats}
     assert list(dialog.vars) == list(stats)
-    buttons = {w.cget("text"): w for w in descendants(top) if isinstance(w, ttk.Button)}
+    buttons = widgets_by_text(top, ttk.Button)
     save = buttons["Save as new backup"]
     footer_y = save.winfo_rooty()
     entry = next(w for w in descendants(dialog.footer) if isinstance(w, ttk.Entry))
@@ -1522,9 +1526,7 @@ def test_edit_columns_keep_short_groups_whole_and_repeat_long_headings(env, make
 def test_edit_ungrouped_stats_fit_one_column_without_temp_legend(env, make_app, monkeypatch):
     dialog = open_long_editor(env, make_app, monkeypatch, "bloodmoney", 1080)
     assert len({box.master for box in spinboxes(dialog)}) == 1
-    assert not any(
-        "temp:" in w.cget("text") for w in descendants(dialog.top) if isinstance(w, ttk.Label)
-    )
+    assert not any("temp:" in text for text in widgets_by_text(dialog.top, ttk.Label))
 
 
 def test_edit_wheel_and_scrollbar_scroll_without_changing_stats(env, make_app, monkeypatch):
@@ -1557,15 +1559,26 @@ def test_edit_wheel_and_scrollbar_scroll_without_changing_stats(env, make_app, m
     assert_in_view(dialog.canvas, note)
 
 
+def test_edit_focus_scrolls_a_hidden_column_into_view(env, make_app, monkeypatch):
+    monkeypatch.setattr(tk.Misc, "winfo_screenwidth", lambda self: 500)
+    dialog = open_long_editor(env, make_app, monkeypatch, "lordsofinfinity", 720)
+    canvas = dialog.canvas
+    first, *_, last = spinboxes(dialog)
+    assert last.winfo_rootx() - canvas.winfo_rootx() > canvas.winfo_width()
+    for box in (last, first):
+        box.event_generate("<FocusIn>")
+        dialog.top.update()
+        assert_in_view(canvas, box)
+
+
 def test_edit_shows_original_value_count_range_and_reset(env, make_app):
     dialog = open_mapped_editor(make_app, env.game, create_backup(env.game, root=env.root))
     box = spinboxes(dialog)[2]
     focus_widget(box)
     assert dialog.info.cget("text") == "Mystical: 0 to 100"
-    labels = [w for w in descendants(dialog.top) if isinstance(w, ttk.Label)]
-    assert any("temp:" in w.cget("text") for w in labels)
-    name = next(w for w in labels if w.cget("text") == "Mystical")
-    note = next(w for w in labels if w.cget("text") == "temp 41")
+    labels = widgets_by_text(dialog.top, ttk.Label)
+    assert any("temp:" in text for text in labels)
+    name, note = labels["Mystical"], labels["temp 41"]
     box.set("035")
     assert dialog.change_count.cget("text") == "0 changed"
     assert note.cget("text") == "temp 41"
@@ -1576,12 +1589,7 @@ def test_edit_shows_original_value_count_range_and_reset(env, make_app):
     assert dialog.change_count.cget("text") == "1 changed"
     dialog.vars["health"].set("60")
     assert dialog.change_count.cget("text") == "2 changed"
-    reset = next(
-        w
-        for w in descendants(dialog.footer)
-        if isinstance(w, ttk.Button) and w.cget("text") == "Reset"
-    )
-    reset.invoke()
+    widgets_by_text(dialog.footer, ttk.Button)["Reset"].invoke()
     assert dialog.changed_values() == {}
     assert dialog.change_count.cget("text") == "0 changed"
     assert box.get() == "35" and note.cget("text") == "temp 41"
@@ -1593,7 +1601,7 @@ def test_edit_disabled_stat_lists_reason_without_focus(env, make_app):
     dialog = open_mapped_editor(make_app, game, create_backup(game, root=env.root))
     (box,) = spinboxes(dialog)
     assert box.instate(["disabled"])
-    labels = [w.cget("text") for w in descendants(dialog.top) if isinstance(w, ttk.Label)]
+    labels = list(widgets_by_text(dialog.top, ttk.Label))
     assert "not editable" in labels
     assert any("Intro" in text and "boolean" in text for text in labels)
 
@@ -1677,6 +1685,22 @@ def test_edit_dialog_clamps_on_save_and_preserves_untouched_outlier(env, make_ap
     assert verify_backup(source) == original
 
 
+def test_edit_value_clamped_back_to_the_old_value_is_not_a_change(env, make_app):
+    stat = replace(env.game.stat("forceful"), max=20)  # the save holds "20"
+    game = replace(env.game, stats=(stat,))
+    dialog = open_mapped_editor(make_app, game, create_backup(game, root=env.root))
+    (box,) = spinboxes(dialog)
+    box.focus_force()
+    dialog.top.update()
+    dialog.vars["forceful"].set("150")
+    assert dialog.change_count.cget("text") == "1 changed"
+    box.event_generate("<Return>")
+    assert box.get() == "20"
+    assert dialog.change_count.cget("text") == "0 changed"
+    assert dialog.save() is None
+    assert "no stat was changed" in dialog.error_label.cget("text")
+
+
 def test_edit_dialog_keeps_its_game_after_the_window_switches(env, make_app, two_games):
     app = make_app(two_games)
     source = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
@@ -1715,31 +1739,48 @@ def test_edit_dialog_without_changes(env, app):
     dialog.top.destroy()
 
 
-def invoke_stats(app):
+def start_stats(app, trigger):
     # Finalize previous tests' Tk variables on this thread before starting a worker.
     gc.collect()
-    app.stats_btn.invoke()
+    trigger()
+
+
+def invoke_stats(app):
+    start_stats(app, app.stats_btn.invoke)
 
 
 def add_scenes(env):
     shutil.copytree(SCENES, env.exe.parent / "scenes")
 
 
-def stats_viewer(window):
-    (viewer,) = [w for w in descendants(window) if isinstance(w, TextViewer)]
-    return viewer
+def finished_stats(app):
+    log = log_text(app)
+    return log.count("Stats report ready.") + log.count("Cannot show stats for ")
 
 
 def wait_for_stats(app, reports=1):
+    """Wait until the log shows this many finished reports in all."""
     deadline = time.monotonic() + 5
-    while True:
-        log = log_text(app)
-        if log.count("Stats report ready.") + log.count("Cannot show stats for ") >= reports:
-            return
+    while finished_stats(app) < reports:
         if time.monotonic() >= deadline:
-            pytest.fail(f"Stats did not finish: {log}")
+            pytest.fail(f"Stats did not finish: {log_text(app)}")
         app.root.update()
         time.sleep(0.005)
+
+
+def rebuild(app, action):
+    """Run action and wait until one more report has finished."""
+    reports = finished_stats(app) + 1
+    action()
+    wait_for_stats(app, reports)
+
+
+def open_stats(app):
+    """Open the Stats window from the main window and wait for its report."""
+    invoke_stats(app)
+    wait_for_stats(app)
+    (window,) = toplevels(app)
+    return window
 
 
 def cli_stats(app, capsys, *options):
@@ -1753,11 +1794,9 @@ def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, 
     app.game_buttons[1].invoke()
     expected = cli_stats(app, capsys)
 
-    invoke_stats(app)
-    wait_for_stats(app)
+    window = open_stats(app)
     assert not app.calls
-    (window,) = toplevels(app)
-    viewer = stats_viewer(window)
+    viewer = window.viewer
     assert "Stat table" in viewer.jump.cget("values")
     text = viewer.text
     assert text.get("1.0", "end-1c") == expected
@@ -1782,15 +1821,11 @@ def test_stats_reads_hidden_backup_and_toggles_all_like_cli(env, app, capsys):
     assert not app.tree.exists(backup.id)
     before = snapshot(backup.files_dir)
 
-    invoke_stats(app)
-    wait_for_stats(app)
-    (window,) = toplevels(app)
+    window = open_stats(app)
     source = window.source
     assert source.get() == "Live saves"
     assert source.instate(["readonly"])
-    assert "Read from (--save-dir)" in [
-        w.cget("text") for w in descendants(window) if isinstance(w, ttk.Label)
-    ]
+    assert "Read from (--save-dir)" in widgets_by_text(window, ttk.Label)
     assert window.show_all.cget("text") == "Show text and true/false (--all)"
     gc.collect()  # a check box whose variable is collected falls back to half-ticked
     for box in (window.show_all, window.viewer.match_case):
@@ -1801,25 +1836,21 @@ def test_stats_reads_hidden_backup_and_toggles_all_like_cli(env, app, capsys):
     assert backup.when in labels[target] and "Auto" in labels[target]
 
     source.current(target)
-    source.event_generate("<<ComboboxSelected>>")
-    wait_for_stats(app, reports=2)
+    rebuild(app, lambda: source.event_generate("<<ComboboxSelected>>"))
     text = window.viewer.text
     options = ["--save-dir", str(backup.files_dir)]
     assert text.get("1.0", "end-1c") == cli_stats(app, capsys, *options)
-    window.show_all.invoke()
-    wait_for_stats(app, reports=3)
+    rebuild(app, window.show_all.invoke)
     assert text.get("1.0", "end-1c") == cli_stats(app, capsys, *options, "--all")
     assert "Ana Ló" in text.get("1.0", "end-1c")
     assert snapshot(backup.files_dir) == before
 
     source.current(0)
-    source.event_generate("<<ComboboxSelected>>")
-    wait_for_stats(app, reports=4)
+    rebuild(app, lambda: source.event_generate("<<ComboboxSelected>>"))
     assert text.get("1.0", "end-1c") == cli_stats(app, capsys, "--all")
     play_page(env, 9)
     focus_widget(window.viewer.find)
-    window.viewer.find.event_generate("<F5>")
-    wait_for_stats(app, reports=5)
+    rebuild(app, lambda: window.viewer.find.event_generate("<F5>"))
     assert text.get("1.0", "end-1c") == cli_stats(app, capsys, "--all")
 
 
@@ -1829,8 +1860,7 @@ def test_stats_row_menu_distinguishes_identical_backup_names_after_refresh(env, 
     target = create_backup(env.game, root=env.root, label="Duel", now=now)
     create_backup(env.game, root=env.root, label="Duel", now=now)
     app.refresh(select=target.id)
-    gc.collect()
-    app.row_menu.invoke("Stats for this backup…")
+    start_stats(app, lambda: app.row_menu.invoke("Stats for this backup…"))
     wait_for_stats(app)
     (window,) = toplevels(app)
     live, first, second = window.source.cget("values")
@@ -1844,10 +1874,31 @@ def test_stats_row_menu_distinguishes_identical_backup_names_after_refresh(env, 
     app.on_delete()
     assert not target.path.exists()
     focus_widget(text)
-    text.event_generate("<F5>")
-    wait_for_stats(app, reports=2)
+    rebuild(app, lambda: text.event_generate("<F5>"))
     assert "save folder not found" in text.get("1.0", "end-1c")
     assert text.get("1.0", "end-1c") == cli_stats(app, capsys, *options)
+
+
+def test_stats_source_list_logs_a_lasting_scan_failure_once(env, app, monkeypatch):
+    create_backup(env.game, root=env.root, label="Dawn")
+    app.refresh()
+    monkeypatch.setattr(statcli, "report_text", lambda inputs, *, show_all: "Report")
+    window = open_stats(app)
+    labels = window.source.cget("values")
+
+    def denied(game, root):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(stats_window, "scan_backups", denied)
+    for _ in range(2):  # Tk runs this each time the list opens.
+        window.tk.call(window.source.cget("postcommand"))
+    assert log_text(app).count("Cannot list backups: denied") == 1
+    assert window.source.cget("values") == labels
+
+    monkeypatch.setattr(stats_window, "scan_backups", scan_backups)
+    window.tk.call(window.source.cget("postcommand"))
+    window.tk.call(window.source.cget("postcommand"))
+    assert log_text(app).count("Backups can be listed again.") == 1
 
 
 def test_stats_late_report_cannot_overwrite_new_options(app, monkeypatch):
@@ -1907,7 +1958,7 @@ def test_stats_build_keeps_tk_responsive_and_reports_original_game(
         (window,) = toplevels(app)
         assert window.winfo_ismapped()
         assert env.game.name in window.title()
-        viewer = stats_viewer(window)
+        viewer = window.viewer
         assert viewer.text.get("1.0", "end-1c") == f"Building stats for {env.game.name}…"
         viewer.find.insert(0, "magic")
     finally:
@@ -1938,9 +1989,9 @@ def test_stats_closing_slow_window_leaves_second_report_alone(make_app, two_game
         invoke_stats(app)
         wait_for_stats(app)
         _, fast = toplevels(app)
-        text = stats_viewer(fast).text
+        text = fast.viewer.text
         assert text.get("1.0", "end-1c") == "Other Game (other)"
-        find = stats_viewer(slow).find
+        find = slow.viewer.find
         focus_widget(find)
         find.event_generate("<Escape>")
         assert not slow.winfo_exists()
@@ -1951,18 +2002,13 @@ def test_stats_closing_slow_window_leaves_second_report_alone(make_app, two_game
     assert text.get("1.0", "end-1c") == "Other Game (other)"
 
 
-def test_stats_find_navigation_case_and_copy(app, monkeypatch):
+def test_stats_find_navigation_case_and_copy(app, monkeypatch, clipboard):
     report = "a.b axb A.B a.b"
     monkeypatch.setattr(statcli, "report_text", lambda inputs, *, show_all: report)
-    invoke_stats(app)
-    wait_for_stats(app)
-    (window,) = toplevels(app)
-    viewer = stats_viewer(window)
+    window = open_stats(app)
+    viewer = window.viewer
     text = viewer.text
     focus_widget(text)
-    clipboard = []
-    monkeypatch.setattr(tk.Misc, "clipboard_clear", lambda self: clipboard.clear())
-    monkeypatch.setattr(tk.Misc, "clipboard_append", lambda self, data: clipboard.append(data))
     text.event_generate("<Control-a>")
     text.event_generate("<Control-c>")
     assert clipboard == [report]
@@ -1993,10 +2039,8 @@ def test_stats_find_navigation_case_and_copy(app, monkeypatch):
 def test_stats_jump_to_sections_ignores_indented_lines(app, monkeypatch):
     report = "Title\n\n  notes\n\nWarnings\n" + "  warning\n" * 100 + "\nConfig check (a.json)"
     monkeypatch.setattr(statcli, "report_text", lambda inputs, *, show_all: report)
-    invoke_stats(app)
-    wait_for_stats(app)
-    (window,) = toplevels(app)
-    viewer = stats_viewer(window)
+    window = open_stats(app)
+    viewer = window.viewer
     jump = viewer.jump
     assert tuple(jump.cget("values")) == ("Warnings", "Config check (a.json)")
     target = viewer.text.search("Config check", "1.0")
@@ -2011,18 +2055,17 @@ def test_stats_missing_scenes_shows_error_on_main_thread(app, monkeypatch):
     threads = []
     set_text = TextViewer.set_text
 
-    def record_thread(viewer, content):
+    def record_thread(viewer, content, sections=()):
         threads.append(threading.current_thread())
-        set_text(viewer, content)
+        set_text(viewer, content, sections)
 
     monkeypatch.setattr(TextViewer, "set_text", record_thread)
-    invoke_stats(app)
-    wait_for_stats(app)
-    (window,) = toplevels(app)
-    message = stats_viewer(window).text.get("1.0", "end-1c")
+    viewer = open_stats(app).viewer
+    message = viewer.text.get("1.0", "end-1c")
     assert threads[-1] is threading.main_thread()
     assert "no ChoiceScript scenes found" in message
     assert "Traceback" not in message
+    assert viewer.jump.instate(["disabled"])  # error text has no sections
     assert "no ChoiceScript scenes found" in log_text(app)
     assert not app.calls
 
@@ -2034,12 +2077,10 @@ def test_stats_bug_shows_its_traceback(env, app, monkeypatch, capsys):
         raise ZeroDivisionError("a bug")
 
     monkeypatch.setattr(statcli, "build_report", broken)
-    invoke_stats(app)
-    wait_for_stats(app)
+    window = open_stats(app)
     assert not app.calls
-    (window,) = toplevels(app)
     assert env.game.name in window.title()
-    text = stats_viewer(window).text
+    text = window.viewer.text
     message = text.get("1.0", "end-1c")
     assert "Traceback" in message and "ZeroDivisionError: a bug" in message
     assert "ZeroDivisionError: a bug" in capsys.readouterr().err
@@ -2048,11 +2089,9 @@ def test_stats_bug_shows_its_traceback(env, app, monkeypatch, capsys):
 
 def test_stats_worker_that_ends_without_a_result_shows_error(env, app, monkeypatch):
     monkeypatch.setattr(stats_window, "_build_stats", lambda inputs, show_all, results: None)
-    invoke_stats(app)
-    wait_for_stats(app)
+    window = open_stats(app)
     assert not app.calls
-    (window,) = toplevels(app)
-    text = stats_viewer(window).text
+    text = window.viewer.text
     assert "The report stopped without a result." in text.get("1.0", "end-1c")
     assert "The report stopped without a result." in log_text(app)
 

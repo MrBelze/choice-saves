@@ -15,7 +15,7 @@ from .backups import (
     verify_backup,
 )
 from .config import GameConfig
-from .gui_common import auto_remaining, chapter_description
+from .gui_common import CheckBox, auto_remaining, chapter_description
 
 
 def restore_advice(game: GameConfig, root: Path) -> str:
@@ -78,16 +78,15 @@ class BackupDialog(simpledialog.Dialog):
         question: str,
         explanation: str,
         folder: str | None = None,
-        pre_restore: bool | None = None,
+        offer_pre_restore: bool = False,
     ):
         self.backup = backup
         self.action = action
         self.question = question
         self.explanation = explanation
         self.folder = folder
-        self.pre_restore = (
-            tk.BooleanVar(parent, value=pre_restore) if pre_restore is not None else None
-        )
+        self.offer_pre_restore = offer_pre_restore
+        self.pre_restore: CheckBox | None = None
         super().__init__(parent, f"{action} backup")
 
     def body(self, master: tk.Frame) -> None:
@@ -102,12 +101,12 @@ class BackupDialog(simpledialog.Dialog):
         if self.folder is not None:
             _detail(frame, f"Save folder: {self.folder}")
         _detail(frame, self.explanation, gap=12)
-        if self.pre_restore is not None:
-            ttk.Checkbutton(
-                frame,
-                text="Back up the current saves first (Pre-restore backup)",
-                variable=self.pre_restore,
-            ).pack(anchor="w", pady=(4, 0))
+        if self.offer_pre_restore:
+            # Unticked, so the user chooses each time whether to take a Pre-restore backup.
+            self.pre_restore = CheckBox(
+                frame, text="Back up the current saves first (Pre-restore backup)"
+            )
+            self.pre_restore.pack(anchor="w", pady=(4, 0))
 
     def buttonbox(self) -> None:
         buttons = ttk.Frame(self, padding=(15, 0, 15, 15))
@@ -123,4 +122,4 @@ class BackupDialog(simpledialog.Dialog):
                 button.bind(sequence, lambda e: e.widget.invoke())
 
     def apply(self) -> None:
-        self.result = self.pre_restore.get() if self.pre_restore is not None else True
+        self.result = self.pre_restore.checked if self.pre_restore is not None else True

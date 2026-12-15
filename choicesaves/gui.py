@@ -272,7 +272,7 @@ class App:
             question=f"Replace the saves of {self.game.name} with this backup?",
             folder=self.folder_path.get(),
             explanation=reason,
-            pre_restore=False,  # the user ticks it to take a Pre-restore backup
+            offer_pre_restore=True,
         ).result
 
     def confirm_delete(self, backup: Backup) -> bool:
@@ -579,13 +579,13 @@ class App:
 
     # ---- actions
 
-    def on_stats(self, backup: Backup | None = None) -> None:
-        StatsWindow(self, backup)
+    def on_stats(self) -> None:
+        StatsWindow(self)
 
     def on_backup_stats(self) -> None:
         backup = self._backup_for_action()
         if backup is not None:
-            self.on_stats(backup)
+            StatsWindow(self, backup)
 
     def on_backup(self) -> None:
         if not self._save_label():

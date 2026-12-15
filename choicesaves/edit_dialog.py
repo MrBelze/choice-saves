@@ -9,7 +9,15 @@ from typing import TYPE_CHECKING
 
 from .backups import Backup
 from .editor import EditError, EditView, StatRow, create_edited_backup
-from .gui_common import chapter_description, reveal, scroll_canvas, wheel_scrolls
+from .gui_common import (
+    chapter_description,
+    descendants,
+    on_write,
+    reveal,
+    scroll_canvas,
+    shortcut,
+    wheel_scrolls,
+)
 from .savefile import fmt
 
 if TYPE_CHECKING:
@@ -41,11 +49,28 @@ def _columns(rows: list[StatRow], height: int, row_height: int, heading_height: 
         yield column
 
 
-def _other_values(row: StatRow) -> str:
-    return ", ".join(
+def _shown(row: StatRow) -> str:
+    return "" if row.value is None else fmt(row.value)
+
+
+def _differs(row: StatRow, typed: str) -> bool:
+    """Whether the typed text changes the stat. Text that is not a whole number is a
+    change unless it is the value as shown, so a fractional value can stay as it is."""
+    typed = typed.strip()
+    try:
+        return int(typed) != row.value
+    except ValueError:
+        return typed != _shown(row)
+
+
+def _hints(row: StatRow) -> tuple[str, str]:
+    """The note beside an editable stat: its other saves' values, and after an edit,
+    the value it had."""
+    others = ", ".join(
         f"{'temp' if slot == 'statetemp' else slot} {fmt(value)}"
         for slot, value in row.others.items()
     )
+    return others, f"was {_shown(row)}"
 
 
 class EditDialog:
@@ -55,8 +80,7 @@ class EditDialog:
         self.app = app
         self.backup = backup = view.backup
         self.vars: dict[str, tk.StringVar] = {}
-        self.initial: dict[str, str] = {}
-        self._changed: set[str] = set()
+        self.rows: dict[str, StatRow] = {}
         # The window can switch games while the dialog is open (its grab can fail).
         self.game = game = app.game
 
@@ -136,14 +160,11 @@ class EditDialog:
         top.update_idletasks()
         top.geometry(f"{frame.winfo_reqwidth()}x{frame.winfo_reqheight()}")
 
-        widgets = [self.rows_frame]
-        for column in self.rows_frame.winfo_children():
-            widgets.extend([column, *column.winfo_children()])
-        wheel_scrolls(canvas, widgets)
+        wheel_scrolls(canvas, [self.rows_frame, *descendants(self.rows_frame)])
         top.bind("<Escape>", self.close)
         top.protocol("WM_DELETE_WINDOW", self.close)
         for key in ("Return", "KP_Enter"):
-            top.bind(f"<Control-{key}>", self._save_key)
+            top.bind(f"<Control-{key}>", shortcut(self.save))
         top.bind("<Prior>", lambda _: canvas.yview_scroll(-1, "pages"))
         top.bind("<Next>", lambda _: canvas.yview_scroll(1, "pages"))
         top.deiconify()
@@ -179,8 +200,7 @@ class EditDialog:
             measure = self.app.heading_font.measure
             stats = [row for _, rows in groups for row in rows]
             column.columnconfigure(0, minsize=max(measure(r.spec.label) for r in stats) + 12)
-            notes = [f"was {fmt(r.value)}" for r in stats if r.editable]
-            notes.extend(_other_values(r) for r in stats if r.others)
+            notes = [note for r in stats if r.editable for note in _hints(r)]
             if notes:
                 column.columnconfigure(2, minsize=max(map(measure, notes)) + 10)
             i = 0
@@ -203,7 +223,6 @@ class EditDialog:
         spec = row.spec
         label = ttk.Label(column, text=spec.label)
         label.grid(row=i, column=0, sticky="w", padx=(0, 8))
-        text = "" if row.value is None else fmt(row.value)
         box = ttk.Spinbox(column, from_=spec.min, to=spec.max, increment=1, width=6)
         box.grid(row=i, column=1, sticky="w", pady=1)
         hint = ttk.Label(column, foreground="gray30")
@@ -214,33 +233,22 @@ class EditDialog:
             return
 
         name = spec.name
-        var = self.vars[name] = tk.StringVar(self.top, value=text)
-        self.initial[name] = text
+        var = self.vars[name] = tk.StringVar(self.top, value=_shown(row))
+        self.rows[name] = row
         box.configure(textvariable=var)
         box.bind("<FocusIn>", lambda e: self._reveal_stat(box, row))
         for event in ("<FocusOut>", "<Return>", "<KP_Enter>"):
             box.bind(event, lambda e: self._stat_value(name))
-        original = _other_values(row)
+        original, was = _hints(row)
         hint.configure(text=original)
 
         def mark(*_args):
-            typed = var.get().strip()
-            try:
-                changed = int(typed) != row.value
-            except ValueError:
-                changed = typed != text  # Preserve original fractional values.
-            if changed:
-                self._changed.add(name)
-                label.configure(font=self.app.heading_font)
-                hint.configure(text=f"was {text}")
-            else:
-                self._changed.discard(name)
-                label.configure(font="TkDefaultFont")
-                hint.configure(text=original)
-            self.change_count.configure(text=f"{len(self._changed)} changed")
+            changed = _differs(row, var.get())
+            label.configure(font=self.app.heading_font if changed else "TkDefaultFont")
+            hint.configure(text=was if changed else original)
+            self.change_count.configure(text=f"{len(self.changed_names())} changed")
 
-        trace = var.trace_add("write", mark)
-        box.bind("<Destroy>", lambda e: var.trace_remove("write", trace))
+        on_write(var, box, mark)
 
     def _reveal_stat(self, box: ttk.Spinbox, row: StatRow) -> None:
         spec = row.spec
@@ -250,16 +258,14 @@ class EditDialog:
         reveal(self.canvas, y, y + box.winfo_height(), self.rows_frame.winfo_reqheight())
         x = column.winfo_x()
         right = x + column.winfo_width()
-        if x < self.canvas.canvasx(0):
-            self.canvas.xview_moveto(x / self.rows_frame.winfo_reqwidth())
-        elif right > self.canvas.canvasx(self.canvas.winfo_width()):
-            self.canvas.xview_moveto(
-                (right - self.canvas.winfo_width()) / self.rows_frame.winfo_reqwidth()
-            )
+        reveal(self.canvas, x, right, self.rows_frame.winfo_reqwidth(), axis="x")
+
+    def changed_names(self) -> list[str]:
+        return [n for n, var in self.vars.items() if _differs(self.rows[n], var.get())]
 
     def reset(self) -> None:
         for name, var in self.vars.items():
-            var.set(self.initial[name])
+            var.set(_shown(self.rows[name]))
         self.error_label.grid_remove()
 
     def confirm_discard(self) -> bool:
@@ -271,18 +277,14 @@ class EditDialog:
         )
 
     def close(self, event: tk.Event | None = None) -> None:
-        if not (self._changed or self.label_var.get()) or self.confirm_discard():
+        if not (self.changed_names() or self.label_var.get()) or self.confirm_discard():
             self.top.destroy()
-
-    def _save_key(self, event: tk.Event) -> str:
-        self.save()
-        return "break"
 
     def _stat_value(self, name: str, *, saving: bool = False) -> int | None:
         """Clamp edited integers, leaving invalid text for the user to correct."""
-        var = self.vars[name]
+        var, row = self.vars[name], self.rows[name]
         text = var.get().strip()
-        if name not in self._changed:
+        if not _differs(row, text):
             return None  # Older saves can already exceed the configured limits.
         spec = self.game.stat(name)
         try:
@@ -294,7 +296,7 @@ class EditDialog:
         bounded = max(spec.min, min(value, spec.max))
         if bounded != value:
             var.set(str(bounded))
-        return bounded if name in self._changed else None
+        return bounded if bounded != row.value else None  # Clamped back to the old value.
 
     def changed_values(self) -> dict[str, int]:
         """Read all edits, including a field that still has focus when saving."""
