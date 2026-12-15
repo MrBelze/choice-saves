@@ -1570,6 +1570,12 @@ def test_edit_focus_scrolls_a_hidden_column_into_view(env, make_app, monkeypatch
         dialog.top.update()
         assert_in_view(canvas, box)
 
+    top = canvas.yview()
+    first.event_generate("<Shift-Button-5>")
+    assert canvas.xview()[0] > 0 and canvas.yview() == top
+    first.event_generate("<Shift-Button-4>")
+    assert canvas.xview()[0] == 0
+
 
 def test_edit_shows_original_value_count_range_and_reset(env, make_app):
     dialog = open_mapped_editor(make_app, env.game, create_backup(env.game, root=env.root))
@@ -1923,6 +1929,7 @@ def test_stats_late_report_cannot_overwrite_new_options(app, monkeypatch):
         window.show_all.invoke()
         wait_for_stats(app)
         assert window.viewer.text.get("1.0", "end-1c") == "All stats"
+        assert log_text(app).count("Building stats…") == 1  # one build, then its replacement
     finally:
         release.set()
     workers[0].join(timeout=2)
@@ -2037,12 +2044,16 @@ def test_stats_find_navigation_case_and_copy(app, monkeypatch, clipboard):
 
 
 def test_stats_jump_to_sections_ignores_indented_lines(app, monkeypatch):
-    report = "Title\n\n  notes\n\nWarnings\n" + "  warning\n" * 100 + "\nConfig check (a.json)"
+    report = (
+        "Title\n\n  notes\n\nWarnings\n"
+        + "  warning\n" * 100
+        + "\nConfig check (a.json)\n\nScenes used: a, b"
+    )
     monkeypatch.setattr(statcli, "report_text", lambda inputs, *, show_all: report)
     window = open_stats(app)
     viewer = window.viewer
     jump = viewer.jump
-    assert tuple(jump.cget("values")) == ("Warnings", "Config check (a.json)")
+    assert tuple(jump.cget("values")) == ("Warnings", "Config check (a.json)", "Scenes used")
     target = viewer.text.search("Config check", "1.0")
     assert not viewer.text.bbox(target)
     jump.current(1)

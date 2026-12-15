@@ -56,6 +56,9 @@ def auto_remaining(backup: Backup, backups: Iterable[Backup]) -> str:
     return f"{remaining} more auto {noun}"
 
 
+SHIFT = 0x1  # Shift in a Tk event's state
+
+
 def scroll_canvas(parent: tk.Misc, **options: object) -> tk.Canvas:
     """A canvas that scrolls a frame of widgets, in the theme's frame colour."""
     background = ttk.Style().lookup("TFrame", "background")
@@ -63,12 +66,14 @@ def scroll_canvas(parent: tk.Misc, **options: object) -> tk.Canvas:
 
 
 def wheel_scrolls(canvas: tk.Canvas, widgets: Iterable[tk.Misc]) -> None:
-    """Scroll the canvas with the mouse wheel over it or over any of widgets. A widget's
-    own bindings run before its class bindings, so a spinbox keeps its value."""
+    """Scroll the canvas with the mouse wheel over it or over any of widgets, sideways
+    with Shift held. A widget's own bindings run before its class bindings, so a
+    spinbox keeps its value."""
 
     def wheel(event: tk.Event) -> str:
         up = event.num == 4 or event.delta > 0
-        canvas.yview_scroll(-1 if up else 1, "units")
+        scroll = canvas.xview_scroll if event.state & SHIFT else canvas.yview_scroll
+        scroll(-1 if up else 1, "units")
         return "break"
 
     for widget in (canvas, *widgets):

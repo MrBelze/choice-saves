@@ -241,7 +241,7 @@ Stats – Test Game
 - **Show text and true/false (--all)** adds those stats.
 - The control labels name `--save-dir` and `--all`, so the report's hints, such as `(--all shows text and true/false)`, point at controls the window has. This settles D06 (Command-line hints in the Stats window).
 - Changing either option, or F5, builds the report again in the background.
-- **Jump to** lists the report's sections: lines that start at column 0 after a blank line, such as `Uncertain suggestions`, `Warnings` and `Config check (…)`.
+- **Jump to** lists the report's sections: lines that start at column 0 after a blank line, such as `Uncertain suggestions`, `Warnings` and `Config check (…)`. A line that starts a list is named by its text before the colon. An error has no sections.
 - **Find** (Ctrl+F): highlights every match and counts them. Enter goes to the next match, Shift+Enter to the previous one.
 - `Stats for this backup…` in a row's right-click menu opens P8 with that backup in Read from.
 - Each Stats… opens a new window, as today. Escape closes it.

@@ -380,10 +380,12 @@ def format_report(report: Report, stats: list[str] | None = None, show_all: bool
 
 def report_sections(text: str) -> list[tuple[int, str]]:
     """Where a formatted report's sections start: (line number from 1, title) for each
-    line at column 0 after a blank line. The table's header line is titled Stat table."""
+    line at column 0 after a blank line. The table's header line is titled Stat table,
+    and a line that starts a list, such as `Scenes used for limits, …: a, b`, is titled
+    by the text before its colon."""
     lines = text.split("\n")
     return [
-        (i + 1, "Stat table" if line.startswith("Stat  ") else line)
+        (i + 1, "Stat table" if line.startswith("Stat  ") else line.split(": ", 1)[0])
         for i, line in enumerate(lines)
         if i and not lines[i - 1] and line and not line[0].isspace()
     ]

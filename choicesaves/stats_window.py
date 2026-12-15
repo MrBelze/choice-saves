@@ -103,7 +103,8 @@ class StatsWindow(tk.Toplevel):
     def _build(self, event: tk.Event | None = None) -> None:
         # Only poll the newest request. Older workers have their own queues
         # and cannot replace a report after the user changes either option.
-        if self._poll_id is not None:
+        replacing = self._poll_id is not None
+        if replacing:
             self.master.after_cancel(self._poll_id)
         backup = self._sources[self.source.current()]
         inputs = replace(self._live, save_dir=backup.files_dir) if backup else self._live
@@ -112,7 +113,8 @@ class StatsWindow(tk.Toplevel):
         results: SimpleQueue[tuple[bool, str]] = SimpleQueue()
         worker = Thread(target=_build_stats, args=(inputs, show_all, results), daemon=True)
         worker.start()
-        self._log.write(self.game, "Building stats…")
+        if not replacing:  # The log already shows the build this one replaces.
+            self._log.write(self.game, "Building stats…")
         self._poll_id = self.master.after(STATS_POLL_MS, self._check_stats, results, worker)
 
     def _check_stats(self, results: SimpleQueue[tuple[bool, str]], worker: Thread) -> None:
