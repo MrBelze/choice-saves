@@ -394,15 +394,15 @@ House style:
 * milestone: M27
 * recommended_model: Claude Code / Opus
 * depends_on: [T83]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-15
 * blocked_reason: none
-* updated_on: 2026-12-14
+* updated_on: 2026-12-15
 * goal: The app cannot show the code of the page a save is on, so the user cannot see the stat checks behind the current choice.
 * deliverable: A reader that gives a save's current page as the lines of its scene from `lineNum`, with the save's value of each variable those lines use, and tests on the test game.
 * done_when: A test on a test-game save gets the lines of its `sceneName` scene from its `lineNum`, with the save's value of each variable they use.
 * verify: `python3 -m pytest -q -k page`
-* notes: From D11 at v1.2-archive; scenes load with `gamefiles.load_scenes`, as for the stats tool. Saves hold `sceneName` in `stats` and `lineNum` at the top level, but the test game's `state` points past the end of its 16-line `2-test` scene.
+* notes: `current_page.read_page` takes a payload from `savefile.read_data` and scenes from `gamefiles.load_scenes`; the test game's `state` now resumes at line 2 of `2-test`. A `statetemp` at a scene's end can point one line past it, which the reader reports as an error.
 
 ### T85 — In-game check: current page
 * milestone: M27

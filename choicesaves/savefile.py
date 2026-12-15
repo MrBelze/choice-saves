@@ -77,13 +77,18 @@ def parse_state(raw: bytes, file_name: str) -> StateSave:
     return StateSave(key=key, data=data)
 
 
-def read_stats(raw: bytes, file_name: str) -> dict:
-    """The 'stats' object of a state save, for display only. Raises SaveFormatError.
+def read_data(raw: bytes, file_name: str) -> dict:
+    """The whole payload of a state save, for display only. Raises SaveFormatError.
 
     Unlike parse_state, it does not require an exact re-serialization, because
     nothing is written back.
     """
-    return _load(raw, file_name)[2]["stats"]
+    return _load(raw, file_name)[2]
+
+
+def read_stats(raw: bytes, file_name: str) -> dict:
+    """The 'stats' object of a state save, for display only. Raises SaveFormatError."""
+    return read_data(raw, file_name)["stats"]
 
 
 def read_stat(raw: bytes, file_name: str, name: str) -> object | None:
