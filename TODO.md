@@ -73,7 +73,7 @@ House style:
 
 ### M27 — Current page view
 * outcome: The user can open, after a spoiler warning, a window that shows the code of the page a save is on with the save's values.
-* task_ids: [T84, T85, T102, T103, T86, T87]
+* task_ids: [T105, T84, T85, T102, T103, T86, T87]
 * notes: none
 
 ### M28 — Release v1.3
@@ -376,6 +376,20 @@ House style:
 * verify: `docs/evidence/T83-review-m26.md` gives each finding with its fix commit or its D## ID.
 * notes: Steps are in structured-project-workflow-reference.md (Milestone review).
 
+### T105 — Fix the flaky focus tests
+* milestone: M27
+* recommended_model: Claude Code / Opus
+* depends_on: [T83]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-15
+* goal: GUI tests that wait for the window manager to focus a window fail in about 3% of `tests/test_gui.py` runs, so a failure in T102, T103 or the T87 review may not be the change's fault (D21).
+* deliverable: A fix for the focus failures, in the tests or the app wherever the cause lies, and D21 marked done.
+* done_when: `tests/test_gui.py` passes 100 runs in a row on the M27 branch.
+* verify: `docs/evidence/T105-focus-tests.md` names the cause and gives the failure counts before and after the fix.
+* notes: See docs/evidence/T83-review-m26.md (Test runs). The two failures caught were Ctrl+K in the Label field and Escape in the Restore dialog, and the tests run on the desktop's own X display (XWayland), not a headless one.
+
 ### T84 — Read a save's current page
 * milestone: M27
 * recommended_model: Claude Code / Opus
@@ -407,11 +421,11 @@ House style:
 ### T102 — One table for backup actions
 * milestone: M27
 * recommended_model: OpenAI Codex / medium effort
-* depends_on: [T83]
+* depends_on: [T83, T105]
 * status: pending
 * completed_on: none
 * blocked_reason: none
-* updated_on: 2026-12-14
+* updated_on: 2026-12-15
 * goal: Each backup action is wired separately as a panel button, a shortcut and a row menu item, so the Current page… action from T86 could show enabled in the menu while its button is disabled (D16).
 * deliverable: Backup actions each defined once, with the panel button, shortcut and row menu item taking their caption, key and enabled state from that definition, no visible change, and D16 marked done.
 * done_when: In a GUI test, each row menu item has its panel button's enabled state for an auto and a kept backup, with the game stopped and running.
@@ -421,11 +435,11 @@ House style:
 ### T103 — Dialog helper without a backup
 * milestone: M27
 * recommended_model: OpenAI Codex / medium effort
-* depends_on: [T83]
+* depends_on: [T83, T105]
 * status: pending
 * completed_on: none
 * blocked_reason: none
-* updated_on: 2026-12-14
+* updated_on: 2026-12-15
 * goal: `BackupDialog` needs a Backup and picks its focused button by the caption Delete, so the spoiler warning from T86 cannot share it with Restore and Delete (D17).
 * deliverable: A confirmation dialog helper that takes its text, buttons and focused button from the caller and needs no Backup, used by Restore and Delete with no visible change, and D17 marked done.
 * done_when: In a GUI test, the helper opens without a Backup, focuses the button the caller names and returns the button pressed.
@@ -449,11 +463,11 @@ House style:
 ### T87 — Review M27 changes
 * milestone: M27
 * recommended_model: Claude Code / Opus
-* depends_on: [T84, T85, T102, T103, T86]
+* depends_on: [T105, T84, T85, T102, T103, T86]
 * status: pending
 * completed_on: none
 * blocked_reason: none
-* updated_on: 2026-12-14
+* updated_on: 2026-12-15
 * goal: M27's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M27 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M27 branch or recorded as a deferred item.
@@ -545,7 +559,7 @@ House style:
 * status: deferred
 * reason: `tests/test_gui.py` failed in 3 of 49 runs on the M26 branch, each time in a test that needs the window manager to focus a window, and passed in 50 of 50 runs on `main`.
 * revisit_after: A focus test fails again on `main` or in the next milestone review's test runs.
-* notes: Found by the T83 review; see docs/evidence/T83-review-m26.md (Test runs). The failing tests were added in M29, and no M26 change touches focus.
+* notes: Planned as T105. Found by the T83 review; see docs/evidence/T83-review-m26.md (Test runs).
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
@@ -556,7 +570,8 @@ House style:
 * M26 and M27 come after M30 so their window changes build on the redesign: T81 fills in the sidebar's per-game news, and T86 uses T97's text viewer.
 * Each milestone runs on its own branch from `main`, so each milestone's first task depends on the previous milestone's review; M25 has none, so T89 depends on T80.
 * T85 checks T84's reader in a real game before T86 builds the window on it.
-* T102 and T103 reshape the backup actions and dialogs before T86 adds Current page… and the spoiler warning; they need only T83, so they can run while T85 waits for the user.
+* T105 steadies the focus tests first, because T102 and T103 change the code those tests cover.
+* T102 and T103 reshape the backup actions and dialogs before T86 adds Current page… and the spoiler warning; they need only T83 and T105, so they can run while T85 waits for the user.
 
 ## DOC_GAPS
 * 2026-12-04: closed entries recorded up to 2026-12-04 are in docs/planning/DOC_GAPS_ARCHIVE.md
