@@ -106,9 +106,11 @@ Errors appear in red. A repeated background error appears once per game, followe
 
 1. Quit the game. The window shows whether it is running, and **Restore…** stays disabled while it is.
 2. Select the backup and click **Restore…**. Check the game, backup and save folder in the dialog.
-3. Review **Back up the current saves first**. The dialog explains its choice each time it opens. You can change it.
-   - The box is unticked if a verified Manual, Edited or Pre-restore backup already holds the current saves, or if the save folder is empty.
-   - The box is ticked if only Auto backups match, if no usable backup matches, or if the app cannot read the current saves. For an Auto match, the dialog shows when that backup will expire.
+3. Decide whether to tick **Back up the current saves first**. The box starts unticked. The line above it says where the current saves already are:
+   - in a verified Manual, Edited or Pre-restore backup,
+   - only in an Auto backup, with when that backup will expire,
+   - in no usable backup,
+   - nowhere, because the save folder is empty or cannot be read.
 4. Click **Restore** to proceed or press Escape to cancel. With the box ticked, the app makes a Pre-restore backup before replacing the saves. An empty folder needs no backup. If the backup fails, the restore stops.
 5. Launch the game. It loads the restored save.
 
@@ -289,7 +291,7 @@ To add a game:
 | `choicesaves/activity_log.py` | Session history, repeated errors and recovery messages. |
 | `choicesaves/text_viewer.py` | Read-only report viewer with Find and Jump to. |
 | `choicesaves/stats_window.py` | Stats options, backup selection and background reports. |
-| `choicesaves/dialogs.py` | Restore and Delete confirmations and the pre-restore backup default. |
+| `choicesaves/dialogs.py` | Restore and Delete confirmations, and where the current saves are kept. |
 | `choicesaves/edit_dialog.py` | Edit stats dialog, group layout and change tracking. |
 | `choicesaves/gui_common.py` | Chapter, date and Auto backup expiry text, read-only text controls, scrolling and shortcuts. |
 | `choicesaves/cli.py` | Entry point: `stats` goes to the stats report, anything else opens the window. |

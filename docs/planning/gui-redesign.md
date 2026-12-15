@@ -31,7 +31,7 @@ Where they differ:
 | Own-action errors | Log lines | Message boxes plus Activity | Red banner | ChatGPT: keep message boxes, also log them |
 | Back up now (P1) | No dialog; Label field gets focus | Keeps the dialog | Inline label box | Claude: one Label field serves both W1 and W6 |
 | Rename (P2) | Always-editable Label field | More menu and dialog | Inline swap to an entry | Claude |
-| Pre-restore default | Ticked unless a kept backup holds the current saves | Always ticked | Ticked, with a hint | Claude (user's answer) |
+| Pre-restore default | Ticked unless a kept backup holds the current saves | Always ticked | Ticked, with a hint | Claude (user's answer); always unticked since 2026-12-15 (user's answer) |
 | Double-click | Restore… | Edit stats… | Edit stats… | Restore… (user's answer) |
 | List filter | All / Kept / Auto | Kind drop-down | Kind toggles and text search | Claude: hiding Auto rows is the filter's main use |
 | Edit stats (P6) | Newspaper columns | One group at a time | Two columns per group, search | Claude's columns, with groups kept whole |
@@ -145,23 +145,23 @@ Restore backup
 |                                                                        |
 |  The current saves are only in an auto backup (2026-12-14 20:43:12),   |
 |  which the app deletes after 10 more auto backups.                     |
-|  [x] Back up the current saves first (Pre-restore backup)              |
+|  [ ] Back up the current saves first (Pre-restore backup)              |
 |                                                                        |
 |                                              [Restore]  [Cancel]       |
 +------------------------------------------------------------------------+
 ```
 
-The check box's default depends on where the current saves already are (decided by the user on 2026-12-14). The line above the box says which case applies:
+The check box starts unticked every time (decided by the user on 2026-12-15; from 2026-12-14 it was ticked unless a kept backup held the current saves). The line above the box says where the current saves already are, so the user can decide:
 
-| Current saves | Line | Box |
-|---|---|---|
-| In a kept backup (Manual, Edited or Pre-restore) | `The current saves are in the kept backup <date – label>.` | Unticked |
-| Only in Auto backups | `The current saves are only in an auto backup (<date>), which the app deletes after N more auto backups.` | Ticked |
-| In no backup | `The current saves are not in any backup.` | Ticked |
-| Save folder empty | `The save folder is empty, so there is nothing to back up.` | Unticked |
-| Save folder unreadable | `Cannot read the current saves: <error>.` | Ticked |
+| Current saves | Line |
+|---|---|
+| In a kept backup (Manual, Edited or Pre-restore) | `The current saves are in the kept backup <date – label>.` |
+| Only in Auto backups | `The current saves are only in an auto backup (<date>), which the app deletes after N more auto backups.` |
+| In no backup | `The current saves are not in any backup.` |
+| Save folder empty | `The save folder is empty, so there is nothing to back up.` |
+| Save folder unreadable | `Cannot read the current saves: <error>.` |
 
-The reason: `restore()` makes a Pre-restore backup whenever asked, even when a kept backup already holds the same files, and the app never deletes Pre-restore backups. Restore has focus, and Escape cancels. The restore still checks the running state again before it writes, as today.
+Restore has focus, and Escape cancels. The restore still checks the running state again before it writes, as today.
 
 The Delete dialog says `Delete this backup?`, names the backup, and says it cannot be undone. Its buttons are Delete and Cancel, and Cancel has focus.
 

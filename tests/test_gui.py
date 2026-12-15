@@ -50,9 +50,8 @@ def make_app(env, tmp_path, last_game_file):
         )
         a.calls = []
         a.answers = {"delete": True}
-        a.confirm_restore = lambda backup, reason, default: (
-            a.calls.append(("restore", backup, reason, default))
-            or a.answers.get("restore", default)
+        a.confirm_restore = lambda backup, reason: (
+            a.calls.append(("restore", backup, reason)) or a.answers.get("restore", False)
         )
         a.confirm_delete = lambda backup: a.calls.append(("delete", backup)) or a.answers["delete"]
         a.error = lambda title, msg: a.calls.append(("error", title, msg))
@@ -1150,19 +1149,16 @@ def test_restore_hint_tracks_live_changes_and_running_check_failures(env, app):
 
 
 @pytest.mark.parametrize(
-    ("action", "choice", "default"),
+    ("action", "choice"),
     [
-        ("Restore", "Restore", True),
-        ("Restore", "Restore", False),
-        ("Restore", "Escape", True),
-        ("Restore", "KP_Enter", False),
-        ("Delete", "Delete", None),
-        ("Delete", "Cancel", None),
+        ("Restore", "Restore"),
+        ("Restore", "Escape"),
+        ("Restore", "KP_Enter"),
+        ("Delete", "Delete"),
+        ("Delete", "Cancel"),
     ],
 )
-def test_restore_and_delete_dialogs_show_backup_and_focus_safe_choice(
-    env, app, action, choice, default
-):
+def test_restore_and_delete_dialogs_show_backup_and_focus_safe_choice(env, app, action, choice):
     target = create_backup(env.game, label="Before the duel", root=env.root)
     focus_widget(app.tree)
     seen = {}
@@ -1199,9 +1195,10 @@ def test_restore_and_delete_dialogs_show_backup_and_focus_safe_choice(
 
     app.root.after(10, respond)
     if action == "Restore":
-        result = App.confirm_restore(app, target, "Current save status", default)
-        assert result is (not default if choice in ("Restore", "KP_Enter") else None)
-        assert seen["checked"] is default
+        result = App.confirm_restore(app, target, "Current save status")
+        # The box starts unticked, and the test ticks it before answering.
+        assert seen["checked"] is False
+        assert result is (True if choice in ("Restore", "KP_Enter") else None)
         assert "Current save status" in seen["text"]
         assert env.game.name in seen["text"] and app.folder_entry.get() in seen["text"]
     else:
@@ -1215,7 +1212,7 @@ def test_restore_and_delete_dialogs_show_backup_and_focus_safe_choice(
 
 
 @pytest.mark.parametrize("kind", ["manual", "edited", "pre-restore"])
-def test_restore_defaults_off_for_kept_match_even_with_newer_auto(env, app, kind):
+def test_restore_names_kept_match_even_with_newer_auto(env, app, kind):
     target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
     play_page(env, 5)
     app.refresh(select=target.id)
@@ -1223,13 +1220,12 @@ def test_restore_defaults_off_for_kept_match_even_with_newer_auto(env, app, kind
     kept = create_backup(env.game, root=env.root, now=datetime(2026, 1, 2), kind=kind, label="kept")
     create_backup(env.game, root=env.root, now=datetime(2026, 1, 3), kind="auto")
     app.on_restore()
-    _, _, reason, default = app.calls[0]
-    assert default is False
+    _, _, reason = app.calls[0]
     assert "kept backup" in reason and kept.describe() in reason
     assert len(scan_backups(env.game, env.root).backups) == 3
 
 
-def test_restore_defaults_on_for_auto_match_with_expiry_count(env, app):
+def test_restore_names_auto_match_with_expiry_count(env, app):
     target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
     play_page(env, 6)
     auto = create_backup(env.game, root=env.root, now=datetime(2026, 1, 2), kind="auto")
@@ -1239,8 +1235,7 @@ def test_restore_defaults_on_for_auto_match_with_expiry_count(env, app):
     play_page(env, 6)  # The latest poll still points at the newer Auto.
     app.answers["restore"] = None
     app.on_restore()
-    _, _, reason, default = app.calls[0]
-    assert default is True
+    _, _, reason = app.calls[0]
     assert auto.when in reason and "9 more auto backups" in reason
 
 
@@ -1252,17 +1247,17 @@ def test_restore_does_not_rely_on_damaged_kept_match(env, app):
     (kept.files_dir / env.game.main_file).write_bytes(b"damaged")
     app.answers["restore"] = None
     app.on_restore()
-    assert app.calls[0][3] is True
+    _, _, reason = app.calls[0]
+    assert "not in any backup" in reason and kept.describe() not in reason
 
 
-def test_restore_defaults_on_for_unreadable_saves(env, app):
+def test_restore_explains_unreadable_saves(env, app):
     target = create_backup(env.game, root=env.root)
     app.refresh(select=target.id)
     env.save_dir.rename(env.save_dir.with_name("away"))
     app.answers["restore"] = None
     app.on_restore()
-    _, _, reason, default = app.calls[0]
-    assert default is True
+    _, _, reason = app.calls[0]
     assert "Cannot read the current saves" in reason and str(env.save_dir) in reason
 
 
@@ -1272,7 +1267,7 @@ def test_restore_refused_if_game_starts_during_confirmation(env, app):
     before = snapshot(env.save_dir)
     app.refresh(select=target.id)
 
-    def start_during_confirmation(backup, reason, default):
+    def start_during_confirmation(backup, reason):
         start_game(env, app)
         return True
 
@@ -1290,8 +1285,7 @@ def test_restore_logs_file_counts_after_confirmation(env, app):
     (env.save_dir / (PREFIX + "state")).write_bytes(b"PStestgamePSstate\n{}")
     app.refresh(select=target.id)
     assert not app.restore_btn.instate(["disabled"])
-    app.answers["restore"] = False  # Untick the suggested pre-restore backup.
-    app.on_restore()
+    app.on_restore()  # The pre-restore box stays unticked.
     kinds = [c[0] for c in app.calls]
     assert kinds == ["restore"], app.calls
     result = log_text(app).lower()
@@ -1300,7 +1294,6 @@ def test_restore_logs_file_counts_after_confirmation(env, app):
     assert f"already identical: {len(target.files) - 1}" in result
     assert app.calls[0][1] == target
     assert "not in any backup" in app.calls[0][2]
-    assert app.calls[0][3] is True
     files = verify_backup(target)
     assert {p.name: p.read_bytes() for p in env.save_dir.iterdir()} == {
         n: d for n, (d, _) in files.items()
@@ -1312,8 +1305,8 @@ def test_restore_with_pre_restore_backup(env, app):
     target = create_backup(env.game, label="target", root=env.root, now=datetime(2026, 1, 1))
     (env.save_dir / (PREFIX + "state")).write_bytes(b"PStestgamePSstate\n{}")
     app.refresh(select=target.id)
+    app.answers["restore"] = True  # Tick the pre-restore box.
     app.on_restore()
-    assert app.calls[0][3] is True
     pre = scan_backups(env.game, env.root).backups[0]
     assert pre.describe() in log_text(app)
     assert app.tree.set(target.id, "live") == "Live"
@@ -1329,7 +1322,6 @@ def test_restore_into_empty_folder_with_pre_restore_ticked(env, app):
     app.on_restore()
     assert [c[0] for c in app.calls] == ["restore"], app.calls
     assert "save folder is empty" in app.calls[0][2]
-    assert app.calls[0][3] is False
     assert "save folder was empty" in log_text(app)
     assert [r[3] for r in rows(app)] == ["Manual"]
 

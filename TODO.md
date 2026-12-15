@@ -34,7 +34,7 @@ House style:
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: redesign_then_all_game_auto_backups_then_page_view_then_release
-* updated_on: 2026-12-14
+* updated_on: 2026-12-15
 * source_docs: [README.md, docs/planning/stat-tool.md]
 * notes: v1.3 redesigns the window from three AI proposals, then gives every game auto backups, adds an opt-in view of a save's current page, and ends with a GitHub release.
 
@@ -63,7 +63,7 @@ House style:
 
 ### M30 — Stats and Edit stats windows
 * outcome: The Stats window can be searched and can read a backup, Edit stats shows up to 43 stats in columns, and the user has tried the new window beside a game.
-* task_ids: [T97, T98, T99, T100, T101]
+* task_ids: [T97, T98, T99, T104, T100, T101]
 * notes: Each task updates tests/test_gui.py and the README text for what it changes, as docs/planning/gui-redesign.md (Build order) says.
 
 ### M26 — Auto backups for every game
@@ -292,6 +292,20 @@ House style:
 * verify: `python3 -m pytest -q tests/test_gui.py -k edit`
 * notes: Layout is in docs/planning/gui-redesign.md (Edit stats). Clamping and the mouse wheel work as today.
 
+### T104 — Restore dialog starts unticked
+* milestone: M30
+* recommended_model: Claude Code / Opus
+* depends_on: [T96]
+* status: done
+* completed_on: 2026-12-15
+* blocked_reason: none
+* updated_on: 2026-12-15
+* goal: The Restore dialog ticks the pre-restore box unless a kept backup holds the current saves, but the user wants to choose a Pre-restore backup each time.
+* deliverable: A Restore dialog whose pre-restore box always starts unticked, still with the line that says where the current saves are kept.
+* done_when: In a GUI test, the Restore dialog's box is unticked when it opens, and a restore that leaves the box alone takes no Pre-restore backup.
+* verify: `python3 -m pytest -q tests/test_gui.py -k restore`
+* notes: Replaces T92's default; docs/planning/gui-redesign.md (Restore and Delete dialogs) records the decision.
+
 ### T100 — Try the new window with the user
 * milestone: M30
 * recommended_model: Claude Code / Opus with the user
@@ -309,7 +323,7 @@ House style:
 ### T101 — Review M30 changes
 * milestone: M30
 * recommended_model: Claude Code / Opus
-* depends_on: [T97, T98, T99, T100]
+* depends_on: [T97, T98, T99, T104, T100]
 * status: pending
 * completed_on: none
 * blocked_reason: none

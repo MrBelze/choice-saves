@@ -264,7 +264,7 @@ class App:
 
     # ---- dialogs (wrapped so tests can replace them)
 
-    def confirm_restore(self, backup: Backup, reason: str, default: bool) -> bool | None:
+    def confirm_restore(self, backup: Backup, reason: str) -> bool | None:
         return BackupDialog(
             self.root,
             backup,
@@ -272,7 +272,7 @@ class App:
             question=f"Replace the saves of {self.game.name} with this backup?",
             folder=self.folder_path.get(),
             explanation=reason,
-            pre_restore=default,
+            pre_restore=False,  # the user ticks it to take a Pre-restore backup
         ).result
 
     def confirm_delete(self, backup: Backup) -> bool:
@@ -636,8 +636,8 @@ class App:
             if was_stopped and self.game_state == "running":
                 self.error("Restore blocked", self.restore_block_reason)
             return
-        reason, default = restore_advice(self.game, self.backup_root)
-        take_pre = self.confirm_restore(b, reason, default)
+        reason = restore_advice(self.game, self.backup_root)
+        take_pre = self.confirm_restore(b, reason)
         if take_pre is None:
             return
         try:

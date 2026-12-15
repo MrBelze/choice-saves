@@ -18,19 +18,19 @@ from .config import GameConfig
 from .gui_common import auto_remaining, chapter_description
 
 
-def restore_advice(game: GameConfig, root: Path) -> tuple[str, bool]:
-    """Explain the pre-restore default using fresh saves and a verified matching copy."""
+def restore_advice(game: GameConfig, root: Path) -> str:
+    """Say where the current saves are kept, using fresh saves and a verified matching copy."""
     try:
         files = read_save_dir(game)
     except (BackupError, OSError) as e:
-        return f"Cannot read the current saves: {e}", True
+        return f"Cannot read the current saves: {e}"
     if not files:
-        return "The save folder is empty, so there is nothing to back up.", False
+        return "The save folder is empty, so there is nothing to back up."
 
     try:
         backups = scan_backups(game, root).backups
     except OSError as e:
-        return f"Cannot check the backups: {e}", True
+        return f"Cannot check the backups: {e}"
     matches = matching_backup_ids(files, backups)
     # Prefer a kept copy, then the newest matching Auto with the longest time left.
     for backup in sorted(backups, key=lambda b: b.kind == "auto"):
@@ -41,13 +41,12 @@ def restore_advice(game: GameConfig, root: Path) -> tuple[str, bool]:
         except (BackupError, OSError):
             continue  # Matching metadata alone cannot tell us if this copy is usable.
         if backup.kind != "auto":
-            return f"The current saves are in the kept backup {backup.describe()}.", False
+            return f"The current saves are in the kept backup {backup.describe()}."
         return (
             f"The current saves are only in an auto backup ({backup.when}), "
-            f"which the app deletes after {auto_remaining(backup, backups)}.",
-            True,
+            f"which the app deletes after {auto_remaining(backup, backups)}."
         )
-    return "The current saves are not in any backup.", True
+    return "The current saves are not in any backup."
 
 
 def _detail(parent: ttk.Frame, text: str, *, gap: int = 0) -> None:
