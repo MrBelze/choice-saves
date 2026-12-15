@@ -17,6 +17,7 @@ from . import prefs, statcli
 from .activity_log import ActivityLog
 from .backup_list import BackupList
 from .backups import (
+    AUTO_KEEP,
     Backup,
     BackupError,
     Files,
@@ -544,7 +545,9 @@ class App:
             # Refresh even when skipped: a backup the list did not show yet holds these files.
             self.refresh()
         elif new is not None:
-            self.watches[index].new += 1  # the sidebar counts it until the game is shown
+            # The sidebar counts it until the game is shown. Pruning keeps only AUTO_KEEP.
+            watch = self.watches[index]
+            watch.new = min(watch.new + 1, AUTO_KEEP)
         if new is None:
             # A skip also ends a failure: a backup holds the files.
             self.log.success(game, "auto", "Auto backups work again.")

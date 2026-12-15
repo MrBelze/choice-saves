@@ -679,6 +679,20 @@ def test_auto_backups_continue_for_a_running_game_the_window_stops_showing(
     assert len(auto_ids(env)) == 2
 
 
+def test_new_count_for_a_hidden_game_stops_at_the_auto_backups_kept(
+    env, make_app, two_games, clock
+):
+    app = make_app(two_games)
+    app.game_buttons[1].invoke()
+    start_game(env, app)
+    for n in range(12):
+        play_page(env, n)
+        poll_once(app)
+        poll_once(app)
+    assert len(auto_ids(env)) == 10
+    assert app.game_statuses[0].cget("text") == "● Running · 10 new"
+
+
 def test_auto_backup_when_game_quits_just_before_switching_away(env, make_app, two_games, clock):
     first, _ = two_games
     app = make_app(two_games)

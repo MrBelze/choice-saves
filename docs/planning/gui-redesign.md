@@ -103,7 +103,7 @@ Each game's status line follows the 2-second running check, for every installed 
 
 T81 (Watch every game for auto backups) adds, once every game gets auto backups:
 
-- `· 2 new` after the state when auto backups arrive for a game the window does not show. Showing the game clears it.
+- `· 2 new` after the state when auto backups arrive for a game the window does not show, at most the 10 auto backups kept. Showing the game clears it.
 - `⚠ Auto backup failed` (red). The flag stays until an auto backup of that game succeeds, so it means "failing now", not "failed once".
 - The `⚠ ` title prefix while any game has that flag, so the taskbar shows it while the game covers the window.
 
