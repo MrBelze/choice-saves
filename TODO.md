@@ -380,15 +380,15 @@ House style:
 * milestone: M27
 * recommended_model: Claude Code / Opus
 * depends_on: [T83]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-15
 * blocked_reason: none
 * updated_on: 2026-12-15
 * goal: GUI tests that wait for the window manager to focus a window fail in about 3% of `tests/test_gui.py` runs, so a failure in T102, T103 or the T87 review may not be the change's fault (D21).
 * deliverable: A fix for the focus failures, in the tests or the app wherever the cause lies, and D21 marked done.
 * done_when: `tests/test_gui.py` passes 100 runs in a row on the M27 branch.
 * verify: `docs/evidence/T105-focus-tests.md` names the cause and gives the failure counts before and after the fix.
-* notes: See docs/evidence/T83-review-m26.md (Test runs). The two failures caught were Ctrl+K in the Label field and Escape in the Restore dialog, and the tests run on the desktop's own X display (XWayland), not a headless one.
+* notes: Another window taking the focus made Tk drop the tests' keys, so `tests/test_gui.py` now runs in Xephyr, a nested X server with no window manager. See docs/evidence/T105-focus-tests.md.
 
 ### T84 — Read a save's current page
 * milestone: M27
@@ -556,10 +556,10 @@ House style:
 * notes: Found by the T101 review; see docs/evidence/T101-review-m30.md (/simplify findings 14 and 15). One fix splits `statcli.build_report` so a window keeps the parsed game until F5 and only reads the saves and formats again.
 
 ### D21 — Focus tests fail now and then
-* status: deferred
+* status: done
 * reason: `tests/test_gui.py` failed in 3 of 49 runs on the M26 branch, each time in a test that needs the window manager to focus a window, and passed in 50 of 50 runs on `main`.
 * revisit_after: A focus test fails again on `main` or in the next milestone review's test runs.
-* notes: Planned as T105. Found by the T83 review; see docs/evidence/T83-review-m26.md (Test runs).
+* notes: Fixed by T105; see docs/evidence/T105-focus-tests.md. Found by the T83 review; see docs/evidence/T83-review-m26.md (Test runs).
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
