@@ -310,15 +310,15 @@ House style:
 * milestone: M30
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T97, T98, T99]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-15
 * blocked_reason: none
-* updated_on: 2026-12-14
+* updated_on: 2026-12-15
 * goal: The design was chosen from wireframes, so it is unknown whether the new window works at its real size beside a running game.
 * deliverable: docs/evidence/T100-new-window-check.md with the result of W1 to W12 in the new window and each problem the user found.
 * done_when: Every problem the user finds while playing beside the new window is fixed or has a D## ID in the evidence file.
 * verify: The evidence file gives each of W1 to W12 with its result, and its screenshots use made-up saves, as the brief's do.
-* notes: Steam Cloud stays off for the game, as in T66 and T71, so Steam does not replace restored files.
+* notes: The user found no problems; the screenshots showed half-ticked Stats window check boxes, now fixed, and a hidden selected row, deferred as D19.
 
 ### T101 — Review M30 changes
 * milestone: M30
@@ -528,6 +528,12 @@ House style:
 * reason: When a scan reads some backups but not the one whose label the user is still typing, `App.refresh` keeps the old list to save the draft, so new auto backups, counts and Live marks wait until the draft is saved or undone.
 * revisit_after: A user reports a list that stopped updating, or T81 changes how the window refreshes.
 * notes: Found by the T96 review; see docs/evidence/T96-review-m29.md (/code-review finding 5).
+
+### D19 — Selected row hidden at the list's bottom
+* status: deferred
+* reason: Tk's `Treeview.see` scrolls a row from below the view only until it is the partly shown last row, so Ctrl+L or the selection after Delete can leave the selected backup mostly hidden.
+* revisit_after: The user finds a selected backup hidden at the bottom of the list, or T81 changes how the list selects rows.
+* notes: Found while taking T100's screenshots; see docs/evidence/T100-new-window-check.md. One fix is to scroll one more row when `bbox` shows the row cut off.
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
