@@ -1792,6 +1792,9 @@ def test_stats_reads_hidden_backup_and_toggles_all_like_cli(env, app, capsys):
         w.cget("text") for w in descendants(window) if isinstance(w, ttk.Label)
     ]
     assert window.show_all.cget("text") == "Show text and true/false (--all)"
+    gc.collect()  # a check box whose variable is collected falls back to half-ticked
+    for box in (window.show_all, window.viewer.match_case):
+        assert box.instate(["!alternate", "!selected"])  # drawn clear, not half-ticked
     labels = source.cget("values")
     assert len(labels) == 3
     target = next(i for i, label in enumerate(labels) if "Dawn" in label)

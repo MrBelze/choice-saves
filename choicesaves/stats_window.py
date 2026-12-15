@@ -55,8 +55,13 @@ class StatsWindow(tk.Toplevel):
         self.source.grid(row=0, column=1, sticky="ew", padx=8)
         self._set_sources(list(app.backups.values()), backup)
         self.source.bind("<<ComboboxSelected>>", self._build)
+        # Without a variable a ttk check box starts half-ticked; keep a reference so it stays.
+        self._show_all = tk.BooleanVar(self, value=False)
         self.show_all = ttk.Checkbutton(
-            options, text="Show text and true/false (--all)", command=self._build
+            options,
+            text="Show text and true/false (--all)",
+            variable=self._show_all,
+            command=self._build,
         )
         self.show_all.grid(row=0, column=2)
         self.viewer = TextViewer(self)

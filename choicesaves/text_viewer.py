@@ -43,7 +43,11 @@ class TextViewer(ttk.Frame):
         ttk.Button(bar, text="Next", command=lambda: self._move(1)).grid(row=0, column=3)
         self.count = ttk.Label(bar)
         self.count.grid(row=0, column=4, padx=8)
-        self.match_case = ttk.Checkbutton(bar, text="Match case", command=self._search)
+        # Without a variable a ttk check box starts half-ticked; keep a reference so it stays.
+        self._match_case = tk.BooleanVar(self, value=False)
+        self.match_case = ttk.Checkbutton(
+            bar, text="Match case", variable=self._match_case, command=self._search
+        )
         self.match_case.grid(row=0, column=5)
         self._matches: list[tuple[str, str]] = []
         trace = self._query.trace_add("write", self._search)
