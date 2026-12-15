@@ -352,10 +352,10 @@ House style:
 * milestone: M26
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T81]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-15
 * blocked_reason: none
-* updated_on: 2026-12-14
+* updated_on: 2026-12-15
 * goal: It is unknown whether a real game still gets one auto backup per page when the window shows another game.
 * deliverable: docs/evidence/T82-auto-backups-other-game.md with the auto backups made while the user plays a few pages with the window showing another game, then quits.
 * done_when: The last page played before the game quit has an auto backup.
