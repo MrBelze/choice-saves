@@ -34,7 +34,7 @@ House style:
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: redesign_then_all_game_auto_backups_then_page_view_then_release
-* updated_on: 2026-12-15
+* updated_on: 2026-12-16
 * source_docs: [README.md, docs/planning/stat-tool.md]
 * notes: v1.3 redesigns the window from three AI proposals, then gives every game auto backups, adds an opt-in view of a save's current page, and ends with a GitHub release.
 
@@ -73,7 +73,7 @@ House style:
 
 ### M27 — Current page view
 * outcome: The user can open, after a spoiler warning, a window that shows the code of the page a save is on with the save's values.
-* task_ids: [T105, T84, T85, T102, T103, T86, T87]
+* task_ids: [T105, T84, T85, T106, T102, T103, T86, T87]
 * notes: none
 
 ### M28 — Release v1.3
@@ -408,15 +408,29 @@ House style:
 * milestone: M27
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T84]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-16
 * blocked_reason: none
-* updated_on: 2026-12-14
+* updated_on: 2026-12-16
 * goal: It is unknown whether a save's `lineNum` points at the page the game reopens on, which the page window will rely on.
 * deliverable: docs/evidence/T85-current-page-in-game.md comparing T84's page for a few saves of one installed game with the page the game shows after loading each.
 * done_when: For every save checked, T84's reader returns the page the game reopens on.
 * verify: The evidence file gives each save's scene and line and whether the game's page matched.
-* notes: Steam Cloud stays off, as in T66, so each restored save is the one the game loads.
+* notes: Four of five Lords of Infinity saves matched; a save whose line is a `*goto_scene` reopens on the next scene's page, which T106 handles. See docs/evidence/T85-current-page-in-game.md.
+
+### T106 — Follow a page into the next scene
+* milestone: M27
+* recommended_model: Claude Code / Opus
+* depends_on: [T85]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-16
+* goal: When a save's line jumps to another scene, as at a Lords of Infinity chapter checkpoint, the game shows that scene's page but T84's reader gives the rest of the old scene.
+* deliverable: `current_page.read_page` follows a `*goto_scene`, `*redirect_scene` or `*finish` that runs before the page shows any text, and gives the page from the jump's target, with tests on the test game.
+* done_when: A test on a test-game save whose line is a `*goto_scene` gets the target scene's lines from its start or label, with the save's values.
+* verify: `python3 -m pytest -q -k page`
+* notes: Seven of 35 Lords of Infinity backups start this way; see docs/evidence/T85-current-page-in-game.md (save 5 and Other backups).
 
 ### T102 — One table for backup actions
 * milestone: M27
@@ -449,7 +463,7 @@ House style:
 ### T86 — Current page window
 * milestone: M27
 * recommended_model: OpenAI Codex / high effort
-* depends_on: [T85, T102, T103]
+* depends_on: [T85, T106, T102, T103]
 * status: pending
 * completed_on: none
 * blocked_reason: none
@@ -463,7 +477,7 @@ House style:
 ### T87 — Review M27 changes
 * milestone: M27
 * recommended_model: Claude Code / Opus
-* depends_on: [T105, T84, T85, T102, T103, T86]
+* depends_on: [T105, T84, T85, T106, T102, T103, T86]
 * status: pending
 * completed_on: none
 * blocked_reason: none
@@ -569,7 +583,7 @@ House style:
 * M25 chose the design before any code changes; M29 builds the main window and M30 the Stats and Edit stats windows, both before M26.
 * M26 and M27 come after M30 so their window changes build on the redesign: T81 fills in the sidebar's per-game news, and T86 uses T97's text viewer.
 * Each milestone runs on its own branch from `main`, so each milestone's first task depends on the previous milestone's review; M25 has none, so T89 depends on T80.
-* T85 checks T84's reader in a real game before T86 builds the window on it.
+* T85 checks T84's reader in a real game, and T106 fixes the scene jumps it found, before T86 builds the window on it.
 * T105 steadies the focus tests first, because T102 and T103 change the code those tests cover.
 * T102 and T103 reshape the backup actions and dialogs before T86 adds Current page… and the spoiler warning; they need only T83 and T105, so they can run while T85 waits for the user.
 
