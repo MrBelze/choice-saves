@@ -497,15 +497,15 @@ House style:
 * milestone: M27
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T107]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-16
 * blocked_reason: none
 * updated_on: 2026-12-16
 * goal: The Current page window shows only the page's code, but the user wants to see what each option changes, which the agreed design ruled out because the window never evaluates ChoiceScript.
 * deliverable: docs/planning/option-effects.md with the rules for running a page with a save's values and following each option, what the window shows for values it cannot know, the new layout and warning text, and gui-redesign.md pointing to it.
 * done_when: The user approves docs/planning/option-effects.md.
 * verify: The doc's worked example for Lords of Infinity backup 2026-12-16_192227 agrees with chap_6b lines 194 to 575 as the game runs them with that save's values.
-* notes: The user chose on 2026-12-16 to follow each option up to the next choice and to show the options above the code. The game keeps options already picked under `*hide_reuse` in the save's `temps.choice_used`, by 0-based line.
+* notes: The user also chose to list options the game hides with their effects, to stop a walk at a value the app cannot know, and to follow a walk into the next scene. See docs/planning/option-effects.md (Decisions).
 
 ### T112 — Evaluate ChoiceScript expressions
 * milestone: M27

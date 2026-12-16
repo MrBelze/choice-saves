@@ -248,7 +248,7 @@ Stats – Test Game
 
 ## Current page window (N2)
 
-T84 (Read a save's current page) builds the reader and T86 (Current page window) the window, in M27.
+T84 (Read a save's current page) builds the reader and T86 (Current page window) the window, in M27. T114 (Show option effects in the Current page window) adds a list of the page's options above the code and changes the spoiler warning's text. Its layout, rules and warning text are in [option-effects.md](option-effects.md); the sketches below are T86's.
 
 It opens from Current page…, the row's right-click menu or Ctrl+P, for the selected backup. Each opening makes a new window.
 
@@ -295,7 +295,7 @@ Capitals mark highlighted text.
 - **Lines**: from the save's line to the end of the scene, with the scene's own line numbers, and the save's line at the top and marked. The user scrolls to read further, and can follow `*goto` targets in the same scene.
 - **Scene jumps**: when the save's line leads straight to another scene, as at a chapter checkpoint, the lines are that scene's and the header names the jump from the reader's `Page.jumps`, for example `Scene chap_6b, line 1 to the end of the scene, after *goto_scene chap_6b at savegame line 918`. T106 (Follow a page into the next scene) added this.
 - **Values**: each variable the lines use, in order of first use, with its value in `state` and the lines that use it. Selecting a variable highlights its uses. Clicking a code line shows that line's variables and values under the code.
-- The window does not evaluate conditions or say which options can be picked.
+- T86's window does not evaluate conditions or say which options can be picked. T114 adds that, as [option-effects.md](option-effects.md) describes.
 - When the reader fails, for example on a line past the scene's end, the error shows in the code area.
 - Find, copy and Escape work as in P8.
 
