@@ -525,15 +525,15 @@ House style:
 * milestone: M27
 * recommended_model: Claude Code / Opus
 * depends_on: [T112]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-16
 * blocked_reason: none
 * updated_on: 2026-12-16
 * goal: The app cannot tell which options a save's page offers or what each one changes before the next choice.
 * deliverable: A reader that runs a save's page with its values to the page's choice and gives each option, whether the game shows it, and each value it changes before the next choice, with tests on the test game.
 * done_when: A test on a test-game save gets each option of its page's choice, with whether the game shows it and each value it changes before the next choice.
 * verify: `python3 -m pytest -q -k effects`, and for Lords of Infinity backup 2026-12-16_192227 only "How might I help?" changes values: `investigate` and `reyes_support` to true, `time_remain` from 4 to 3.
-* notes: It builds on `current_page.read_page`; the rules are in docs/planning/option-effects.md.
+* notes: `choicesaves/option_effects.py`; it follows both versions of the games' `scene.js` and agrees with them on every backup (docs/evidence/T113-option-effects.md). docs/planning/option-effects.md gained the rules found while building it.
 
 ### T114 — Show option effects in the Current page window
 * milestone: M27
@@ -717,6 +717,12 @@ House style:
 * reason: Choice Saves sets no window icon, so its windows have no icon of their own in the taskbar and the window switcher.
 * revisit_after: T88 prepares the v1.3 release.
 * notes: Planned as T108 and T109. The user asked for it on 2026-12-16.
+
+### D24 — Follow walks past achievement checks
+* status: deferred
+* reason: Lords of Infinity checks `choice_achieved_<name>` before each `*achieve`, and an option walk stops there because the app cannot know the player's achievements, though the check only decides whether to award one.
+* revisit_after: T115 shows how often the Current page window stops at an achievement check in play.
+* notes: 10 walks on the 161 backups of the installed games stopped there on 2026-12-16 (docs/evidence/T113-option-effects.md).
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md

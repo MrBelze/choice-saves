@@ -1,6 +1,6 @@
 # Option effects: design
 
-Design for T111 (Design the option effects view) in M27 (Current page view). Status: decided on 2026-12-16; T112 is built, the rest is not yet. T112 (Evaluate ChoiceScript expressions), T113 (Read what each option changes) and T114 (Show option effects in the Current page window) build it. T115 (In-game check: option effects) checks it against the game.
+Design for T111 (Design the option effects view) in M27 (Current page view). Status: decided on 2026-12-16; T112 and T113 are built (`choicesaves/expression.py`, `choicesaves/option_effects.py`), T114 and T115 are not yet. T112 (Evaluate ChoiceScript expressions), T113 (Read what each option changes) and T114 (Show option effects in the Current page window) build it. T115 (In-game check: option effects) checks it against the game.
 
 The Current page window ([gui-redesign.md, Current page window](gui-redesign.md#current-page-window-n2)) shows a save's page as code and saved values. This design adds a list of the page's options above the code. For each option the list says whether the game shows it and which values it changes before the next choice, worked out with the save's values.
 
@@ -23,7 +23,7 @@ These facts come from the game's `deploy/scene.js` (Lords of Infinity, read 2026
 - `temps.choice_used` holds the options picked under `*hide_reuse` or `*disable_reuse`, keyed by the 0-based index of the option's own line (`standardResolution`).
 - `temps.choice_reuse` is the scene's default reuse mode: `allow`, `hide` or `disable`. A `*hide_reuse`, `*disable_reuse` or `*allow_reuse` line on its own sets it.
 - `temps.choice_substack` holds the return points of `*gosub`, and `stats.choice_subscene_stack` those of `*gosub_scene`.
-- `temps._choiceEnds` and `temps._fakeChoiceDepth` tell the game where a `*fake_choice` option's lines end (`Scene.prototype.printLoop`).
+- `temps._choiceEnds` tells the game where an option's lines end (`Scene.prototype.printLoop`). Some games also keep `temps._fakeChoiceDepth`; see [Two versions of the game's rules](#two-versions-of-the-games-rules).
 - `temps._looplimit` (1000 by default) is how often one line may run before the game stops with an error.
 
 ## The walk
@@ -55,7 +55,7 @@ The walk checks in the game's order and shows the first status that applies: enc
 
 | Lines | What the walk does |
 |---|---|
-| Text, blank lines, `*comment`, `*label`, `*line_break`, `*print`, `*image`, `*text_image`, `*sound`, `*youtube`, `*link`, `*link_button`, `*stat_chart`, `*share_this_game`, `*more_games`, `*show_password`, `*advertisement`, `*track_event`, `*feedback`, `*subscribe`, `*achieve` | Nothing. It goes to the next line. |
+| Text, blank lines, `*comment`, `*label`, `*line_break`, `*print`, `*image`, `*text_image`, `*sound`, `*youtube`, `*link`, `*link_button`, `*stat_chart`, `*share_this_game`, `*more_games`, `*show_password`, `*advertisement`, `*track_event`, `*achieve` | Nothing. It goes to the next line. |
 | Startup-only commands: `*create`, `*create_array`, `*scene_list`, `*title`, `*author`, `*achievement`, `*product`, `*ifid`, `*config` | Nothing. |
 | `*set`, `*setref`, `*temp`, `*temp_array`, `*delete`, `*delete_array`, `*params`, `*looplimit` | Changes values as the game does. |
 | `*rand` | Gives the variable an unknown value. |
@@ -64,7 +64,8 @@ The walk checks in the game's order and shows the first status that applies: enc
 | `*goto`, `*gotoref`, `*gosub`, `*return` | Jump as the game does, with `temps.choice_substack`. |
 | `*goto_scene`, `*finish`, `*finish_advertisement`, the end of a scene | Enter the target scene with new temps. `*finish` and the end of a scene go to the next scene in startup's `*scene_list`. |
 | `*gosub_scene`, and `*return` from it | Enter the scene, and come back with the caller's temps, using `stats.choice_subscene_stack`. |
-| `*page_break`, `*page_break_advertisement`, `*delay_break` | Count a page when text came before it on the same page, then go on. The game skips a page break on an empty page. Also delete the `choice_purchased_` temps, as `resetPage` does. |
+| `*page_break`, `*page_break_advertisement`, `*delay_break` | Count a page when text came before it on the same page, then go on. Text here is a text line or a `*print`, `*image`, `*text_image`, `*link`, `*link_button` or `*stat_chart`. The game skips a page break on an empty page. Also delete the `choice_purchased_` temps, as `resetPage` does. |
+| `*feedback`, `*subscribe` | Count a page: the game asks for a rating or an email address, then starts a new page. `*feedback` also sets the `choice_feedback_requested` stat. |
 | `*save_checkpoint` | Sets the `choice_saved_checkpoint` stat the game sets. |
 | `*check_purchase`, `*restore_purchases`, `*purchase`, `*purchase_discount`, `*check_achievements`, `*check_registration`, `*login` | Give every value the command sets an unknown value. |
 | `*choice`, `*fake_choice`, `*input_text`, `*input_number` | Stop. |
@@ -72,11 +73,23 @@ The walk checks in the game's order and shows the first status that applies: enc
 | `*bug` | Stop: the game stops with an error here. |
 | `*restore_checkpoint`, `*restore_game`, `*save_game`, `*script`, `*goto_random_scene`, `*redirect_scene`, `*ai`, `*timer`, and any command not in this table | Stop: the app cannot follow the line. |
 
-A `*fake_choice` reached by a walk is a choice, so the walk stops there. When the page's choice is a `*fake_choice`, each option walk goes on after the choice once the option's own lines end, as the game does. When the save's line is inside a `*fake_choice` option, the walk uses the saved `temps._choiceEnds` and `temps._fakeChoiceDepth` to do the same, as `printLoop` does. Reaching the next `#option` line from the body of a `*choice` option is an error in the game ("It is illegal to fall out of a *choice statement"), so the walk stops there.
+A `*fake_choice` reached by a walk is a choice, so the walk stops there. When the page's choice is a `*fake_choice`, each option walk goes on after the choice once the option's own lines end, as the game does. When the save's line is inside a `*fake_choice` option, the walk uses the saved `temps._choiceEnds` to do the same, as `printLoop` does. Reaching the next `#option` line from the body of a `*choice` option is an error in the game ("It is illegal to fall out of a *choice statement"), so the walk stops there.
+
+### Two versions of the game's rules
+
+The installed games use two versions of `deploy/scene.js` (checked 2026-12-16). They differ in how `temps._choiceEnds` marks where an option's lines end:
+
+| Games | `temps._choiceEnds` |
+|---|---|
+| Lords of Infinity, Wayhaven 1 and 2 | Holds the choice's last line for each option of a `*fake_choice` (or of any choice with `implicit_control_flow`) and for each `*if` line among a choice's options. `printLoop` jumps there only while `temps._fakeChoiceDepth` is above 0 or with `implicit_control_flow`. |
+| Blood Money, Wayhaven 3 | Holds an entry for each option of every choice: the choice's last line where the option may end without a `*goto`, else 0. `printLoop` jumps at any non-zero entry and stops with "It is illegal to fall out of a *choice statement" at a 0. There is no `_fakeChoiceDepth`. |
+
+The walk uses one rule for both, so it needs no way to tell the versions apart: at a line with an entry, 0 stops the walk with that error, and any other entry makes the walk go on after the choice's last line. At the page's choice the walk adds entries only for a `*fake_choice` or with `implicit_control_flow`. Both versions give the same result on every path except one: an option of a plain `*choice` whose lines run on into an `*if` line of that choice. Lords of Infinity's rules then run the `*if` line, and Blood Money's stop with an error; the walk runs it. No backup in [docs/evidence/T113-option-effects.md](../evidence/T113-option-effects.md) reaches that case.
 
 ### Values
 
 - The walk looks a name up in lowercase, first in temps and then in stats, as `Scene.prototype.getVar` does.
+- When the game loads a save, enters a scene or starts a page, it gives each stat that startup's `*create` and `*create_array` lines declare, and that is missing or null, its `*create` value (`SceneNavigator.repairStats`). The walk does the same, so a save that lacks such a stat still reads it. The values where the page walk starts are those after this repair.
 - Operators, functions and comparisons follow `Scene.operators` and `Scene.tokens`. T112 (Evaluate ChoiceScript expressions) built the evaluator, `choicesaves/expression.py`. For example, Lords of Infinity saves `time_remain` as the text `"4"`. The game reads it as 4, so `*set time_remain - 1` gives the number 3.
 - Some names have no saved value. The game works them out in `getVar` instead:
 
@@ -91,12 +104,12 @@ A `*fake_choice` reached by a walk is a choice, so the walk stops there. When th
 
 A value is unknown when it comes from `*rand`, from the table above, from a command that asks the store, or from an expression that needs an unknown value. `and` and `or` do not need their right side when the left one decides, and an error in a known value of the expression still stops the walk; the module docstring of `choicesaves/expression.py` gives the rules. A `*set` with an unknown result makes the variable unknown, and the walk goes on. A line that needs an unknown value to decide where to go stops the walk. These lines are a condition, a computed jump target (`{...}` or `*gotoref`) and a `*setref` name.
 
-When the game would stop with an error, the walk stops and gives the game's reason. Examples are a name the save lacks ("Non-existent variable"), dividing by zero, fairmath on a value outside 0 to 100, and a missing label. A line that runs more than `temps._looplimit` times also stops the walk, as it stops the game. As a guard against slow pages, any walk also stops after 100,000 lines.
+When the game would stop with an error, the walk stops and gives the game's reason. Examples are a name the save lacks ("Non-existent variable"), dividing by zero, fairmath on a value outside 0 to 100, and a missing label. A label that `*goto` or `*gosub` reaches more than `temps._looplimit` times in one scene also stops the walk, as it stops the game. The count goes on from the page walk into each option walk, because the game keeps one count per scene. As a guard against slow pages, any walk also stops after 100,000 lines.
 
 ### Changes
 
 - A change is a variable whose value where the walk stops differs from its value where the walk started. Values compare with the game's `=`, so `"4"` and `4` are the same.
-- Each change shows the name, the value before, the value after and the line of the last command that set it. A line in another scene shows as `scene:line`. Values use the Values table's format (`statcli.value_text`). A variable that did not exist before, or that `*delete` removed, shows `-`. An unknown value shows `?`.
+- Changes are listed in the order the walk last set them. Each change shows the name, the value before, the value after and the line of the last command that set it. A line in another scene shows as `scene:line`. Values use the Values table's format (`statcli.value_text`). A variable that did not exist before, or that `*delete` removed, shows `-`. An unknown value shows `?`.
 - Temps show `(temp)` after the name, because they last only until the scene ends.
 - Only stats and the temps of the scene the walk starts in are shown. When a walk leaves that scene with `*goto_scene` or `*finish`, the scene's temp changes are dropped, and temps of later scenes are not shown. Temps of a scene entered with `*gosub_scene` are not shown either.
 - Names the game keeps for itself are left out: `sceneName`, `param`, and names that start with `choice_` or `_`.
@@ -114,7 +127,7 @@ Each option ends with one "Then" row. The page walk's stop shows in the line abo
 | A command that ends the game, or `*finish` after the last scene | `then the game ends at line N` |
 | A line it cannot follow | `stops at line N: <reason>`, for example `stops at line 88: needs roll, which is random (line 80)` |
 
-When the walk turned pages, the row adds how many: `then the choice at line 575, 3 pages on`. A page is a counted `*page_break` or a `*finish`, each of which the player clicks to go on.
+When the walk turned pages, the row adds how many: `then the choice at line 575, 3 pages on`. A page is a counted `*page_break`, a `*finish` after text, a `*feedback` or a `*subscribe`, each of which the player clicks or answers to go on.
 
 ## Window
 

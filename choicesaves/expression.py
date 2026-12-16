@@ -202,7 +202,7 @@ def _expression(stack: deque[Token], scope: Scope, closing: str | None = None) -
     """Scene.prototype.evaluateExpr: one value, or two values and an operator."""
     if not stack:
         raise ExpressionError("no expression specified")
-    value1 = _value(stack.popleft(), stack, scope)
+    value1 = evaluate_value(stack.popleft(), stack, scope)
     if not stack:
         if closing:
             raise ExpressionError(f"Invalid expression, expected {closing}")
@@ -224,7 +224,7 @@ def _expression(stack: deque[Token], scope: Scope, closing: str | None = None) -
     if stack[0].func == "auto":
         value2 = _autobalance(stack, token, scope)
     else:
-        value2 = _value(stack.popleft(), stack, scope)
+        value2 = evaluate_value(stack.popleft(), stack, scope)
     result = _apply(token.value, operator, value1, value2)
     if closing:
         if not stack:
@@ -248,10 +248,10 @@ def _expression(stack: deque[Token], scope: Scope, closing: str | None = None) -
 def _apply(op: str, operator: Callable, value1: object, value2: object) -> object:
     if op in ("and", "or") and not isinstance(value1, Unknown):
         # the game's `bool(v1) && bool(v2)` and `bool(v1) || bool(v2)`
-        first = _bool(value1)
+        first = boolean(value1)
         if first == (op == "or"):
             return first
-        return value2 if isinstance(value2, Unknown) else _bool(value2)
+        return value2 if isinstance(value2, Unknown) else boolean(value2)
     unknown = next((v for v in (value1, value2) if isinstance(v, Unknown)), None)
     if unknown is None:
         return operator(value1, value2)
@@ -261,7 +261,7 @@ def _apply(op: str, operator: Callable, value1: object, value2: object) -> objec
     return unknown
 
 
-def _value(token: Token, stack: deque[Token], scope: Scope) -> object:
+def evaluate_value(token: Token, stack: deque[Token], scope: Scope) -> object:
     """Scene.prototype.evaluateValueToken: a token's value, taking what follows it."""
     if token.name == "OPEN_PARENTHESIS":
         return _expression(stack, scope, "CLOSE_PARENTHESIS")
@@ -340,7 +340,7 @@ def get_var(name: object, scope: Scope) -> object:
         raise ExpressionError("This game is missing a *title command")
     if variable.startswith("choice_saved_checkpoint"):
         value = scope.stats.get(variable)
-        return value if isinstance(value, Unknown) else _truthy(value)
+        return value if isinstance(value, Unknown) else truthy(value)
     for values in (scope.temps, scope.stats):
         if variable in values:
             if values[variable] is None:
@@ -428,7 +428,7 @@ def _multireplace(body: str, scope: Scope, where: str) -> object:
     if isinstance(value, Unknown):
         return value
     if isinstance(value, bool) or re.fullmatch("true|false", text(value), re.I):
-        value = 1 if _bool(value) else 2
+        value = 1 if boolean(value) else 2
     number = num(value)
     shown = f"{where}; '{expr}' is equal to {_number_text(number)}"
     if _int32(number) != number:
@@ -513,7 +513,7 @@ def _string_number(s: str) -> float:
     return float(s)
 
 
-def _to_number(value: object) -> float:
+def to_number(value: object) -> float:
     """JavaScript's Number(value), as `value*1` gives it."""
     if value is None:
         return 0.0
@@ -540,7 +540,7 @@ def num(value: object) -> float:
     return x
 
 
-def _bool(value: object) -> bool:
+def boolean(value: object) -> bool:
     """The game's bool(): true, false, "true" or "false". Raises ExpressionError."""
     if isinstance(value, bool):
         return value
@@ -549,7 +549,7 @@ def _bool(value: object) -> bool:
     raise ExpressionError(f"Neither true nor false: {text(value)}")
 
 
-def _truthy(value: object) -> bool:
+def truthy(value: object) -> bool:
     if isinstance(value, float) and math.isnan(value):
         return False
     return value not in (None, False, 0, "")
@@ -564,7 +564,7 @@ def _loose_equal(a: object, b: object) -> bool:
     a, b = (_primitive(v) for v in (a, b))
     if isinstance(a, str) and isinstance(b, str):
         return a == b
-    return _to_number(a) == _to_number(b)
+    return to_number(a) == to_number(b)
 
 
 def _primitive(value: object) -> object:
@@ -683,8 +683,8 @@ _OPERATORS: dict[str, Callable] = {
     "<=": lambda a, b: num(a) <= num(b),
     ">=": lambda a, b: num(a) >= num(b),
     "!=": lambda a, b: not _loose_equal(a, b),
-    "and": lambda a, b: _bool(a) and _bool(b),  # _apply runs these two
-    "or": lambda a, b: _bool(a) or _bool(b),
+    "and": lambda a, b: boolean(a) and boolean(b),  # _apply runs these two
+    "or": lambda a, b: boolean(a) or boolean(b),
     "modulo": _modulo,
 }
 # The checks each operator makes, in the game's order, as (operand, check). When an
@@ -702,7 +702,7 @@ _CHECKS: dict[str, list[tuple[int, Callable]]] = {
 
 
 def _round(value: object) -> int | float:
-    x = _to_number(value)
+    x = to_number(value)
     if math.isnan(x):
         raise ExpressionError(f"round() value is not a number: {text(value)}")
     if math.isinf(x) or x == 0:
@@ -745,7 +745,7 @@ def _check_date(year: int, month: int, day: int) -> None:
 
 
 def _log(value: object) -> float:
-    x = _to_number(value)
+    x = to_number(value)
     if math.isnan(x):
         raise ExpressionError(f"log() value is not a number: {text(value)}")
     if x < 0:
@@ -755,7 +755,7 @@ def _log(value: object) -> float:
 
 
 _FUNCTIONS: dict[str, Callable] = {
-    "not": lambda value: not _bool(value),
+    "not": lambda value: not boolean(value),
     "round": _round,
     "timestamp": _timestamp,
     "log": _log,
