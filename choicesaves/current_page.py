@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from .choicescript import STARTUP, Line, matching_paren, parse_lines, parse_scene_list, unwrap
+from .expression import closing_curly
 
 # Commands the game runs without showing anything or choosing the next line
 # (*comment lines are not in parse_lines at all).
@@ -259,7 +260,7 @@ def _jump_names(args: str, labels: int) -> list[str]:
     for _ in range(labels):
         rest = rest.lstrip()
         if rest.startswith("{"):
-            end = _closing_curly(rest, 1)
+            end = closing_curly(rest, 1)
             if end is None:
                 return names + _names(rest)
             names += _names(rest[1:end])
@@ -273,7 +274,7 @@ def _interpolated(text: str) -> list[str]:
     """Variables read by ${...} and @{...} in text, including ones nested in @{...} options."""
     names: list[str] = []
     for m in _INTERPOLATION_RE.finditer(text):
-        end = _closing_curly(text, m.end())
+        end = closing_curly(text, m.end())
         if end is None:
             continue
         body = text[m.end() : end]
@@ -288,17 +289,3 @@ def _multireplace_test(body: str) -> str:
         end = matching_paren(stripped, 0)
         return stripped[1:end] if end is not None else stripped
     return body.split(" ", 1)[0]
-
-
-def _closing_curly(text: str, start: int) -> int | None:
-    """Index of the "}" that closes a "{" just before text[start], counting nested pairs
-    as the game's Scene.prototype.replaceVariables does."""
-    depth = 0
-    for i in range(start, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            if not depth:
-                return i
-            depth -= 1
-    return None

@@ -1,6 +1,6 @@
 # Option effects: design
 
-Design for T111 (Design the option effects view) in M27 (Current page view). Status: decided on 2026-12-16, not yet built. T112 (Evaluate ChoiceScript expressions), T113 (Read what each option changes) and T114 (Show option effects in the Current page window) build it. T115 (In-game check: option effects) checks it against the game.
+Design for T111 (Design the option effects view) in M27 (Current page view). Status: decided on 2026-12-16; T112 is built, the rest is not yet. T112 (Evaluate ChoiceScript expressions), T113 (Read what each option changes) and T114 (Show option effects in the Current page window) build it. T115 (In-game check: option effects) checks it against the game.
 
 The Current page window ([gui-redesign.md, Current page window](gui-redesign.md#current-page-window-n2)) shows a save's page as code and saved values. This design adds a list of the page's options above the code. For each option the list says whether the game shows it and which values it changes before the next choice, worked out with the save's values.
 
@@ -77,7 +77,7 @@ A `*fake_choice` reached by a walk is a choice, so the walk stops there. When th
 ### Values
 
 - The walk looks a name up in lowercase, first in temps and then in stats, as `Scene.prototype.getVar` does.
-- Operators, functions and comparisons follow `Scene.operators` and `Scene.tokens`. T112 (Evaluate ChoiceScript expressions) builds the evaluator. For example, Lords of Infinity saves `time_remain` as the text `"4"`. The game reads it as 4, so `*set time_remain - 1` gives the number 3.
+- Operators, functions and comparisons follow `Scene.operators` and `Scene.tokens`. T112 (Evaluate ChoiceScript expressions) built the evaluator, `choicesaves/expression.py`. For example, Lords of Infinity saves `time_remain` as the text `"4"`. The game reads it as 4, so `*set time_remain - 1` gives the number 3.
 - Some names have no saved value. The game works them out in `getVar` instead:
 
 | Names | Value in a walk |
@@ -85,11 +85,11 @@ A `*fake_choice` reached by a walk is a choice, so the walk stops there. When th
 | `choice_randomtest`, `choice_quicktest` | `false` |
 | `choice_subscribe_allowed` | `true` |
 | `choice_scene`, `choice_linenum` | The walk's scene, and its 0-based line |
-| `choice_saved_checkpoint`, `choice_saved_checkpoint_<slot>` | The stat, or `false` when the save has none |
+| `choice_saved_checkpoint`, `choice_saved_checkpoint_<slot>` | The stat as `true` or `false` (JavaScript's `!!stat`), so `false` when the save has none |
 | `implicit_control_flow` | The saved value, or `false` when the save has none |
 | Every other name `getVar` works out, such as `choice_is_steam`, `choice_prerelease`, `choice_release_date` and `choice_time_stamp` | Unknown, because it depends on the device, the store or the clock |
 
-A value is unknown when it comes from `*rand`, from the table above, from a command that asks the store, or from an expression that reads an unknown value. A `*set` with an unknown result makes the variable unknown, and the walk goes on. A line that needs an unknown value to decide where to go stops the walk. These lines are a condition, a computed jump target (`{...}` or `*gotoref`) and a `*setref` name.
+A value is unknown when it comes from `*rand`, from the table above, from a command that asks the store, or from an expression that needs an unknown value. `and` and `or` do not need their right side when the left one decides, and an error in a known value of the expression still stops the walk; the module docstring of `choicesaves/expression.py` gives the rules. A `*set` with an unknown result makes the variable unknown, and the walk goes on. A line that needs an unknown value to decide where to go stops the walk. These lines are a condition, a computed jump target (`{...}` or `*gotoref`) and a `*setref` name.
 
 When the game would stop with an error, the walk stops and gives the game's reason. Examples are a name the save lacks ("Non-existent variable"), dividing by zero, fairmath on a value outside 0 to 100, and a missing label. A line that runs more than `temps._looplimit` times also stops the walk, as it stops the game. As a guard against slow pages, any walk also stops after 100,000 lines.
 

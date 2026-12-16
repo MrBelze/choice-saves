@@ -511,15 +511,15 @@ House style:
 * milestone: M27
 * recommended_model: Claude Code / Opus
 * depends_on: [T111]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-16
 * blocked_reason: none
 * updated_on: 2026-12-16
 * goal: The app cannot work out a condition such as `reyes >= 45` with a save's values, so it cannot tell which lines of a page the game runs.
 * deliverable: An evaluator that gives an expression's value from a save's temps and stats as the game's deploy/scene.js does, or says it cannot know it, with tests.
 * done_when: Tests on each operator and function of the game's Scene.tokens give the game's value, and an expression that reads a value the save lacks gives unknown.
 * verify: `python3 -m pytest -q -k expression`
-* notes: Saves can hold numbers as text, such as Lords of Infinity's `"time_remain":"4"`. `current_page._TOKEN_RE` already follows Scene.tokens.
+* notes: `choicesaves/expression.py`; `^` and log() can differ from the game in the last digit, and timestamp() of a date read in the device's time zone gives unknown. See docs/evidence/T112-expression-values.md.
 
 ### T113 — Read what each option changes
 * milestone: M27
