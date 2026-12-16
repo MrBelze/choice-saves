@@ -28,15 +28,15 @@ House style:
 
 ## PLAN_METADATA
 * workflow_version: 2
-* plan_version: v2
+* plan_version: v3
 * plan_status: active
 * project_status: in_progress
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
-* ordering_strategy: redesign_then_all_game_auto_backups_then_page_view_then_release
+* ordering_strategy: redesign_then_all_game_auto_backups_then_page_view_then_icon_then_release
 * updated_on: 2026-12-16
 * source_docs: [README.md, docs/planning/stat-tool.md]
-* notes: v1.3 redesigns the window from three AI proposals, then gives every game auto backups, adds an opt-in view of a save's current page, and ends with a GitHub release.
+* notes: v1.3 redesigns the window from three AI proposals, then gives every game auto backups, adds an opt-in view of a save's current page that follows the game, gives the app an icon, and ends with a GitHub release.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -73,7 +73,12 @@ House style:
 
 ### M27 — Current page view
 * outcome: The user can open, after a spoiler warning, a window that shows the code of the page a save is on with the save's values.
-* task_ids: [T105, T84, T85, T106, T102, T103, T86, T87]
+* task_ids: [T105, T84, T85, T106, T102, T103, T86, T107, T87]
+* notes: none
+
+### M31 — App icon
+* outcome: Every Choice Saves window shows the app's own icon in the taskbar and the window switcher.
+* task_ids: [T108, T109, T110]
 * notes: none
 
 ### M28 — Release v1.3
@@ -474,28 +479,84 @@ House style:
 * verify: `python3 -m pytest -q tests/test_gui.py -k page`
 * notes: Current page… is a T102 action and the spoiler warning uses T103's helper. Layout, warning text and the opt-out until the app closes are in docs/planning/gui-redesign.md (Current page window).
 
-### T87 — Review M27 changes
+### T107 — Current page window follows the game
 * milestone: M27
-* recommended_model: Claude Code / Opus
-* depends_on: [T105, T84, T85, T106, T102, T103, T86]
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T86]
 * status: pending
 * completed_on: none
 * blocked_reason: none
-* updated_on: 2026-12-15
+* updated_on: 2026-12-16
+* goal: The Current page window reads its backup once, so after each choice in the game the user must open a new window to see the next page (D22).
+* deliverable: A Current page window opened on a Live backup that shows each new page the game saves, without a new spoiler warning, one opened on an older backup that keeps its page, a README update, and D22 marked done.
+* done_when: In a GUI test, a page window opened on the Live backup shows the new page after the fake game saves one, and a window opened on an older backup keeps its page.
+* verify: `python3 -m pytest -q tests/test_gui.py -k page`, and in a real game the open window shows each of two pages played after it opened.
+* notes: `App._auto_backup` in choicesaves/gui.py receives each settled page's files for every game, and the backup that holds them is either new or already listed. The window's backup line changes with the backup it shows.
+
+### T87 — Review M27 changes
+* milestone: M27
+* recommended_model: Claude Code / Opus
+* depends_on: [T105, T84, T85, T106, T102, T103, T86, T107]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-16
 * goal: M27's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M27 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M27 branch or recorded as a deferred item.
 * verify: `docs/evidence/T87-review-m27.md` gives each finding with its fix commit or its D## ID.
 * notes: Steps are in structured-project-workflow-reference.md (Milestone review).
 
-### T88 — Release v1.3
-* milestone: M28
-* recommended_model: Claude Code / Opus with the user
+### T108 — Make the app icon
+* milestone: M31
+* recommended_model: ChatGPT with the user
 * depends_on: [T87]
 * status: pending
 * completed_on: none
 * blocked_reason: none
-* updated_on: 2026-12-14
+* updated_on: 2026-12-16
+* goal: Choice Saves has no icon image to give its windows.
+* deliverable: Square PNG icons with a transparent background at 256, 64 and 32 pixels in choicesaves/icons/, all scaled from one image the user makes in ChatGPT.
+* done_when: The user approves the icon as it looks at 32 × 32 pixels.
+* verify: `file choicesaves/icons/*.png` reports each file as square and RGBA.
+* notes: Small sizes need a simple shape with few details. Pillow is installed here and can scale the image down.
+
+### T109 — Show the icon on every window
+* milestone: M31
+* recommended_model: OpenAI Codex / medium effort
+* depends_on: [T108]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-16
+* goal: Choice Saves windows have no icon of their own in the taskbar and the window switcher (D23).
+* deliverable: T108's icon on the main window and every window and dialog it opens, a start that still works without the icon files, and D23 marked done.
+* done_when: In a GUI test, the app passes its icons to `iconphoto` as the default for all windows, and it still starts when the icon files are missing.
+* verify: `python3 -m pytest -q tests/test_gui.py -k icon`, and the user sees the icon for the main, Stats and Current page windows in the taskbar and Alt+Tab.
+* notes: `root.iconphoto(True, ...)` in `main()` in choicesaves/gui.py gives the icon to every later window. If the taskbar still shows a generic icon, a `.desktop` file whose `StartupWMClass` matches the window's class is the usual fix.
+
+### T110 — Review M31 changes
+* milestone: M31
+* recommended_model: Claude Code / Opus
+* depends_on: [T108, T109]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-16
+* goal: M31's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
+* deliverable: Fixes on the M31 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
+* done_when: Every finding is fixed on the M31 branch or recorded as a deferred item.
+* verify: `docs/evidence/T110-review-m31.md` gives each finding with its fix commit or its D## ID.
+* notes: Steps are in structured-project-workflow-reference.md (Milestone review).
+
+### T88 — Release v1.3
+* milestone: M28
+* recommended_model: Claude Code / Opus with the user
+* depends_on: [T110]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-16
 * goal: The v1.3 changes are only on `main`, so the GitHub release still offers an older version.
 * deliverable: An annotated `v1.3` tag on `main`, pushed to GitHub, and a GitHub release for it that lists the changes since the last release.
 * done_when: `gh release view v1.3` shows the release with its list of changes.
@@ -575,6 +636,18 @@ House style:
 * revisit_after: A focus test fails again on `main` or in the next milestone review's test runs.
 * notes: Fixed by T105; see docs/evidence/T105-focus-tests.md. Found by the T83 review; see docs/evidence/T83-review-m26.md (Test runs).
 
+### D22 — Current page window follows the game
+* status: deferred
+* reason: The Current page window reads its backup once when it opens, so after a choice in the game it keeps showing the old page until the user opens a new window on a newer backup.
+* revisit_after: The user plays with the Current page window open.
+* notes: Planned as T107. The user asked for it on 2026-12-16.
+
+### D23 — App icon
+* status: deferred
+* reason: Choice Saves sets no window icon, so its windows have no icon of their own in the taskbar and the window switcher.
+* revisit_after: T88 prepares the v1.3 release.
+* notes: Planned as T108 and T109. The user asked for it on 2026-12-16.
+
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
 * history: T52-T64, M19-M22, D03-D06 belong to v1.1; read with git show v1.1-archive:TODO.md
@@ -586,6 +659,8 @@ House style:
 * T85 checks T84's reader in a real game, and T106 fixes the scene jumps it found, before T86 builds the window on it.
 * T105 steadies the focus tests first, because T102 and T103 change the code those tests cover.
 * T102 and T103 reshape the backup actions and dialogs before T86 adds Current page… and the spoiler warning; they need only T83 and T105, so they can run while T85 waits for the user.
+* T107 comes before T87 so the M27 review covers the window's following too.
+* M31 gives the app its icon on its own branch after M27 and before the release; the user can make T108's image in ChatGPT earlier and save it once M31 starts.
 
 ## DOC_GAPS
 * 2026-12-04: closed entries recorded up to 2026-12-04 are in docs/planning/DOC_GAPS_ARCHIVE.md
