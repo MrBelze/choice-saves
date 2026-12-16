@@ -1,6 +1,6 @@
 # Option effects: design
 
-Design for T111 (Design the option effects view) in M27 (Current page view). Status: decided on 2026-12-16; T112 and T113 are built (`choicesaves/expression.py`, `choicesaves/option_effects.py`), T114 and T115 are not yet. T112 (Evaluate ChoiceScript expressions), T113 (Read what each option changes) and T114 (Show option effects in the Current page window) build it. T115 (In-game check: option effects) checks it against the game.
+Design for T111 (Design the option effects view) in M27 (Current page view). Status: decided on 2026-12-16; T112, T113 and T116 are built (`choicesaves/expression.py`, `choicesaves/option_effects.py`), T114 and T115 are not yet. T112 (Evaluate ChoiceScript expressions), T113 (Read what each option changes), T116 (Walk past checks that change nothing) and T114 (Show option effects in the Current page window) build it. T115 (In-game check: option effects) checks it against the game.
 
 The Current page window ([gui-redesign.md, Current page window](gui-redesign.md#current-page-window-n2)) shows a save's page as code and saved values. This design adds a list of the page's options above the code. For each option the list says whether the game shows it and which values it changes before the next choice, worked out with the save's values.
 
@@ -11,7 +11,7 @@ All decided by the user on 2026-12-16.
 - **Follow each option up to the next choice.** A walk crosses page breaks, `*goto`, `*gosub` and scene changes, and stops at the next `*choice`, `*fake_choice` or input.
 - **Options above the code.** The code area and the Values table stay as T86 (Current page window) built them.
 - **Every option is listed and followed, including the ones the game hides or greys out.** A column says why the game hides one, for example `no: needs reyes >= 45`. This helps before editing stats, at the cost of more spoilers.
-- **A walk stops at a value it cannot know.** It shows the changes up to that line and says why it stopped. It does not follow both branches.
+- **A walk stops at a value it cannot know.** It shows the changes up to that line and says why it stopped. It does not follow both branches. It passes over a check whose branch changes nothing either way, such as the checks before an `*achieve` (see [Checks that change nothing](#checks-that-change-nothing)).
 - **A walk that leaves the scene follows the game into the next scene.** Changes to the old scene's temps are dropped there, because the game starts each scene with new temps.
 - **The app runs the game's rules in Python.** The rules below follow `deploy/scene.js` in the game's `resources/app.asar`, as `choicescript.py` and `current_page.py` already do. The app never runs the game's JavaScript and never writes a file.
 
@@ -102,9 +102,20 @@ The walk uses one rule for both, so it needs no way to tell the versions apart: 
 | `implicit_control_flow` | The saved value, or `false` when the save has none |
 | Every other name `getVar` works out, such as `choice_is_steam`, `choice_prerelease`, `choice_release_date` and `choice_time_stamp` | Unknown, because it depends on the device, the store or the clock |
 
-A value is unknown when it comes from `*rand`, from the table above, from a command that asks the store, or from an expression that needs an unknown value. `and` and `or` do not need their right side when the left one decides, and an error in a known value of the expression still stops the walk; the module docstring of `choicesaves/expression.py` gives the rules. A `*set` with an unknown result makes the variable unknown, and the walk goes on. A line that needs an unknown value to decide where to go stops the walk. These lines are a condition, a computed jump target (`{...}` or `*gotoref`) and a `*setref` name.
+A value is unknown when it comes from `*rand`, from the table above, from a command that asks the store, or from an expression that needs an unknown value. `and` and `or` do not need their right side when the left one decides, and an error in a known value of the expression still stops the walk; the module docstring of `choicesaves/expression.py` gives the rules. A `*set` with an unknown result makes the variable unknown, and the walk goes on. A line that needs an unknown value to decide where to go stops the walk. These lines are a condition, a computed jump target (`{...}` or `*gotoref`) and a `*setref` name. A condition whose branch changes nothing is the one exception; see [Checks that change nothing](#checks-that-change-nothing).
 
 When the game would stop with an error, the walk stops and gives the game's reason. Examples are a name the save lacks ("Non-existent variable"), dividing by zero, fairmath on a value outside 0 to 100, and a missing label. A label that `*goto` or `*gosub` reaches more than `temps._looplimit` times in one scene also stops the walk, as it stops the game. The count goes on from the page walk into each option walk, because the game keeps one count per scene. As a guard against slow pages, any walk also stops after 100,000 lines.
+
+### Checks that change nothing
+
+A walk passes over an `*if` or `*elseif` whose condition it cannot know when the game goes on at the same line with the same values whichever way the condition goes. That holds when both of these are true:
+
+- The branch has only `*achieve` lines for achievements that startup declares, and `*comment` lines. All of them are at the branch's indent, except that a `*comment` may sit deeper.
+- No `*elseif` or `*else` follows the branch.
+
+Any other branch stops the walk as before. Text counts toward a page (see `*page_break` in [Running lines](#running-lines)), and `*set` or a jump changes values or the line. The game stops with an error at an `*achieve` for an achievement startup does not declare, and at uneven indents when it skips the branch. When an `*elseif` or `*else` follows, the game falls into it after the branch runs and stops with "It is illegal to fall in to an *else statement", unless the game sets `implicit_control_flow`, which no installed game does.
+
+Lords of Infinity and Blood Money check `choice_achieved_<name>` before most `*achieve` lines, after `*check_achievements` gives those temps values the app cannot know. 149 of their 158 checks pass this rule. The other 9, all in Blood Money, also `*set` a value, `*gosub_scene` or show text ([docs/evidence/T116-achievement-checks.md](../evidence/T116-achievement-checks.md)).
 
 ### Changes
 
@@ -227,7 +238,8 @@ This matches T85: the game showed "What possible grievances could justify rebell
 
 | Idea | Why not now |
 |---|---|
-| Following both branches of an unknown condition | The user chose to stop and say why. |
+| Following both branches of an unknown condition | The user chose to stop and say why. Only a branch that changes nothing is passed over. |
+| Passing over a branch that changes nothing when an `*elseif` or `*else` follows it | Without `implicit_control_flow` the game stops with an error when such a branch runs, and no installed game sets it. No achievement check in the installed games has a later branch. |
 | Achievements from `*achieve` | They are not values the player can edit. They could be added as rows later. The walk passes over `*achieve` lines. |
 | Option text with `${...}` filled in | The window shows code, and the option's line in the code shows the same text. |
 | Temps of scenes after the page's scene | The game drops them at the next scene change, and the next choice's own page shows them. |

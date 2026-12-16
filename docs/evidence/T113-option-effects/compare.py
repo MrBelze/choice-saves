@@ -179,6 +179,8 @@ def test_cases():
     jumps = {**game, "s": cases.SCENE_JUMPS, "t": cases.T_START, "u": '*set gold &"u"\n*return\n'}
     yield "SCENE_JUMPS", jumps, save(temps=temps, indent=0), both
     yield "LOOP", {**game, "s": cases.LOOP}, save(temps=temps, indent=0), both
+    achievements = {**game, "s": cases.ACHIEVEMENTS}
+    yield "ACHIEVEMENTS", achievements, save(temps=temps, indent=0), both
 
 
 def main() -> None:

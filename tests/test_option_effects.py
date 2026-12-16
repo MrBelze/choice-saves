@@ -552,3 +552,58 @@ def test_looplimit_counts_visits_from_before_the_choice():
         (9, "Stop.", "yes", "then the game ends at t line 2"),
     ]
     assert changes(effects.options[0].walk) == [("gold", False, 3, 4, 3)]
+
+
+ACHIEVEMENTS = """\
+*check_achievements
+*if not(choice_achieved_win)
+  *comment award it once
+  *achieve win
+*set gold +1
+*choice
+  #Win.
+    *if gold > 5
+      *set count 0
+    *elseif not(choice_achieved_win)
+      *achieve win
+
+    *comment the walk passes over both branches
+    *set count +1
+    *finish
+  #Lose.
+    *if not(choice_achieved_win)
+      *achieve win
+      *set count -1
+    *finish
+"""
+
+
+def test_a_walk_passes_over_a_check_that_changes_nothing():
+    """A branch on a value the app cannot know, with only *achieve and *comment lines
+    and no *elseif or *else after it, leads to the same line either way."""
+    effects = game_effects(ACHIEVEMENTS, {})
+    assert effects.page.stop == Stop(CHOICE, Place("s", 6), 0)
+    assert changes(effects.page) == [("gold", False, "0", 1, 5)]
+    why = "needs choice_achieved_win, which depends on the player's achievements"
+    assert options(effects) == [
+        (7, "Win.", "yes", "then the game ends at t line 2"),
+        (16, "Lose.", "yes", f"stops at line 17: {why}"),
+    ]
+    assert changes(effects.options[0].walk) == [("count", False, "1", 2, 14)]
+
+
+@pytest.mark.parametrize(
+    "branch",
+    [
+        "  *achieve win\n  *set gold 1\n",
+        "  *achieve win\n  Well done.\n",  # text counts toward the page
+        "  *achieve lose\n",  # startup declares no such achievement
+        "  *achieve win\n*else\n  *achieve win\n",  # the game falls into the *else
+        "    *achieve win\n  *achieve win\n",  # skipping the branch stops on its indent
+    ],
+)
+def test_a_check_that_may_change_something_stops_the_walk(branch):
+    check = "*check_achievements\n*if not(choice_achieved_win)\n"
+    effects = game_effects(f"{check}{branch}*choice\n  #A\n    *finish\n", {})
+    why = "needs choice_achieved_win, which depends on the player's achievements"
+    assert effects.page.stop == Stop(CANNOT, Place("s", 2), 0, why)

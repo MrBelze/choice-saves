@@ -539,15 +539,15 @@ House style:
 * milestone: M27
 * recommended_model: Claude Code / Opus
 * depends_on: [T113]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-16
 * blocked_reason: none
 * updated_on: 2026-12-16
 * goal: An option walk stops at an `*if` on a value the app cannot know even when no branch changes anything, as at the achievement checks before each `*achieve` (D24).
 * deliverable: Option walks that pass over an `*if` chain on an unknown value when no branch changes anything, the rule in docs/planning/option-effects.md, tests, and D24 marked done.
 * done_when: The T113 comparison, rerun, finds no disagreement and no walk stops at an achievement check whose branches hold only `*achieve`.
 * verify: `python3 -m pytest -q -k effects`, including a check with a `*set` in a branch that still stops the walk, and the rerun's counts in docs/evidence/T116-achievement-checks.md.
-* notes: Lines that change nothing are `*achieve`, `*comment` and blank lines; text counts toward a page, so it does not qualify. The user approves the rule's wording, because it refines the decision that a walk stops at a value it cannot know.
+* notes: Only a branch with no `*elseif` or `*else` after it is passed over, which covers all 149 checks that hold only `*achieve`. The user approved the rule's wording on 2026-12-16; see docs/planning/option-effects.md (Checks that change nothing) and docs/evidence/T116-achievement-checks.md.
 
 ### T114 — Show option effects in the Current page window
 * milestone: M27
@@ -733,10 +733,10 @@ House style:
 * notes: Planned as T108 and T109. The user asked for it on 2026-12-16.
 
 ### D24 — Follow walks past achievement checks
-* status: deferred
+* status: done
 * reason: Lords of Infinity and Blood Money check `choice_achieved_<name>` before most `*achieve` lines, and an option walk stops there because the app cannot know the player's achievements, though most checks only decide whether to award one.
 * revisit_after: T115 shows how often the Current page window stops at an achievement check in play.
-* notes: Planned as T116. 10 walks on the 161 backups of the installed games stopped there on 2026-12-16 (docs/evidence/T113-option-effects.md).
+* notes: Fixed by T116; see docs/evidence/T116-achievement-checks.md. 10 walks on the 161 backups of the installed games stopped there on 2026-12-16 (docs/evidence/T113-option-effects.md).
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md

@@ -10,7 +10,9 @@ hides or greys out are walked too.
 
 A walk also stops at a line that needs a value the app cannot know to decide where
 to go, at a line where the game would stop with an error, and at a command the app
-does not follow. Values follow choicesaves/expression.py.
+does not follow. It passes over an *if whose branch changes nothing, such as a check
+that only decides whether to award an achievement. Values follow
+choicesaves/expression.py.
 
 Whenever the game starts a scene or a page, it gives each stat that startup's
 *create lines declare, and that is missing or null, its *create value
@@ -803,11 +805,56 @@ class _Walker:
     # commands that choose the next line
 
     def _if(self, data: str) -> None:
-        """Scene.prototype.if."""
-        if boolean(self._known(evaluate(data, self._scope()))):
+        """Scene.prototype.if. A condition the app cannot know stops the walk, unless
+        the branch changes nothing (_idle_branch): then the walk passes over it."""
+        value = evaluate(data, self._scope())
+        if isinstance(value, Unknown) and self._idle_branch():
+            value = False
+        if boolean(self._known(value)):
             self.s.indent = self._indent(self._next_line(self.s.index + 1))
         else:
             self._skip_branch(False)
+
+    def _idle_branch(self) -> bool:
+        """Whether the game goes on at the same line with the same values whether or
+        not it runs the branch of the *if or *elseif at the walk's line.
+
+        That holds when the branch has only *comment lines and *achieve lines for
+        achievements startup declares, all at the branch's indent (a *comment may sit
+        deeper), and no *elseif or *else follows it. The game would fall into a
+        following *elseif or *else after the branch, and any other line could change a
+        value or the page, or stop the game with an error on one way only.
+        """
+        lines, start = self._lines, self.s.indent
+        index, first = self.s.index + 1, None  # first: the branch's indent
+        while index < len(lines):
+            line = lines[index]
+            if line.strip():
+                indent = self._indent(line)
+                if indent <= start:
+                    break
+                first = indent if first is None else first
+                if _COMMENT_RE.match(line):
+                    if indent < first:
+                        return False
+                else:
+                    m = _COMMAND_RE.match(line)
+                    named = m[2].strip().lower() if m and m[1].lower() == "achieve" else None
+                    if indent != first or named not in self.game.achievements:
+                        return False
+            index += 1
+        if first is None:
+            return False  # the game stops: no line in the branch
+        while index < len(lines):  # past the *comment lines skipTrueBranch reads past
+            line = lines[index]
+            if line.strip():
+                indent = self._indent(line)
+                m = _COMMAND_RE.match(line) if indent == start else None
+                command = m[1].lower() if m else ""
+                if command != "comment":
+                    return indent <= start and command not in ("else", "elseif", "elsif")
+            index += 1
+        return True
 
     def _skip_branch(self, in_else: bool) -> None:
         """Scene.prototype.skipTrueBranch."""
