@@ -13,6 +13,7 @@ What it does:
 - **Label** shows the selected backup’s full label. Press Enter or leave the field to save a change. Clear the field to remove the label, or press Escape to undo an unsaved edit.
 - **Restore** makes the save folder match a backup exactly. The confirmation dialog lets you back up your current saves first.
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
+- **[Current page…](#current-page)** shows the selected backup's scene code and saved values after a spoiler warning.
 - **Delete…** names the backup and asks you to confirm. **Cancel** has focus because deletion cannot be undone.
 - **Open save file** opens the main save (`state`) in the real save folder with your default app, for hand edits that Edit stats doesn't cover. Quit the game before you save changes, then use **Back up now** if you want to keep the result.
 - **Stats…** shows save values and suggested limits for the live save or a backup. The `choice-saves stats` command also works without a config, can draft a config’s `stats` list and checks an existing config. See [Stats report](#stats-report).
@@ -81,6 +82,7 @@ Right-click a backup to select it and see its actions and shortcuts. Double-clic
 | Main window | Ctrl+R | Open Restore for the selected backup |
 | Main window | Ctrl+K | Keep the selected Auto backup |
 | Main window | Ctrl+E | Edit stats in the selected backup |
+| Main window | Ctrl+P | Show the selected backup’s current page |
 | Main window | Ctrl+T | Show the game's stats report |
 | Main window | Ctrl+O | Open the save file |
 | Main window | F5 | Refresh the backup list |
@@ -89,12 +91,12 @@ Right-click a backup to select it and see its actions and shortcuts. Double-clic
 | Backup list | F2 | Edit the selected backup’s label |
 | Backup list | Shift+F10 or Menu | Open the selected row’s menu |
 | Label field | Enter or Escape | Save the label or undo the current edit |
-| Activity log or Stats report | Ctrl+A or Ctrl+C | Select all or copy the selection |
-| Stats window | Ctrl+F | Focus Find |
+| Activity log, Stats report or Current page code | Ctrl+A or Ctrl+C | Select all or copy the selection |
+| Stats or Current page | Ctrl+F | Focus Find |
 | Stats window | F5 | Refresh the report with the current options |
 | Find field | Enter or Shift+Enter | Go to the next or previous match |
 | Edit stats | Ctrl+Enter | Save as a new backup |
-| Stats, Edit stats or a confirmation dialog | Escape | Close the window or cancel the action |
+| Stats, Current page, Edit stats or a confirmation dialog | Escape | Close the window or cancel the action |
 
 While editing a label, Delete only edits text. Press Tab to move between controls.
 
@@ -139,6 +141,14 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
   - If you turn Cloud on again, Steam will do a full sync and may ask which copy to keep. Choose the local copy to keep your restored saves.
 - **Auto backups:** in a check with Lords of Infinity on 2026-12-14, each page turn gave one auto backup 2 to 4 seconds later, and restoring one reopened the game on that page. In that check, a page turned two seconds before quitting got no auto backup. The app now also takes one when it sees the game quit.
 - **Lords of Infinity checkpoints:** at each chapter checkpoint the game keeps its own copy of every stat (`swealth` for `wealth`, and so on). It loads those copies on "Restart the previous chapter" and on "Restart from the last checkpoint" after a bad ending, so an edit made after the last checkpoint is lost then. The edit stays once you pass the next checkpoint with "Save and continue to the next chapter".
+
+## Current page
+
+Select a backup and click **Current page…**, press **Ctrl+P** or choose **Current page…** from the row's right-click menu. **The code can reveal later choices and their outcomes.** Choose **Show the code** to open a new read-only window or press **Escape** to cancel. Tick **Don't ask again until Choice Saves closes** before opening to skip the warning for all games until you quit the app.
+
+The window reads the backup's `state` and the installed game's scene files. The first highlighted line is where play resumes. You can scroll to the end of the scene or press **Ctrl+F** to find a label or stat. If the reader follows a jump to another scene before the page shows any text, the heading names the jump and the code starts in the destination scene.
+
+Select a variable on the right to highlight its uses, or click a line of code to see the values it uses. A dash means the save has no value for that variable. These are the saved values, before the game replays the page. The viewer doesn't run the code or predict which choices will be available. If the page can't be read, the code area shows the error.
 
 ## Stats report
 
@@ -293,7 +303,8 @@ To add a game:
 | `choicesaves/activity_log.py` | Session history, repeated errors and recovery messages. |
 | `choicesaves/text_viewer.py` | Read-only report viewer with Find and Jump to. |
 | `choicesaves/stats_window.py` | Stats options, backup selection and background reports. |
-| `choicesaves/dialogs.py` | Restore and Delete confirmations, and where the current saves are kept. |
+| `choicesaves/page_window.py` | Current page code, variable values and highlighting. |
+| `choicesaves/dialogs.py` | Restore and Delete confirmations, the spoiler warning and where the current saves are kept. |
 | `choicesaves/edit_dialog.py` | Edit stats dialog, group layout and change tracking. |
 | `choicesaves/gui_common.py` | Chapter, date and Auto backup expiry text, read-only text and check box controls, scrolling and shortcuts. |
 | `choicesaves/cli.py` | Entry point: `stats` goes to the stats report, anything else opens the window. |

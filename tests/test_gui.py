@@ -1108,6 +1108,7 @@ def test_row_menu_selects_clicked_backup_and_shows_shortcuts(env, app, monkeypat
         ("Keep", "Ctrl+K"),
         ("Edit label", "F2"),
         ("Edit stats…", "Ctrl+E"),
+        ("Current page…", "Ctrl+P"),
         ("Delete…", "Delete"),
     ):
         assert menu.entrycget(label, "accelerator") == key
@@ -1143,7 +1144,7 @@ def test_row_menu_matches_panel_when_opened_on_another_backup(env, app, monkeypa
     assert app.selected() == target
     assert app.restore_btn.instate(["!disabled"]) == (not running)
     assert app.keep_btn.instate(["!disabled"]) == (kind == "auto")
-    buttons = (app.restore_btn, app.keep_btn, app.edit_btn, app.delete_btn)
+    buttons = (app.restore_btn, app.keep_btn, app.edit_btn, app.page_btn, app.delete_btn)
     expected = {button.cget("text"): button.instate(["!disabled"]) for button in buttons}
     expected["Edit label"] = app.label_entry.instate(["!disabled"])
     expected["Stats for this backup…"] = True  # Menu only.
@@ -1993,6 +1994,141 @@ def test_edit_dialog_without_changes(env, app):
     dialog.top.destroy()
 
 
+def add_scenes(env):
+    shutil.copytree(SCENES, env.exe.parent / "scenes")
+
+
+def answer_spoiler(app, trigger, key, *, skip=False):
+    """Answer the real warning and check no page was visible behind it."""
+    focus_widget(app.tree)
+    seen = {}
+    deadline = time.monotonic() + 3
+
+    def respond():
+        dialog = next(w for w in toplevels(app) if isinstance(w, ConfirmationDialog))
+        focused = str(dialog.tk.call("focus")).startswith(f"{dialog}.")
+        if not (dialog.grab_current() and focused) and time.monotonic() < deadline:
+            app.root.after(10, respond)
+            return
+        try:
+            seen["windows"] = [w.title() for w in toplevels(app)]
+            seen["focus"] = dialog.focus_get().cget("text")
+            box = widgets_by_text(dialog, ttk.Checkbutton)[
+                "Don't ask again until Choice Saves closes"
+            ]
+            seen["checked"] = box.instate(["selected"])
+            if skip:
+                box.invoke()
+            dialog.focus_get().event_generate(f"<{key}>")
+            seen["closed"] = not dialog.winfo_exists()
+        finally:
+            if dialog.winfo_exists():
+                dialog.destroy()
+
+    gc.collect()
+    app.root.after(10, respond)
+    trigger()
+    assert seen == {
+        "windows": ["Spoiler warning"],
+        "focus": "Show the code",
+        "checked": False,
+        "closed": True,
+    }
+
+
+def wait_for_page(window, expected):
+    deadline = time.monotonic() + 5
+    text = window.viewer.text
+    while expected not in text.get("1.0", "end-1c"):
+        if time.monotonic() >= deadline:
+            pytest.fail(f"Expected {expected!r} in {text.get('1.0', 'end-1c')!r}")
+        window.update()
+        time.sleep(0.005)
+    return text
+
+
+def test_page_warning_then_selected_backup_code_and_values(env, app):
+    add_scenes(env)
+    assert app.page_btn.instate(["disabled"])
+    backup = create_backup(env.game, root=env.root)
+    (env.save_dir / env.game.main_file).write_bytes(b"not the backup")
+    app.refresh(select=backup.id)
+    answer_spoiler(app, app.page_btn.invoke, "Escape", skip=True)
+    assert not toplevels(app)
+    answer_spoiler(app, lambda: app.tree.event_generate("<Control-p>"), "Return")
+    (window,) = toplevels(app)
+    text = wait_for_page(window, "*finish")
+    assert window.title() == "Current page – Test Game"
+    assert "Scene 2-test, line 2" in window.scene.cget("text")
+    assert text.cget("state") == "disabled"
+    assert "start" in text.tag_names("1.0")
+    lines = text.get("1.0", "end-1c").splitlines()
+    assert lines[0].split() == ["2", "*set", "mystical", "%+10"]
+    assert lines[-1].split() == ["16", "*finish"]
+    table = window.variables
+    items = table.get_children()
+    values = [table.item(i, "values") for i in items]
+    assert values[:2] == [("mystical", "35", "2"), ("health", "54", "3")]
+    chapter = next(i for i in items if table.item(i, "values")[0] == "chapter")
+    assert table.item(chapter, "values")[2] == "7 8"
+    table.selection_set(chapter)
+    window.update()
+    for row in (6, 7):  # The first displayed line is scene line 2.
+        use = text.search("chapter", f"{row}.0", f"{row}.end")
+        assert "variable" in text.tag_names(use)
+    assert "variable" not in text.tag_names(text.search("gold", "1.0"))
+    x, y, _, _ = text.bbox("2.0")
+    text.event_generate("<Button-1>", x=x, y=y)
+    text.event_generate("<ButtonRelease-1>", x=x, y=y)
+    window.update()
+    assert window.uses.cget("text") == "Line 3 uses: health 54"
+    focus_widget(text)
+    text.event_generate("<Escape>")
+    assert not toplevels(app)
+    answer_spoiler(app, app.page_btn.invoke, "Escape")
+    assert not toplevels(app)
+
+
+def test_page_opt_out_opens_separate_windows_for_jump_and_bad_line(env, app, monkeypatch):
+    from choicesaves.savefile import parse_state
+
+    add_scenes(env)
+    path = env.save_dir / env.game.main_file
+    save = parse_state(path.read_bytes(), path.name)
+    save.stats["sceneName"] = "1-intro"
+    save.data["lineNum"] = 32
+    path.write_bytes(save.to_bytes())
+    app.on_backup()
+    answer_spoiler(app, lambda: app.row_menu.invoke("Current page…"), "Return", skip=True)
+    (first,) = toplevels(app)
+    wait_for_page(first, "*set chapter 2")
+    assert "Scene 2-test, line 1" in first.scene.cget("text")
+    assert "after *goto_scene 2-test at 1-intro line 33" in first.scene.cget("text")
+
+    save.data["lineNum"] = 999
+    path.write_bytes(save.to_bytes())
+    app.on_backup()
+    monkeypatch.setattr(gui, "ConfirmationDialog", lambda *a, **k: pytest.fail("Asked again"))
+    gc.collect()  # Finalize the closed dialog's Tk variables before the next worker runs.
+    app.on_page()
+    original, second = toplevels(app)
+    assert original is first
+    wait_for_page(second, "line 1000 is past the end")
+    assert not second.variables.get_children()
+
+
+def test_page_missing_state_never_falls_back_to_live_saves(env, app):
+    add_scenes(env)
+    files = backups.read_save_dir(env.game)
+    del files[env.game.main_file]
+    backup = create_backup(env.game, files=files, root=env.root)
+    app.refresh(select=backup.id)
+    answer_spoiler(app, app.page_btn.invoke, "Return")
+    (window,) = toplevels(app)
+    wait_for_page(window, "has no 'state' save")
+    assert not window.variables.get_children()
+
+
 def start_stats(app, trigger):
     # Finalize previous tests' Tk variables on this thread before starting a worker.
     gc.collect()
@@ -2001,10 +2137,6 @@ def start_stats(app, trigger):
 
 def invoke_stats(app):
     start_stats(app, app.stats_btn.invoke)
-
-
-def add_scenes(env):
-    shutil.copytree(SCENES, env.exe.parent / "scenes")
 
 
 def finished_stats(app):

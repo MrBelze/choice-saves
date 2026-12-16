@@ -464,10 +464,10 @@ House style:
 * milestone: M27
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T85, T106, T102, T103]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-16
 * blocked_reason: none
-* updated_on: 2026-12-14
+* updated_on: 2026-12-16
 * goal: The user has no way to read a save's current page, and that page can spoil choices the user has not made yet.
 * deliverable: A window on T97's text viewer that shows the selected backup's current page and values after a spoiler warning, and a README section about it.
 * done_when: In a GUI test, the page window opens only after the spoiler warning is accepted and then shows the test save's page.

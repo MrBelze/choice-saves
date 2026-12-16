@@ -44,6 +44,7 @@ from .gui_common import (
     scroll_canvas,
     wheel_scrolls,
 )
+from .page_window import PageWindow
 from .restore import RestoreError, restore
 from .shortcuts import BackupAction, BackupMenu, bind_shortcuts
 from .stats_window import StatsWindow
@@ -125,6 +126,7 @@ class App:
         self.watches = [GameWatch() for _ in games]
         self._live_matches: set[str] = set()
         self._label_backup: Backup | None = None
+        self._skip_page_warning = False
 
         root.geometry("900x560")
         root.minsize(760, 440)
@@ -237,6 +239,7 @@ class App:
         self.restore_btn = ttk.Button(buttons, width=-1)
         self.keep_btn = ttk.Button(buttons, width=-1)
         self.edit_btn = ttk.Button(buttons, width=-1)
+        self.page_btn = ttk.Button(buttons, width=-1)
         self.delete_btn = ttk.Button(buttons, width=-1)
         self.backup_actions = (
             BackupAction(
@@ -253,6 +256,7 @@ class App:
             ),
             BackupAction("Edit label", self.edit_label, "F2", self.label_entry),
             BackupAction("Edit stats…", self.on_edit, "Ctrl+E", self.edit_btn),
+            BackupAction("Current page…", self.on_page, "Ctrl+P", self.page_btn),
             BackupAction("Stats for this backup…", self.on_backup_stats),
             BackupAction("Delete…", self.on_delete, "Delete", self.delete_btn, separate=True),
         )
@@ -354,6 +358,23 @@ class App:
             focus="Cancel",
         )
         return dialog.result == "Delete"
+
+    def confirm_page(self) -> bool:
+        dialog = ConfirmationDialog(
+            self.root,
+            title="Spoiler warning",
+            question="This window shows the game's own code, from the page this save is on "
+            "to the end of its scene.",
+            explanation="The code can reveal choices you have not seen yet, the stats they "
+            "check and what they lead to.",
+            checkbox="Don't ask again until Choice Saves closes",
+            buttons=("Show the code", "Cancel"),
+            focus="Show the code",
+        )
+        if dialog.result != "Show the code":
+            return False
+        self._skip_page_warning = dialog.checked
+        return True
 
     def error(self, title: str, message: str) -> None:
         messagebox.showerror(title, message, parent=self.root)
@@ -686,6 +707,11 @@ class App:
         backup = self._backup_for_action()
         if backup is not None:
             StatsWindow(self, backup)
+
+    def on_page(self) -> None:
+        backup = self._backup_for_action()
+        if backup is not None and (self._skip_page_warning or self.confirm_page()):
+            PageWindow(self, backup)
 
     def on_backup(self) -> None:
         if not self._save_label():
