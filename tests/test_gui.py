@@ -19,6 +19,7 @@ from conftest import PREFIX, SCENES, page, run_game, snapshot
 
 from choicesaves import backup_list, backups, config, gui, statcli, stats_window
 from choicesaves.backups import BackupError, create_backup, scan_backups, verify_backup
+from choicesaves.dialogs import ConfirmationDialog
 from choicesaves.gui import App
 from choicesaves.gui_common import chapter_description, chapter_text, descendants
 from choicesaves.text_viewer import TextViewer
@@ -1363,6 +1364,41 @@ def test_restore_hint_tracks_live_changes_and_running_check_failures(env, app):
     assert "cannot tell whether Test Game is running" in hint
     assert str(env.exe) in hint
     assert app.restore_btn.instate(["disabled"])
+
+
+@pytest.mark.parametrize(("focus", "pressed"), [("Back", "Proceed"), ("Proceed", "Back")])
+def test_confirmation_dialog_without_backup_focuses_named_button_and_returns_pressed_button(
+    app, focus, pressed
+):
+    focus_widget(app.tree)
+    seen = {}
+    deadline = time.monotonic() + 3
+
+    def respond():
+        (dialog,) = toplevels(app)
+        focused = str(dialog.tk.call("focus")).startswith(f"{dialog}.")
+        if not (dialog.grab_current() and focused) and time.monotonic() < deadline:
+            app.root.after(10, respond)
+            return
+        try:
+            seen["focus"] = dialog.focus_get().cget("text")
+            buttons = {w.cget("text"): w for w in descendants(dialog) if isinstance(w, ttk.Button)}
+            buttons[pressed].invoke()
+        finally:
+            if dialog.winfo_exists():
+                dialog.destroy()
+
+    app.root.after(10, respond)
+    dialog = ConfirmationDialog(
+        app.root,
+        title="Preview",
+        question="Show the preview?",
+        explanation="You can go back at any time.",
+        buttons=("Proceed", "Back"),
+        focus=focus,
+    )
+    assert seen["focus"] == focus
+    assert dialog.result == pressed
 
 
 @pytest.mark.parametrize(

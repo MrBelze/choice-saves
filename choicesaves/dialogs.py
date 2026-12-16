@@ -1,4 +1,4 @@
-"""Restore and Delete confirmations for the selected backup."""
+"""Confirmation dialogs and backup details."""
 
 from __future__ import annotations
 
@@ -66,28 +66,39 @@ def _detail(parent: ttk.Frame, text: str, *, gap: int = 0) -> None:
     content.pack(fill="x", expand=True)
 
 
-class BackupDialog(simpledialog.Dialog):
-    """Cancel returns None. Restore returns the checkbox value and Delete returns True."""
+def backup_details(backup: Backup) -> tuple[str, str]:
+    return (
+        backup.describe(),
+        f"{backup.kind.capitalize()} · {chapter_description(backup)}",
+    )
+
+
+class ConfirmationDialog(simpledialog.Dialog):
+    """Return the chosen caption in result, or None on Escape or window close."""
 
     def __init__(
         self,
         parent: tk.Tk,
-        backup: Backup,
         *,
-        action: str,
+        title: str,
         question: str,
         explanation: str,
-        folder: str | None = None,
-        offer_pre_restore: bool = False,
+        buttons: tuple[str, str],
+        focus: str,
+        details: tuple[str, ...] = (),
+        checkbox: str | None = None,
     ):
-        self.backup = backup
-        self.action = action
+        if focus not in buttons or buttons[0] == buttons[1]:
+            raise ValueError("Focus must name exactly one of two distinct buttons")
         self.question = question
         self.explanation = explanation
-        self.folder = folder
-        self.offer_pre_restore = offer_pre_restore
-        self.pre_restore: CheckBox | None = None
-        super().__init__(parent, f"{action} backup")
+        self.buttons = buttons
+        self.focus_caption = focus
+        self.details = details
+        self.checkbox = checkbox
+        self.box: CheckBox | None = None
+        self.checked = False
+        super().__init__(parent, title)
 
     def body(self, master: tk.Frame) -> None:
         frame = ttk.Frame(master, padding=10)
@@ -95,31 +106,27 @@ class BackupDialog(simpledialog.Dialog):
         ttk.Label(frame, text=self.question, style="Heading.TLabel", wraplength=520).pack(
             anchor="w", pady=(0, 12)
         )
-        _detail(frame, self.backup.describe())
-        details = f"{self.backup.kind.capitalize()} · {chapter_description(self.backup)}"
-        _detail(frame, details)
-        if self.folder is not None:
-            _detail(frame, f"Save folder: {self.folder}")
+        for detail in self.details:
+            _detail(frame, detail)
         _detail(frame, self.explanation, gap=12)
-        if self.offer_pre_restore:
-            # Unticked, so the user chooses each time whether to take a Pre-restore backup.
-            self.pre_restore = CheckBox(
-                frame, text="Back up the current saves first (Pre-restore backup)"
-            )
-            self.pre_restore.pack(anchor="w", pady=(4, 0))
+        if self.checkbox is not None:
+            self.box = CheckBox(frame, text=self.checkbox)
+            self.box.pack(anchor="w", pady=(4, 0))
 
     def buttonbox(self) -> None:
         buttons = ttk.Frame(self, padding=(15, 0, 15, 15))
         buttons.pack(fill="x")
-        cancel = ttk.Button(buttons, text="Cancel", command=self.cancel)
-        accept = ttk.Button(buttons, text=self.action, command=self.ok)
-        cancel.pack(side="right")
-        accept.pack(side="right", padx=(0, 6))
-        self.initial_focus = cancel if self.action == "Delete" else accept
         self.bind("<Escape>", self.cancel)
-        for button in (accept, cancel):
+        for caption in reversed(self.buttons):
+            button = ttk.Button(buttons, text=caption, command=lambda c=caption: self._choose(c))
+            button.pack(side="right", padx=(0, 6 if caption == self.buttons[0] else 0))
+            if caption == self.focus_caption:
+                self.initial_focus = button
             for sequence in ("<Return>", "<KP_Enter>"):
                 button.bind(sequence, lambda e: e.widget.invoke())
 
-    def apply(self) -> None:
-        self.result = self.pre_restore.checked if self.pre_restore is not None else True
+    def _choose(self, caption: str) -> None:
+        self.result = caption
+        if self.box is not None:
+            self.checked = self.box.checked
+        self.cancel()

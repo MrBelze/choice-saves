@@ -450,10 +450,10 @@ House style:
 * milestone: M27
 * recommended_model: OpenAI Codex / medium effort
 * depends_on: [T83, T105]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-16
 * blocked_reason: none
-* updated_on: 2026-12-15
+* updated_on: 2026-12-16
 * goal: `BackupDialog` needs a Backup and picks its focused button by the caption Delete, so the spoiler warning from T86 cannot share it with Restore and Delete (D17).
 * deliverable: A confirmation dialog helper that takes its text, buttons and focused button from the caller and needs no Backup, used by Restore and Delete with no visible change, and D17 marked done.
 * done_when: In a GUI test, the helper opens without a Backup, focuses the button the caller names and returns the button pressed.
@@ -546,10 +546,10 @@ House style:
 * notes: Fixed by T102. Found by the T96 review; see docs/evidence/T96-review-m29.md (/simplify finding 19).
 
 ### D17 — Dialog helper without a backup
-* status: deferred
+* status: done
 * reason: `BackupDialog` needs a Backup and picks its focused button by the caption Delete, so the spoiler warning cannot use it, although docs/planning/gui-redesign.md (Tkinter notes) gives Restore, Delete and the spoiler warning one dialog helper.
 * revisit_after: T86 builds the spoiler warning.
-* notes: Planned as T103. Found by the T96 review; see docs/evidence/T96-review-m29.md (/simplify finding 21).
+* notes: Fixed by T103. Found by the T96 review; see docs/evidence/T96-review-m29.md (/simplify finding 21).
 
 ### D18 — Stale list while a label draft's backup is unreadable
 * status: deferred

@@ -33,7 +33,7 @@ from .backups import (
     scan_backups,
 )
 from .config import ConfigError, GameConfig, installed_games, load_games
-from .dialogs import BackupDialog, restore_advice
+from .dialogs import ConfirmationDialog, backup_details, restore_advice
 from .edit_dialog import EditDialog
 from .editor import EditError, load_for_edit
 from .gamecheck import PROC, running_executables
@@ -331,25 +331,29 @@ class App:
     # ---- dialogs (wrapped so tests can replace them)
 
     def confirm_restore(self, backup: Backup, reason: str) -> bool | None:
-        return BackupDialog(
+        dialog = ConfirmationDialog(
             self.root,
-            backup,
-            action="Restore",
+            title="Restore backup",
             question=f"Replace the saves of {self.game.name} with this backup?",
-            folder=self.folder_path.get(),
+            details=(*backup_details(backup), f"Save folder: {self.folder_path.get()}"),
             explanation=reason,
-            offer_pre_restore=True,
-        ).result
+            checkbox="Back up the current saves first (Pre-restore backup)",
+            buttons=("Restore", "Cancel"),
+            focus="Restore",
+        )
+        return dialog.checked if dialog.result == "Restore" else None
 
     def confirm_delete(self, backup: Backup) -> bool:
-        dialog = BackupDialog(
+        dialog = ConfirmationDialog(
             self.root,
-            backup,
-            action="Delete",
+            title="Delete backup",
             question="Delete this backup?",
+            details=backup_details(backup),
             explanation="This cannot be undone.",
+            buttons=("Delete", "Cancel"),
+            focus="Cancel",
         )
-        return dialog.result is True
+        return dialog.result == "Delete"
 
     def error(self, title: str, message: str) -> None:
         messagebox.showerror(title, message, parent=self.root)
