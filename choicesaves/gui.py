@@ -18,6 +18,7 @@ from .activity_log import ActivityLog
 from .backup_list import BackupList
 from .backups import (
     AUTO_KEEP,
+    AutoBackupResult,
     Backup,
     BackupError,
     Files,
@@ -74,6 +75,7 @@ class GameWatch:
     blocked: str = ""  # why Restore is blocked, empty when the game is stopped
     previous: Files | None = None  # save folder at the last poll while running
     done: Files | None = None  # save folder last backed up or found held
+    latest: Backup | None = None  # backup that held those files at the time
     ran: bool = False  # seen running, and its quit backup is not done yet
     new: int = 0  # auto backups made while the window showed another game
     failed: bool = False  # the last auto backup failed
@@ -590,27 +592,32 @@ class App:
         False when it fails."""
         game = self.games[index]
         try:
-            new, deleted = create_auto_backup(game, files, root=self.backup_root)
+            auto = create_auto_backup(game, files, root=self.backup_root)
             prune_error = None
         except PruneError as e:
-            new, deleted, prune_error = e.backup, [], str(e)
+            auto = AutoBackupResult(e.backup, created=True, deleted=[])
+            prune_error = str(e)
         except (BackupError, OSError) as e:
             self.log.problem(game, "auto", f"Auto backup failed: {e}")
             return False
+        watch = self.watches[index]
+        watch.latest = auto.backup
         if index == self._selected_index:
             # Refresh even when skipped: a backup the list did not show yet holds these files.
             self.refresh()
-        elif new is not None:
+        elif auto.created:
             # The sidebar counts it until the game is shown. Pruning keeps only AUTO_KEEP.
-            watch = self.watches[index]
             watch.new = min(watch.new + 1, AUTO_KEEP)
-        if new is None:
+        for window in self.root.winfo_children():
+            if isinstance(window, PageWindow) and window.following and window.game == game:
+                window.show_backup(auto.backup)
+        if not auto.created:
             # A skip also ends a failure: a backup holds the files.
             self.log.success(game, "auto", "Auto backups work again.")
             return True
-        result = f"Created auto backup {new.describe()}."
-        if deleted:
-            result += f" Deleted {len(deleted)} older auto backup(s)."
+        result = f"Created auto backup {auto.backup.describe()}."
+        if auto.deleted:
+            result += f" Deleted {len(auto.deleted)} older auto backup(s)."
         self.log.success(game, "auto", "Auto backups work again.", result)
         if prune_error:
             self.log.problem(game, "prune", prune_error)
@@ -710,8 +717,15 @@ class App:
 
     def on_page(self) -> None:
         backup = self._backup_for_action()
-        if backup is not None and (self._skip_page_warning or self.confirm_page()):
-            PageWindow(self, backup)
+        if backup is None:
+            return
+        following = backup.id in self._live_matches
+        before = self.watch.latest
+        if self._skip_page_warning or self.confirm_page():
+            # The watcher keeps running while the spoiler warning is open.
+            if following and self.watch.latest is not None and self.watch.latest != before:
+                backup = self.watch.latest
+            PageWindow(self, backup, following=following)
 
     def on_backup(self) -> None:
         if not self._save_label():

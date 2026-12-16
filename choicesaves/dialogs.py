@@ -99,6 +99,9 @@ class ConfirmationDialog(simpledialog.Dialog):
         self.box: CheckBox | None = None
         self.checked = False
         super().__init__(parent, title)
+        # Release the closed dialog's check box on the Tk thread. Otherwise its
+        # reference back to the dialog can leave cleanup to a page reader thread.
+        self.box = None
 
     def body(self, master: tk.Frame) -> None:
         frame = ttk.Frame(master, padding=10)

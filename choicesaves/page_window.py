@@ -1,4 +1,4 @@
-"""Read-only view of the scene code and saved values for one backup."""
+"""Read-only view of a backup's page, optionally following the game's saves."""
 
 from __future__ import annotations
 
@@ -42,13 +42,16 @@ def _heading(page: Page) -> str:
 
 
 class PageWindow(tk.Toplevel):
-    def __init__(self, app: App, backup: Backup):
+    def __init__(self, app: App, backup: Backup, *, following: bool):
         super().__init__(app.root)
-        self.title(f"Current page – {app.game.name}")
+        self.game = app.game
+        self.following = following
+        self._backup: Backup | None = None
+        self._poll_id: str | None = None
+        self.title(f"Current page – {self.game.name}")
         self.bind("<Escape>", lambda e: self.destroy())
-        ttk.Label(
-            self, text=f"Backup: {backup.describe()} · {backup.kind.capitalize()}", width=1
-        ).pack(fill="x", padx=10, pady=(8, 0))
+        self.backup_line = ttk.Label(self, width=1)
+        self.backup_line.pack(fill="x", padx=10, pady=(8, 0))
         self.scene = ttk.Label(self, width=1)
         self.scene.pack(fill="x", padx=10, pady=4)
         self.scene.bind("<Configure>", lambda e: self.scene.configure(wraplength=e.width))
@@ -62,18 +65,35 @@ class PageWindow(tk.Toplevel):
         text.tag_configure("variable", background="#b7e9c2")
         text.tag_lower("variable", "match")
         text.tag_lower("start", "variable")
+        text.bind("<Button-1>", self._show_line, add=True)
         text.focus_set()
 
         self.variables = self._variable_table()
+        self.variables.bind("<<TreeviewSelect>>", self._highlight)
         self.uses = ttk.Label(self.viewer.details, width=1)
         self.uses.pack(fill="x", padx=10, pady=(6, 0))
         self.uses.bind("<Configure>", lambda e: self.uses.configure(wraplength=e.width))
 
+        self.show_backup(backup)
+
+    def show_backup(self, backup: Backup) -> None:
+        if self._backup == backup:
+            return
+        self._backup = backup
+        # A previous read can finish after this one. Only poll the newest worker.
+        if self._poll_id is not None:
+            self.master.after_cancel(self._poll_id)
+        label = f"Backup: {backup.describe()} · {backup.kind.capitalize()}"
+        self.backup_line.configure(text=label + (" · Following game" if self.following else ""))
+        self.page: Page | None = None
+        self.scene.configure(text="")
+        self.variables.delete(*self.variables.get_children())
+        self.uses.configure(text="")
         self.viewer.set_text("Reading the current page…")
         results: SimpleQueue[Page | str] = SimpleQueue()
-        worker = Thread(target=_load_page, args=(app.game, backup, results), daemon=True)
+        worker = Thread(target=_load_page, args=(self.game, backup, results), daemon=True)
         worker.start()
-        self.master.after(50, self._check_page, results, worker)
+        self._poll_id = self.master.after(50, self._check_page, results, worker)
 
     def _variable_table(self) -> ttk.Treeview:
         # Long values and line lists scroll inside the pane, without growing the window.
@@ -98,8 +118,9 @@ class PageWindow(tk.Toplevel):
         if not self.winfo_exists():
             return
         if worker.is_alive():
-            self.master.after(50, self._check_page, results, worker)
+            self._poll_id = self.master.after(50, self._check_page, results, worker)
             return
+        self._poll_id = None
         try:
             result = results.get_nowait()
         except Empty:
@@ -116,7 +137,6 @@ class PageWindow(tk.Toplevel):
         code = "\n".join(f"{line.number:>{width}}  {line.text}" for line in page.lines)
         self.viewer.set_text(code)
         self.viewer.text.tag_add("start", "1.0", "1.end")
-        self.viewer.text.bind("<Button-1>", self._show_line, add=True)
 
         saved = {v.name: v.value for v in page.variables if v.source is not None}
         self.values = {v.name: statcli.value_text(saved, v.name) for v in page.variables}
@@ -129,9 +149,12 @@ class PageWindow(tk.Toplevel):
                 widths[col] = max(widths[col], font.measure(cell) + 10)
         for col, size in enumerate(widths):
             self.variables.column(col, width=size, minwidth=size)
-        self.variables.bind("<<TreeviewSelect>>", self._highlight)
+        self.variables.xview_moveto(0)
+        self.variables.yview_moveto(0)
 
     def _show_line(self, event: tk.Event) -> None:
+        if self.page is None:
+            return
         text = self.viewer.text
         row = int(text.index(f"@{event.x},{event.y}").split(".")[0])
         bounds = text.dlineinfo(f"{row}.0")
@@ -142,6 +165,8 @@ class PageWindow(tk.Toplevel):
         self.uses.configure(text=f"Line {line.number} uses: {uses or 'no variables'}")
 
     def _highlight(self, event: tk.Event) -> None:
+        if self.page is None:
+            return
         text = self.viewer.text
         text.tag_remove("variable", "1.0", "end")
         for selected in self.variables.selection():

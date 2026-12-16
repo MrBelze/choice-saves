@@ -168,12 +168,16 @@ def test_match_uses_every_filename_and_hash_but_ignores_mode_and_time(env):
 def test_auto_backup_is_skipped_when_any_backup_holds_the_files(env):
     manual = create_backup(env.game, root=env.root, now=NOW)
     files = backups.read_save_dir(env.game)
-    assert backups.create_auto_backup(env.game, files, root=env.root) == (None, [])
+    held = backups.create_auto_backup(env.game, files, root=env.root)
+    assert held == backups.AutoBackupResult(backup=manual, created=False, deleted=[])
 
-    new, deleted = backups.create_auto_backup(env.game, page(3), root=env.root, now=NOW)
-    assert (new.kind, new.label, new.chapter, deleted) == ("auto", "", "3", [])
+    result = backups.create_auto_backup(env.game, page(3), root=env.root, now=NOW)
+    assert result.created and result.deleted == []
+    new = result.backup
+    assert (new.kind, new.label, new.chapter) == ("auto", "", "3")
     assert verify_backup(new, env.game) == page(3)
-    assert backups.create_auto_backup(env.game, page(3), root=env.root) == (None, [])
+    held = backups.create_auto_backup(env.game, page(3), root=env.root)
+    assert held == backups.AutoBackupResult(backup=new, created=False, deleted=[])
     assert [b.id for b in scan_backups(env.game, env.root).backups] == [new.id, manual.id]
 
 
@@ -184,11 +188,11 @@ def test_auto_backup_keeps_newest_ten_and_never_deletes_other_kinds(env):
     ]
     made = []
     for n in range(11):
-        new, deleted = backups.create_auto_backup(
+        result = backups.create_auto_backup(
             env.game, page(10 + n), root=env.root, now=datetime(2026, 1, 1, 9, n)
         )
-        made.append(new.id)
-        assert [b.id for b in deleted] == ([] if n < 10 else [made[0]])
+        made.append(result.backup.id)
+        assert [b.id for b in result.deleted] == ([] if n < 10 else [made[0]])
     assert [b.id for b in scan_backups(env.game, env.root).backups] == made[:0:-1] + [
         b.id for b in reversed(older)
     ]
@@ -200,11 +204,12 @@ def test_auto_backup_survives_pruning_when_older_autos_have_later_times(env):
     later = [
         backups.create_auto_backup(
             env.game, page(n), root=env.root, now=datetime(2027, 1, 1, 9, n)
-        )[0]
+        ).backup
         for n in range(10)
     ]
-    new, deleted = backups.create_auto_backup(env.game, page(99), root=env.root, now=NOW)
-    assert [b.id for b in deleted] == [later[0].id]
+    result = backups.create_auto_backup(env.game, page(99), root=env.root, now=NOW)
+    new = result.backup
+    assert [b.id for b in result.deleted] == [later[0].id]
     assert new.path.is_dir()
     autos = [b.id for b in scan_backups(env.game, env.root).backups if b.kind == "auto"]
     assert sorted(autos) == sorted([new.id] + [b.id for b in later[1:]])

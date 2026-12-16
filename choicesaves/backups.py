@@ -324,6 +324,13 @@ class PruneError(BackupError):
         self.backup = backup
 
 
+@dataclass(frozen=True)
+class AutoBackupResult:
+    backup: Backup  # The new auto backup or the newest existing match.
+    created: bool
+    deleted: list[Backup]
+
+
 def create_auto_backup(
     game: GameConfig,
     files: Files,
@@ -331,13 +338,15 @@ def create_auto_backup(
     keep: int = AUTO_KEEP,
     root: Path | None = None,
     now: datetime | None = None,
-) -> tuple[Backup | None, list[Backup]]:
+) -> AutoBackupResult:
     """Back up `files` as an auto backup unless a backup already holds them, then delete
-    the oldest auto backups so that `keep` are left. Returns the new backup (None when
-    skipped) and the deleted ones. The new backup and other kinds are never deleted, even
-    when a clock change gave older auto backups later times."""
-    if matching_backup_ids(files, scan_backups(game, root).backups):
-        return None, []
+    the oldest auto backups so that `keep` are left. The new backup and other kinds
+    are never deleted, even when a clock change gave older auto backups later times."""
+    backups = scan_backups(game, root).backups
+    matches = matching_backup_ids(files, backups)
+    if matches:
+        held = next(b for b in backups if b.id in matches)
+        return AutoBackupResult(held, created=False, deleted=[])
     new = create_backup(game, kind="auto", files=files, root=root, now=now)
     others = [b for b in scan_backups(game, root).backups if b.kind == "auto" and b.id != new.id]
     old = others[max(keep - 1, 0) :]
@@ -346,7 +355,7 @@ def create_auto_backup(
             delete_backup(game, b, root)
     except (BackupError, OSError) as e:
         raise PruneError(new, e) from e
-    return new, old
+    return AutoBackupResult(new, created=True, deleted=old)
 
 
 def delete_backup(game: GameConfig, backup: Backup, root: Path | None = None) -> None:

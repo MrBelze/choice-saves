@@ -17,7 +17,7 @@ from tkinter import ttk
 import pytest
 from conftest import PREFIX, SCENES, page, run_game, snapshot
 
-from choicesaves import backup_list, backups, config, gui, statcli, stats_window
+from choicesaves import backup_list, backups, config, current_page, gui, statcli, stats_window
 from choicesaves.backups import BackupError, create_backup, scan_backups, verify_backup
 from choicesaves.dialogs import ConfirmationDialog
 from choicesaves.gui import App
@@ -2115,6 +2115,145 @@ def test_page_opt_out_opens_separate_windows_for_jump_and_bad_line(env, app, mon
     assert original is first
     wait_for_page(second, "line 1000 is past the end")
     assert not second.variables.get_children()
+
+
+def test_page_follows_new_and_existing_backups_only_when_opened_live(
+    env, make_app, two_games, clock, monkeypatch
+):
+    from choicesaves.savefile import parse_state
+
+    add_scenes(env)
+    app = make_app(two_games)
+    path = env.save_dir / env.game.main_file
+    initial = path.read_bytes()
+    save = parse_state(initial, path.name)
+    save.stats["sceneName"] = "bonus"
+    path.write_bytes(save.to_bytes())
+    older = create_backup(env.game, root=env.root, label="Older")
+    path.write_bytes(initial)
+    live = create_backup(env.game, root=env.root, label="Original")
+    app.refresh(select=live.id)
+    answer_spoiler(app, app.on_page, "Return")
+    (following,) = toplevels(app)
+    live_text = wait_for_page(following, "*set mystical")
+    assert "Following game" in following.backup_line.cget("text")
+    app.refresh(select=older.id)
+    monkeypatch.setattr(app, "confirm_page", lambda: True)
+    app.on_page()
+    _, pinned = toplevels(app)
+    pinned_text = wait_for_page(pinned, "*set bonus_points")
+    assert "Following game" not in pinned.backup_line.cget("text")
+    monkeypatch.setattr(app, "confirm_page", lambda: pytest.fail("Asked again"))
+
+    start_game(env, app)
+    save.stats["sceneName"] = "1-intro"
+    save.stats["forceful"] = 42
+    path.write_bytes(save.to_bytes())
+    poll_once(app)
+    assert not auto_ids(env)
+    assert "*set mystical" in live_text.get("1.0", "end")
+    poll_once(app)
+    wait_for_page(following, "#Push through.")
+    auto = app.backups[auto_ids(env)[0]]
+    assert f"{auto.describe()} · Auto" in following.backup_line.cget("text")
+    table = following.variables
+    assert ("forceful", "42", "8") in [table.item(i, "values") for i in table.get_children()]
+    assert "*set bonus_points" in pinned_text.get("1.0", "end")
+
+    app.game_buttons[1].invoke()
+    path.write_bytes(initial)
+    poll_once(app)
+    poll_once(app)
+    wait_for_page(following, "*set mystical")
+    assert f"{live.describe()} · Manual" in following.backup_line.cget("text")
+    assert auto_ids(env) == [auto.id]
+    assert "*set bonus_points" in pinned_text.get("1.0", "end")
+    assert toplevels(app) == [following, pinned]
+
+
+def test_page_follows_save_that_settles_during_spoiler_warning(env, app, clock, monkeypatch):
+    from choicesaves.savefile import parse_state
+
+    add_scenes(env)
+    app.on_backup()
+    start_game(env, app)
+
+    def confirm_after_save():
+        path = env.save_dir / env.game.main_file
+        save = parse_state(path.read_bytes(), path.name)
+        save.stats["sceneName"] = "1-intro"
+        path.write_bytes(save.to_bytes())
+        poll_once(app)
+        poll_once(app)
+        return True
+
+    monkeypatch.setattr(app, "confirm_page", confirm_after_save)
+    app.on_page()
+    (window,) = toplevels(app)
+    wait_for_page(window, "#Push through.")
+    assert "Following game" in window.backup_line.cget("text")
+
+
+def test_page_clears_old_details_after_read_error_and_recovers(env, app, clock):
+    add_scenes(env)
+    app.on_backup()
+    answer_spoiler(app, app.on_page, "Return", skip=True)
+    (window,) = toplevels(app)
+    text = wait_for_page(window, "*set mystical")
+    x, y, _, _ = text.bbox("2.0")
+    text.event_generate("<Button-1>", x=x, y=y)
+    text.event_generate("<ButtonRelease-1>", x=x, y=y)
+    assert window.uses.cget("text") == "Line 3 uses: health 54"
+    start_game(env, app)
+    path = env.save_dir / env.game.main_file
+    initial = path.read_bytes()
+    play_page(env, 3)  # A save without a scene name.
+    poll_once(app)
+    poll_once(app)
+    wait_for_page(window, "save names no scene")
+    assert not window.scene.cget("text")
+    assert not window.uses.cget("text")
+    assert not window.variables.get_children()
+    path.write_bytes(initial)
+    poll_once(app)
+    poll_once(app)
+    wait_for_page(window, "*set mystical")
+    assert window.variables.get_children()
+
+
+def test_page_late_read_cannot_replace_newer_save(env, app, clock, monkeypatch):
+    add_scenes(env)
+    app.on_backup()
+    release = threading.Event()
+    started = threading.Event()
+    workers = []
+    read = current_page.read_page
+
+    def slow_initial_read(scenes, save):
+        if "sceneName" in save["stats"]:
+            workers.append(threading.current_thread())
+            started.set()
+            if not release.wait(5):
+                raise TimeoutError("First page was never released")
+        return read(scenes, save)
+
+    monkeypatch.setattr(current_page, "read_page", slow_initial_read)
+    try:
+        answer_spoiler(app, app.on_page, "Return", skip=True)
+        assert started.wait(2)
+        (window,) = toplevels(app)
+        start_game(env, app)
+        play_page(env, 3)
+        poll_once(app)
+        poll_once(app)
+        text = wait_for_page(window, "save names no scene")
+    finally:
+        release.set()
+    workers[0].join(timeout=2)
+    assert not workers[0].is_alive()
+    app.root.after(100)  # Allow a pending result check to run.
+    app.root.update()
+    assert "save names no scene" in text.get("1.0", "end")
 
 
 def test_page_missing_state_never_falls_back_to_live_saves(env, app):

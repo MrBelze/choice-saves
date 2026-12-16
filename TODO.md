@@ -483,15 +483,15 @@ House style:
 * milestone: M27
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T86]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-16
 * blocked_reason: none
 * updated_on: 2026-12-16
 * goal: The Current page window reads its backup once, so after each choice in the game the user must open a new window to see the next page (D22).
 * deliverable: A Current page window opened on a Live backup that shows each new page the game saves, without a new spoiler warning, one opened on an older backup that keeps its page, a README update, and D22 marked done.
 * done_when: In a GUI test, a page window opened on the Live backup shows the new page after the fake game saves one, and a window opened on an older backup keeps its page.
 * verify: `python3 -m pytest -q tests/test_gui.py -k page`, and in a real game the open window shows each of two pages played after it opened.
-* notes: `App._auto_backup` in choicesaves/gui.py receives each settled page's files for every game, and the backup that holds them is either new or already listed. The window's backup line changes with the backup it shows.
+* notes: The window follows new and existing backups even when the sidebar shows another game. See docs/evidence/T107-page-following.md for the two games checked offline with temporary saves.
 
 ### T87 — Review M27 changes
 * milestone: M27
@@ -637,10 +637,10 @@ House style:
 * notes: Fixed by T105; see docs/evidence/T105-focus-tests.md. Found by the T83 review; see docs/evidence/T83-review-m26.md (Test runs).
 
 ### D22 — Current page window follows the game
-* status: deferred
+* status: done
 * reason: The Current page window reads its backup once when it opens, so after a choice in the game it keeps showing the old page until the user opens a new window on a newer backup.
 * revisit_after: The user plays with the Current page window open.
-* notes: Planned as T107. The user asked for it on 2026-12-16.
+* notes: Fixed by T107. The user asked for it on 2026-12-16.
 
 ### D23 — App icon
 * status: deferred
