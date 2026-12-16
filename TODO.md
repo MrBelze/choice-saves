@@ -73,7 +73,7 @@ House style:
 
 ### M27 — Current page view
 * outcome: The user can open, after a spoiler warning, a window that shows what each option on a save's page changes with the save's values, above the page's code.
-* task_ids: [T105, T84, T85, T106, T102, T103, T86, T107, T111, T112, T113, T114, T115, T87]
+* task_ids: [T105, T84, T85, T106, T102, T103, T86, T107, T111, T112, T113, T116, T114, T115, T87]
 * notes: none
 
 ### M31 — App icon
@@ -535,6 +535,20 @@ House style:
 * verify: `python3 -m pytest -q -k effects`, and for Lords of Infinity backup 2026-12-16_192227 only "How might I help?" changes values: `investigate` and `reyes_support` to true, `time_remain` from 4 to 3.
 * notes: `choicesaves/option_effects.py`; it follows both versions of the games' `scene.js` and agrees with them on every backup (docs/evidence/T113-option-effects.md). docs/planning/option-effects.md gained the rules found while building it.
 
+### T116 — Walk past checks that change nothing
+* milestone: M27
+* recommended_model: Claude Code / Opus
+* depends_on: [T113]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-16
+* goal: An option walk stops at an `*if` on a value the app cannot know even when no branch changes anything, as at the achievement checks before each `*achieve` (D24).
+* deliverable: Option walks that pass over an `*if` chain on an unknown value when no branch changes anything, the rule in docs/planning/option-effects.md, tests, and D24 marked done.
+* done_when: The T113 comparison, rerun, finds no disagreement and no walk stops at an achievement check whose branches hold only `*achieve`.
+* verify: `python3 -m pytest -q -k effects`, including a check with a `*set` in a branch that still stops the walk, and the rerun's counts in docs/evidence/T116-achievement-checks.md.
+* notes: Lines that change nothing are `*achieve`, `*comment` and blank lines; text counts toward a page, so it does not qualify. The user approves the rule's wording, because it refines the decision that a walk stops at a value it cannot know.
+
 ### T114 — Show option effects in the Current page window
 * milestone: M27
 * recommended_model: OpenAI Codex / high effort
@@ -552,7 +566,7 @@ House style:
 ### T115 — In-game check: option effects
 * milestone: M27
 * recommended_model: Claude Code / Opus with the user
-* depends_on: [T114]
+* depends_on: [T114, T116]
 * status: pending
 * completed_on: none
 * blocked_reason: none
@@ -566,7 +580,7 @@ House style:
 ### T87 — Review M27 changes
 * milestone: M27
 * recommended_model: Claude Code / Opus
-* depends_on: [T105, T84, T85, T106, T102, T103, T86, T107, T111, T112, T113, T114, T115]
+* depends_on: [T105, T84, T85, T106, T102, T103, T86, T107, T111, T112, T113, T116, T114, T115]
 * status: pending
 * completed_on: none
 * blocked_reason: none
@@ -720,9 +734,9 @@ House style:
 
 ### D24 — Follow walks past achievement checks
 * status: deferred
-* reason: Lords of Infinity checks `choice_achieved_<name>` before each `*achieve`, and an option walk stops there because the app cannot know the player's achievements, though the check only decides whether to award one.
+* reason: Lords of Infinity and Blood Money check `choice_achieved_<name>` before most `*achieve` lines, and an option walk stops there because the app cannot know the player's achievements, though most checks only decide whether to award one.
 * revisit_after: T115 shows how often the Current page window stops at an achievement check in play.
-* notes: 10 walks on the 161 backups of the installed games stopped there on 2026-12-16 (docs/evidence/T113-option-effects.md).
+* notes: Planned as T116. 10 walks on the 161 backups of the installed games stopped there on 2026-12-16 (docs/evidence/T113-option-effects.md).
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
@@ -737,6 +751,7 @@ House style:
 * T102 and T103 reshape the backup actions and dialogs before T86 adds Current page… and the spoiler warning; they need only T83 and T105, so they can run while T85 waits for the user.
 * T107 comes before T87 so the M27 review covers the window's following too.
 * T111 to T115 also come before T87: T111 settles the rules with the user before T112 and T113 build on them, and T115 checks the finished window in a real game.
+* T116 needs only T113, so it can run alongside T114; T115 waits for it so the in-game check also covers walks past achievement checks.
 * M31 gives the app its icon on its own branch after M27 and before the release; the user can make T108's image in ChatGPT earlier and save it once M31 starts.
 
 ## DOC_GAPS
