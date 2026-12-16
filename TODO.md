@@ -436,10 +436,10 @@ House style:
 * milestone: M27
 * recommended_model: OpenAI Codex / medium effort
 * depends_on: [T83, T105]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-16
 * blocked_reason: none
-* updated_on: 2026-12-15
+* updated_on: 2026-12-16
 * goal: Each backup action is wired separately as a panel button, a shortcut and a row menu item, so the Current page… action from T86 could show enabled in the menu while its button is disabled (D16).
 * deliverable: Backup actions each defined once, with the panel button, shortcut and row menu item taking their caption, key and enabled state from that definition, no visible change, and D16 marked done.
 * done_when: In a GUI test, each row menu item has its panel button's enabled state for an auto and a kept backup, with the game stopped and running.
@@ -540,10 +540,10 @@ House style:
 * notes: carried from v1.2; earlier notes at v1.2-archive. The five supported games' saves all hold `choice_title`, and https://github.com/yasirkula/UnityChoiceOfGamesSaveManager finds games this way at each start.
 
 ### D16 — One table for backup actions
-* status: deferred
+* status: done
 * reason: Each backup action is wired separately as a panel button, a shortcut and a row menu item, and the menu copies only Restore's and Keep's enabled state, by button caption, so a new action can show enabled in the menu when it is not.
 * revisit_after: T86 adds Current page… as a button, Ctrl+P and a row menu item.
-* notes: Planned as T102. Found by the T96 review; see docs/evidence/T96-review-m29.md (/simplify finding 19).
+* notes: Fixed by T102. Found by the T96 review; see docs/evidence/T96-review-m29.md (/simplify finding 19).
 
 ### D17 — Dialog helper without a backup
 * status: deferred

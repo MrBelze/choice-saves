@@ -1117,6 +1117,38 @@ def test_row_menu_selects_clicked_backup_and_shows_shortcuts(env, app, monkeypat
     assert app.calls == [("delete", second)]
 
 
+@pytest.mark.parametrize("running", [False, True])
+@pytest.mark.parametrize("kind", ["auto", "manual"])
+def test_row_menu_matches_panel_when_opened_on_another_backup(env, app, monkeypatch, kind, running):
+    other = create_backup(env.game, root=env.root, kind="manual" if kind == "auto" else "auto")
+    target = create_backup(env.game, root=env.root, kind=kind)
+    if running:
+        start_game(env, app)
+    app.refresh(select=other.id)
+    app.check_running()
+    focus_widget(app.tree)
+    menu = app.row_menu
+
+    def states_at_popup():
+        return {
+            menu.entrycget(i, "label"): menu.entrycget(i, "state") == "normal"
+            for i in range(menu.index("end") + 1)
+            if menu.type(i) == "command"
+        }
+
+    opened = capture_popup(menu, monkeypatch, states_at_popup)
+    x, y = row_point(app.tree, target.id)
+    app.tree.event_generate("<Button-3>", x=x, y=y)
+    assert app.selected() == target
+    assert app.restore_btn.instate(["!disabled"]) == (not running)
+    assert app.keep_btn.instate(["!disabled"]) == (kind == "auto")
+    buttons = (app.restore_btn, app.keep_btn, app.edit_btn, app.delete_btn)
+    expected = {button.cget("text"): button.instate(["!disabled"]) for button in buttons}
+    expected["Edit label"] = app.label_entry.instate(["!disabled"])
+    expected["Stats for this backup…"] = True  # Menu only.
+    assert opened == [expected]
+
+
 @pytest.mark.parametrize("event", ["<Shift-F10>", "<Menu>"])
 def test_row_menu_keyboard_uses_selection_and_respects_disabled_actions(
     env, app, monkeypatch, event

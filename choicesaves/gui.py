@@ -45,7 +45,7 @@ from .gui_common import (
     wheel_scrolls,
 )
 from .restore import RestoreError, restore
-from .shortcuts import BackupMenu, bind_shortcuts
+from .shortcuts import BackupAction, BackupMenu, bind_shortcuts
 from .stats_window import StatsWindow
 
 POLL_MS = 2000
@@ -103,10 +103,6 @@ class GameWatch:
             self.ran = True
         elif game_quit and files is not None and (not files or files == self.done):
             self.ran = False  # otherwise the next poll tries the quit backup again
-
-
-def _enable(widget: ttk.Widget, on: bool) -> None:
-    widget.state(["!disabled"] if on else ["disabled"])
 
 
 class App:
@@ -238,13 +234,35 @@ class App:
         self.backup_info.grid(row=1, column=0, columnspan=2, sticky="ew", pady=4)
         buttons = ttk.Frame(panel)
         buttons.grid(row=2, column=0, columnspan=2, sticky="ew")
-        self.restore_btn = ttk.Button(buttons, text="Restore…", width=-1, command=self.on_restore)
-        self.keep_btn = ttk.Button(buttons, text="Keep", width=-1, command=self.on_keep)
-        self.edit_btn = ttk.Button(buttons, text="Edit stats…", width=-1, command=self.on_edit)
-        self.delete_btn = ttk.Button(buttons, text="Delete…", width=-1, command=self.on_delete)
-        for widget in (self.restore_btn, self.keep_btn, self.edit_btn):
-            widget.pack(side="left", padx=(0, 6))
-        self.delete_btn.pack(side="right")
+        self.restore_btn = ttk.Button(buttons, width=-1)
+        self.keep_btn = ttk.Button(buttons, width=-1)
+        self.edit_btn = ttk.Button(buttons, width=-1)
+        self.delete_btn = ttk.Button(buttons, width=-1)
+        self.backup_actions = (
+            BackupAction(
+                "Restore…",
+                self.on_restore,
+                "Ctrl+R",
+                self.restore_btn,
+                enabled=lambda b: self.game_state == "stopped",
+                default=True,
+                explain_blocked=True,
+            ),
+            BackupAction(
+                "Keep", self.on_keep, "Ctrl+K", self.keep_btn, enabled=lambda b: b.kind == "auto"
+            ),
+            BackupAction("Edit label", self.edit_label, "F2", self.label_entry),
+            BackupAction("Edit stats…", self.on_edit, "Ctrl+E", self.edit_btn),
+            BackupAction("Stats for this backup…", self.on_backup_stats),
+            BackupAction("Delete…", self.on_delete, "Delete", self.delete_btn, separate=True),
+        )
+        for action in self.backup_actions:
+            if isinstance(action.widget, ttk.Button):
+                action.widget.configure(text=action.caption, command=action.command)
+                if action.separate:
+                    action.widget.pack(side="right")
+                else:
+                    action.widget.pack(side="left", padx=(0, 6))
 
         self.restore_hint = ttk.Label(panel, wraplength=530)
         self.restore_hint.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(4, 0))
@@ -400,6 +418,19 @@ class App:
     def selected(self) -> Backup | None:
         sel = self.tree.selection()
         return self.backups.get(sel[0]) if sel else None
+
+    def select_row(self, row: str) -> None:
+        self.tree.focus_set()
+        self.tree.focus(row)
+        self.tree.selection_set(row)
+        # Mouse actions run before the queued TreeviewSelect event.
+        self._update_panel()
+
+    def edit_label(self) -> None:
+        if self.selected() is not None:
+            self.label_entry.focus_set()
+            self.label_entry.selection_range(0, tk.END)
+            self.label_entry.icursor(tk.END)
 
     def _action_error(self, title: str, message: str) -> None:
         self.log.write(self.game, f"{title}: {message}", error=True)
@@ -574,12 +605,7 @@ class App:
             self._label_backup = selected
             self._reset_label()
 
-        has = selected is not None
-        _enable(self.label_entry, has)
-        _enable(self.keep_btn, has and selected.kind == "auto")
-        _enable(self.delete_btn, has)
-        _enable(self.edit_btn, has)
-        _enable(self.restore_btn, has and self.game_state == "stopped")
+        self.row_menu.update_actions(selected)
         self.backup_info.configure(text=self._backup_info(selected) if selected else "")
         self._update_hint(selected)
 
