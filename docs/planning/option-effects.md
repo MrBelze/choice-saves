@@ -1,6 +1,6 @@
 # Option effects: design
 
-Design for T111 (Design the option effects view) in M27 (Current page view). Status: decided on 2026-12-16; T112, T113 and T116 are built (`choicesaves/expression.py`, `choicesaves/option_effects.py`), T114 and T115 are not yet. T112 (Evaluate ChoiceScript expressions), T113 (Read what each option changes), T116 (Walk past checks that change nothing) and T114 (Show option effects in the Current page window) build it. T115 (In-game check: option effects) checks it against the game.
+Design for T111 (Design the option effects view) in M27 (Current page view), agreed on 2026-12-16. T112 (Evaluate ChoiceScript expressions), T113 (Read what each option changes), T116 (Walk past checks that change nothing) and T114 (Show option effects in the Current page window) implemented it in `choicesaves/expression.py`, `choicesaves/option_effects.py` and `choicesaves/page_window.py`. T115 (In-game check: option effects) checks it against the game.
 
 The Current page window ([gui-redesign.md, Current page window](gui-redesign.md#current-page-window-n2)) shows a save's page as code and saved values. This design adds a list of the page's options above the code. For each option the list says whether the game shows it and which values it changes before the next choice, worked out with the save's values.
 

@@ -365,15 +365,15 @@ class App:
         dialog = ConfirmationDialog(
             self.root,
             title="Spoiler warning",
-            question="This window shows the game's own code, from the page this save is on "
-            "to the end of its scene.",
-            explanation="The code can reveal choices you have not seen yet, the stats they "
-            "check and what they lead to.",
+            question="This window shows what each option on this save's page changes, and the "
+            "game's own code from the page to the end of its scene.",
+            explanation="It can reveal choices you have not seen yet, options the game hides "
+            "from you, the stats they check and what they lead to.",
             checkbox="Don't ask again until Choice Saves closes",
-            buttons=("Show the code", "Cancel"),
-            focus="Show the code",
+            buttons=("Show the page", "Cancel"),
+            focus="Show the page",
         )
-        if dialog.result != "Show the code":
+        if dialog.result != "Show the page":
             return False
         self._skip_page_warning = dialog.checked
         return True

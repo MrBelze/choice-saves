@@ -2013,6 +2013,7 @@ def answer_spoiler(app, trigger, key, *, skip=False):
         try:
             seen["windows"] = [w.title() for w in toplevels(app)]
             seen["focus"] = dialog.focus_get().cget("text")
+            seen["warning"] = " ".join(widgets_by_text(dialog, ttk.Label))
             box = widgets_by_text(dialog, ttk.Checkbutton)[
                 "Don't ask again until Choice Saves closes"
             ]
@@ -2028,9 +2029,12 @@ def answer_spoiler(app, trigger, key, *, skip=False):
     gc.collect()
     app.root.after(10, respond)
     trigger()
+    warning = seen.pop("warning")
+    assert "what each option on this save's page changes" in warning
+    assert "options the game hides from you" in warning
     assert seen == {
         "windows": ["Spoiler warning"],
-        "focus": "Show the code",
+        "focus": "Show the page",
         "checked": False,
         "closed": True,
     }
@@ -2060,6 +2064,8 @@ def test_page_warning_then_selected_backup_code_and_values(env, app):
     text = wait_for_page(window, "*finish")
     assert window.title() == "Current page – Test Game"
     assert "Scene 2-test, line 2" in window.scene.cget("text")
+    assert "No choice: line 9 asks for a number" in window.choice.cget("text")
+    assert not window.options.get_children()
     assert text.cget("state") == "disabled"
     assert "start" in text.tag_names("1.0")
     lines = text.get("1.0", "end-1c").splitlines()
@@ -2087,6 +2093,154 @@ def test_page_warning_then_selected_backup_code_and_values(env, app):
     assert not toplevels(app)
     answer_spoiler(app, app.page_btn.invoke, "Escape")
     assert not toplevels(app)
+
+
+def test_page_lists_each_option_and_its_changes_up_to_the_next_input(env, app):
+    from choicesaves.gamefiles import load_scenes
+    from choicesaves.option_effects import read_effects
+    from choicesaves.savefile import parse_state
+
+    add_scenes(env)
+    path = env.save_dir / env.game.main_file
+    save = parse_state(path.read_bytes(), path.name)
+    save.stats["sceneName"] = "1-intro"
+    save.data["lineNum"] = 0
+    path.write_bytes(save.to_bytes())
+    effects = read_effects(load_scenes(SCENES).scenes, save.data)
+    app.on_backup()
+    answer_spoiler(app, app.on_page, "Return")
+    (window,) = toplevels(app)
+    text = wait_for_page(window, "#Push through.")
+    summary = window.choice.cget("text")
+    assert "Choice at line 6, on this page." in summary
+    assert "Before it: chapter 2 → 1 (line 1)" in summary
+    assert "gold (temp) - → 5 (line 4)" in summary
+    table = window.options
+    parents = table.get_children()
+    assert len(parents) == 3
+    for parent, option in zip(parents, effects.options, strict=True):
+        assert table.tk.getboolean(table.item(parent, "open"))
+        assert table.item(parent, "text") == option.text
+        assert table.item(parent, "values") == ("", "", str(option.place.line), option.shown)
+        *changes, then = table.get_children(parent)
+        assert table.item(then, "text") == effects.then_text(option.walk.stop)
+        for item, change in zip(changes, option.walk.changes, strict=True):
+            line = str(change.place.line)
+            if change.place.scene != effects.scene:
+                line = f"{change.place.scene}:{line}"
+            assert table.item(item, "text") == change.name
+            assert table.item(item, "values") == (
+                statcli.value_text({change.name: change.before}, change.name),
+                statcli.value_text({change.name: change.after}, change.name),
+                line,
+                "",
+            )
+
+    table.selection_set(parents[0])
+    window.update()
+    assert "line" in text.tag_names("7.0")
+    push = {table.item(i, "text"): i for i in table.get_children(parents[0])}
+    table.selection_set(push["trust"])
+    window.update()
+    assert "line" not in text.tag_names("7.0")
+    assert "line" in text.tag_names("21.0")
+    assert text.dlineinfo("21.0")
+    assert window.uses.cget("text").startswith("Line 21 uses: trust")
+    position = text.yview()
+    table.selection_set(push["chapter"])  # Line 1 of another scene.
+    window.update()
+    assert text.yview() == position
+    assert "line" in text.tag_names("21.0")
+
+
+def test_page_hidden_option_with_unknown_temp_and_unchanged_option(env, app):
+    add_scenes(env)
+    (env.exe.parent / "scenes/2-test.txt").write_text(
+        "*label start\n"
+        "*choice\n"
+        "  *if (health < 0) #Risk it.\n"
+        "    *temp roll 0\n"
+        "    *rand roll 1 6\n"
+        "    *if roll = 1\n"
+        "      *ending\n"
+        "    *goto start\n"
+        "  #Wait.\n"
+        "    *goto start\n"
+    )
+    app.on_backup()
+    answer_spoiler(app, app.on_page, "Return")
+    (window,) = toplevels(app)
+    text = wait_for_page(window, "#Risk it.")
+    assert "Nothing changes before it." in window.choice.cget("text")
+    table = window.options
+    risk, wait = table.get_children()
+    assert table.item(risk, "values") == ("", "", "3", "no: needs health < 0")
+    roll, stop = table.get_children(risk)
+    assert table.item(roll, "text") == "roll (temp)"
+    assert table.item(roll, "values") == ("-", "?", "5", "")
+    assert table.item(stop, "text") == "stops at line 6: needs roll, which is random (line 5)"
+    (then,) = table.get_children(wait)
+    assert table.item(then, "text") == "then this choice again"
+    table.selection_set(then)
+    window.update()
+    assert "line" in text.tag_names("1.0")  # Code starts at scene line 2.
+
+
+def test_page_long_summary_and_option_leave_room_for_the_list_and_code(env, app):
+    add_scenes(env)
+    temps = "".join(f"*temp counter{i} 1\n" for i in range(80))
+    option = "Keep walking " * 80 + "until sunset."
+    (env.exe.parent / "scenes/2-test.txt").write_text(
+        f"*label start\n{temps}*choice\n  *if (health < 0) #{option}\n    *ending\n"
+        "  #Rest.\n    *ending\n"
+    )
+    app.on_backup()
+    answer_spoiler(app, app.on_page, "Return")
+    (window,) = toplevels(app)
+    window.geometry("900x600")
+    text = wait_for_page(window, "#Rest.")
+    assert "counter79 (temp)" in window.choice.cget("text")
+    table = window.options
+    walk, rest = table.get_children()
+    assert not window._full_text.winfo_ismapped()
+    table.selection_set(walk)
+    window.update()
+    assert window._full_text.winfo_ismapped()
+    assert option in window._full_text.cget("text")
+    x, _, width, _ = table.bbox(walk, "Shown")
+    assert x + width <= table.winfo_width()
+    assert text.dlineinfo("82.0")  # The selected option after 80 temps and *choice.
+    table.selection_set(rest)
+    window.update()
+    assert not window._full_text.winfo_ismapped()
+
+
+def test_page_choice_after_a_page_break_above_the_displayed_code(env, app):
+    from choicesaves.savefile import parse_state
+
+    add_scenes(env)
+    scene = env.exe.parent / "scenes/2-test.txt"
+    scene.write_text(
+        "*label start\n*choice\n  #Wait.\n    *goto again\n"
+        "*label again\nYou wait.\n*page_break\n" + "More text.\n" * 40 + "*goto start\n"
+    )
+    path = env.save_dir / env.game.main_file
+    save = parse_state(path.read_bytes(), path.name)
+    save.data["lineNum"] = 4
+    path.write_bytes(save.to_bytes())
+    app.on_backup()
+    answer_spoiler(app, app.on_page, "Return")
+    (window,) = toplevels(app)
+    text = wait_for_page(window, "You wait.")
+    assert "Choice at line 2, 1 page on." in window.choice.cget("text")
+    text.yview_moveto(1)
+    position = text.yview()
+    (wait,) = window.options.get_children()
+    window.options.selection_set(wait)
+    window.update()
+    assert text.yview() == position
+    assert not text.tag_ranges("line")
+    assert not window.uses.cget("text")
 
 
 def test_page_opt_out_opens_separate_windows_for_jump_and_bad_line(env, app, monkeypatch):
@@ -2154,6 +2308,12 @@ def test_page_follows_new_and_existing_backups_only_when_opened_live(
     assert "*set mystical" in live_text.get("1.0", "end")
     poll_once(app)
     wait_for_page(following, "#Push through.")
+    assert "Choice at line 6" in following.choice.cget("text")
+    options = following.options
+    push = options.get_children()[0]
+    assert options.item(push, "text") == "Push through."
+    assert options.item(options.get_children(push)[0], "values")[0] == "42"
+    assert not pinned.options.get_children()
     auto = app.backups[auto_ids(env)[0]]
     assert f"{auto.describe()} · Auto" in following.backup_line.cget("text")
     table = following.variables
@@ -2165,6 +2325,8 @@ def test_page_follows_new_and_existing_backups_only_when_opened_live(
     poll_once(app)
     poll_once(app)
     wait_for_page(following, "*set mystical")
+    assert not options.get_children()
+    assert "No choice" in following.choice.cget("text")
     assert f"{live.describe()} · Manual" in following.backup_line.cget("text")
     assert auto_ids(env) == [auto.id]
     assert "*set bonus_points" in pinned_text.get("1.0", "end")
@@ -2196,10 +2358,14 @@ def test_page_follows_save_that_settles_during_spoiler_warning(env, app, clock, 
 
 def test_page_clears_old_details_after_read_error_and_recovers(env, app, clock):
     add_scenes(env)
+    scene = env.exe.parent / "scenes/2-test.txt"
+    before_input = scene.read_text().split("*input_number")[0]
+    scene.write_text(before_input + "*choice\n  #End.\n    *ending\n")
     app.on_backup()
     answer_spoiler(app, app.on_page, "Return", skip=True)
     (window,) = toplevels(app)
     text = wait_for_page(window, "*set mystical")
+    assert window.options.get_children()
     x, y, _, _ = text.bbox("2.0")
     text.event_generate("<Button-1>", x=x, y=y)
     text.event_generate("<ButtonRelease-1>", x=x, y=y)
@@ -2211,6 +2377,8 @@ def test_page_clears_old_details_after_read_error_and_recovers(env, app, clock):
     poll_once(app)
     poll_once(app)
     wait_for_page(window, "save names no scene")
+    assert not window.choice.cget("text")
+    assert not window.options.get_children()
     assert not window.scene.cget("text")
     assert not window.uses.cget("text")
     assert not window.variables.get_children()
@@ -2219,6 +2387,7 @@ def test_page_clears_old_details_after_read_error_and_recovers(env, app, clock):
     poll_once(app)
     wait_for_page(window, "*set mystical")
     assert window.variables.get_children()
+    assert window.options.get_children()
 
 
 def test_page_late_read_cannot_replace_newer_save(env, app, clock, monkeypatch):

@@ -553,8 +553,8 @@ House style:
 * milestone: M27
 * recommended_model: OpenAI Codex / high effort
 * depends_on: [T113]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-16
 * blocked_reason: none
 * updated_on: 2026-12-16
 * goal: The Current page window shows only code, so the user cannot see what each option on the page does.

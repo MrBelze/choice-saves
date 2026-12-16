@@ -13,7 +13,7 @@ What it does:
 - **Label** shows the selected backup’s full label. Press Enter or leave the field to save a change. Clear the field to remove the label, or press Escape to undo an unsaved edit.
 - **Restore** makes the save folder match a backup exactly. The confirmation dialog lets you back up your current saves first.
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
-- **[Current page…](#current-page)** shows the selected backup's scene code and saved values after a spoiler warning. Open it on a **Live** row to follow the game.
+- **[Current page…](#current-page)** shows what each option changes, the scene code and the selected backup's saved values. Open it on a **Live** row to follow the game.
 - **Delete…** names the backup and asks you to confirm. **Cancel** has focus because deletion cannot be undone.
 - **Open save file** opens the main save (`state`) in the real save folder with your default app, for hand edits that Edit stats doesn't cover. Quit the game before you save changes, then use **Back up now** if you want to keep the result.
 - **Stats…** shows save values and suggested limits for the live save or a backup. The `choice-saves stats` command also works without a config, can draft a config’s `stats` list and checks an existing config. See [Stats report](#stats-report).
@@ -144,15 +144,27 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 
 ## Current page
 
-Select a backup and click **Current page…**, press **Ctrl+P** or choose **Current page…** from the row's right-click menu. **The code can reveal later choices and their outcomes.** Choose **Show the code** to open a new read-only window or press **Escape** to cancel. Tick **Don't ask again until Choice Saves closes** before opening to skip the warning for all games until you quit the app.
+Select a backup and click **Current page…**, press **Ctrl+P** or choose **Current page…** from the row's right-click menu. **This can reveal hidden options, later choices and their outcomes.** Choose **Show the page** to open a new read-only window or press **Escape** to cancel. Tick **Don't ask again until Choice Saves closes** before opening to skip the warning for all games until you quit the app.
 
-To follow along as you play, press **Ctrl+L** to select a **Live** backup, then **Ctrl+P**. The backup line says **Following game**. Each time the game saves and the files settle, the window switches to the new or matching backup without another warning. This usually takes two to four seconds. You can select another game in the sidebar and the window will keep following the original game.
+To follow along as you play, press **Ctrl+L** to select a **Live** backup, then **Ctrl+P**. The backup line says **Following game**. Each time the game saves and the files settle, the window updates the page and its options from the new or matching backup without another warning. This usually takes two to four seconds. You can select another game in the sidebar and the window will keep following the original game.
 
 Open **Current page…** on a row without **Live** to keep that backup's page on screen. You can leave both windows open to compare them.
 
-The window reads the backup's `state` and the installed game's scene files. The first highlighted line is where play resumes. You can scroll to the end of the scene or press **Ctrl+F** to find a label or stat. If the reader follows a jump to another scene before the page shows any text, the heading names the jump and the code starts in the destination scene.
+### What each option changes
 
-Select a variable on the right to highlight its uses, or click a line of code to see the values it uses. A dash means the save has no value for that variable. These are the saved values, before the game replays the page. The viewer doesn't run the code or predict which choices will be available. If the page can't be read, the code area shows the error.
+Choice Saves uses the backup's `state` and the installed game's scene files to work out what happens. It shows where the first choice is and what changes before you get there. If it reaches an input, the end of the game or a line it can't follow first, it explains why the list is empty.
+
+- **Shown** tells you whether you can pick an option. Hidden and greyed-out options include the reason and show what they would change. **Unknown** means the app can't tell whether the option is available.
+- **Before** is the value at the choice. **After** is the value at the next choice, input or ending, even across pages and scenes. Only values that change are listed. A dash means the variable didn't exist or was deleted. A question mark means the value is unknown, for example after a random roll. A **(temp)** value lasts only for its scene.
+- **Line** gives the option's line or the last line that changed a value. A line in another scene appears as `scene:line`. The last row under each option tells you what comes next. If an unknown value decides the path, the list stops there and shows only the changes so far.
+
+Drag the divider to give the options or the code more room. Select a row to read any clipped text and highlight its line if it's in the code below.
+
+### Code and saved values
+
+The first highlighted line is where play resumes. You can scroll to the end of the scene or press **Ctrl+F** to find a label or stat. If the reader follows a jump to another scene before the page shows any text, the heading names the jump and the code starts in the destination scene.
+
+Select a variable on the right to highlight its uses, or click a line of code to see the values it uses. A dash means the save has no value for that variable. These are the saved values, before the game replays the page, so they can differ from **Before** in the options list. If the page can't be read, the code area shows the error.
 
 ## Stats report
 
@@ -307,7 +319,7 @@ To add a game:
 | `choicesaves/activity_log.py` | Session history, repeated errors and recovery messages. |
 | `choicesaves/text_viewer.py` | Read-only report viewer with Find and Jump to. |
 | `choicesaves/stats_window.py` | Stats options, backup selection and background reports. |
-| `choicesaves/page_window.py` | Current page code, variable values and highlighting. |
+| `choicesaves/page_window.py` | Current page options, changes, code, saved values and highlighting. |
 | `choicesaves/dialogs.py` | Restore and Delete confirmations, the spoiler warning and where the current saves are kept. |
 | `choicesaves/edit_dialog.py` | Edit stats dialog, group layout and change tracking. |
 | `choicesaves/gui_common.py` | Chapter, date and Auto backup expiry text, read-only text and check box controls, scrolling and shortcuts. |
@@ -320,6 +332,7 @@ To add a game:
 | `choicesaves/statlimits.py` | Suggested limits, uncertainty reasons and the config check. |
 | `choicesaves/current_page.py` | A save's current page: its scene's lines from the save's line to the end, or the next scene's when the game jumps there first, and the save's value of each variable they use. |
 | `choicesaves/expression.py` | Evaluates ChoiceScript expressions with a save's values, as the game does, or says which value it cannot know. |
+| `choicesaves/option_effects.py` | Finds the page's choice and follows each option to see what it changes. |
 | `tests/` | pytest tests and small synthetic fixtures, including a made-up game in `tests/fixtures/testgame_scenes/`. |
 | `docs/evidence/` | Results of the in-game checks and of the stats report's check against the real games. |
 | `docs/planning/stat-tool.md` | Design of the stats report: parsing rules, limit rules and known gaps. |

@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 
 from .choicescript import STARTUP, parse_lines, parse_scene_list
-from .current_page import read_page
+from .current_page import Page, read_page
 from .expression import (
     ExpressionError,
     Scope,
@@ -92,6 +92,12 @@ class Stop:
     pages: int  # pages the walk turned before it stopped
     reason: str = ""  # why, for CANNOT
 
+    @property
+    def pages_on(self) -> str:
+        if not self.pages:
+            return "on this page"
+        return f"{self.pages} page{'s' if self.pages != 1 else ''} on"
+
 
 @dataclass(frozen=True)
 class Walk:
@@ -121,7 +127,7 @@ class Effects:
     def then_text(self, stop: Stop) -> str:
         """Where a walk stops, as the window's Then row says it."""
         at = where(stop.place, self.scene)
-        on = f", {stop.pages} page{'s' if stop.pages != 1 else ''} on" if stop.pages else ""
+        on = f", {stop.pages_on}" if stop.pages else ""
         if stop.kind == CANNOT:
             return f"stops at {at}{on}: {stop.reason}"
         if stop.kind == CHOICE:
@@ -143,10 +149,11 @@ def where(place: Place, home: str) -> str:
     return f"{place.scene} line {place.line}"
 
 
-def read_effects(scenes: dict[str, str], save: dict) -> Effects:
+def read_effects(scenes: dict[str, str], save: dict, *, current: Page | None = None) -> Effects:
     """What each option on a state save's page changes (savefile.read_data payload,
-    gamefiles.load_scenes scenes). Raises current_page.PageError, as read_page does."""
-    home = read_page(scenes, save).scene
+    gamefiles.load_scenes scenes). Pass the page for this save if already read.
+    Raises current_page.PageError, as read_page does."""
+    home = (current or read_page(scenes, save)).scene
     game = _Game(scenes)
     stats = copy.deepcopy(save["stats"])
     temps = save.get("temps")
