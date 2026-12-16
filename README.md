@@ -303,7 +303,7 @@ To add a game:
 | `choicesaves/choicescript.py` | Parses scenes: declared stats, played scenes, stat changes and the stats screen. |
 | `choicesaves/flow.py` | Best single path through one scene, with the highest and lowest value on the way. |
 | `choicesaves/statlimits.py` | Suggested limits, uncertainty reasons and the config check. |
-| `choicesaves/current_page.py` | A save's current page: its scene's lines from the save's line to the end, and the save's value of each variable they use. |
+| `choicesaves/current_page.py` | A save's current page: its scene's lines from the save's line to the end, or the next scene's when the game jumps there first, and the save's value of each variable they use. |
 | `tests/` | pytest tests and small synthetic fixtures, including a made-up game in `tests/fixtures/testgame_scenes/`. |
 | `docs/evidence/` | Results of the in-game checks and of the stats report's check against the real games. |
 | `docs/planning/stat-tool.md` | Design of the stats report: parsing rules, limit rules and known gaps. |

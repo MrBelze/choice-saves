@@ -422,15 +422,15 @@ House style:
 * milestone: M27
 * recommended_model: Claude Code / Opus
 * depends_on: [T85]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-16
 * blocked_reason: none
 * updated_on: 2026-12-16
 * goal: When a save's line jumps to another scene, as at a Lords of Infinity chapter checkpoint, the game shows that scene's page but T84's reader gives the rest of the old scene.
 * deliverable: `current_page.read_page` follows a `*goto_scene`, `*redirect_scene` or `*finish` that runs before the page shows any text, and gives the page from the jump's target, with tests on the test game.
 * done_when: A test on a test-game save whose line is a `*goto_scene` gets the target scene's lines from its start or label, with the save's values.
 * verify: `python3 -m pytest -q -k page`
-* notes: Seven of 35 Lords of Infinity backups start this way; see docs/evidence/T85-current-page-in-game.md (save 5 and Other backups).
+* notes: Of 161 backups, 7 of Lords of Infinity and 9 of Blood Money now follow a jump; see docs/evidence/T85-current-page-in-game.md (save 5 and Other backups). `*redirect_scene` is not followed, because the game runs it only from the stats screen and stops with an error elsewhere.
 
 ### T102 — One table for backup actions
 * milestone: M27

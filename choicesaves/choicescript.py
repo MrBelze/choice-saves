@@ -614,7 +614,7 @@ def parse_game(scenes: dict[str, str]) -> Game:
     lines = {name: parse_lines(text) for name, text in scenes.items()}
     notes: list[Note] = []
     declared = _declared(lines, notes)
-    scene_list = _scene_list(lines[STARTUP])
+    scene_list = parse_scene_list(lines[STARTUP])
     played, gosub_scenes = _played(lines, scene_list, notes)
     ops: list[SetOp] = []
     shadows: list[Shadow] = []
@@ -665,7 +665,8 @@ def _declared(lines: dict[str, list[Line]], notes: list[Note]) -> dict[str, Decl
     return declared
 
 
-def _scene_list(startup: list[Line]) -> tuple[str, ...]:
+def parse_scene_list(startup: list[Line]) -> tuple[str, ...]:
+    """Scene names under startup's *scene_list, in order, each once."""
     for i, line in enumerate(startup):
         if line.command != "scene_list":
             continue

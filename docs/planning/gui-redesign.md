@@ -293,6 +293,7 @@ Current page – Test Game
 Capitals mark highlighted text.
 
 - **Lines**: from the save's line to the end of the scene, with the scene's own line numbers, and the save's line at the top and marked. The user scrolls to read further, and can follow `*goto` targets in the same scene.
+- **Scene jumps**: when the save's line leads straight to another scene, as at a chapter checkpoint, the lines are that scene's and the header names the jump from the reader's `Page.jumps`, for example `Scene chap_6b, line 1 to the end of the scene, after *goto_scene chap_6b at savegame line 918`. T106 (Follow a page into the next scene) added this.
 - **Values**: each variable the lines use, in order of first use, with its value in `state` and the lines that use it. Selecting a variable highlights its uses. Clicking a code line shows that line's variables and values under the code.
 - The window does not evaluate conditions or say which options can be picked.
 - When the reader fails, for example on a line past the scene's end, the error shows in the code area.

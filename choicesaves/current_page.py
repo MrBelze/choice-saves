@@ -6,6 +6,14 @@ the save (restoreGame in the game's deploy/util.js, Scene.prototype.resetPage in
 deploy/scene.js). The page runs from that line to the end of the scene, and its
 lines are numbered from 1, as in the scene file.
 
+The game can leave the scene before it shows anything. When the lines it runs
+first only set values or name labels and lead to a *goto_scene, or to a *finish
+with a next scene in startup's *scene_list, the page is the target scene's, from
+its first line or the jump's label (Scene.prototype.goto_scene and finish). The
+game starts that scene with new temps, so only the save's stats apply there. The
+reader does not follow a jump whose scene or label is computed, nor a
+*redirect_scene, which the game runs only from the stats screen.
+
 A line uses a variable when the game reads or sets it there:
 
 - in the expression of *set, *setref, *temp, *create, *rand, *input_number,
@@ -27,9 +35,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 
-from .choicescript import Line, matching_paren, parse_lines, unwrap
+from .choicescript import STARTUP, Line, matching_paren, parse_lines, parse_scene_list, unwrap
 
+# Commands the game runs without showing anything or choosing the next line
+# (*comment lines are not in parse_lines at all).
+_QUIET = frozenset({"label", "set", "temp", "setref", "delete", "rand", "save_checkpoint"})
 _EXPRESSIONS = frozenset(
     ("set", "setref", "temp", "create", "rand", "input_number", "input_text")
     + ("params", "delete", "print", "gotoref")
@@ -76,11 +88,18 @@ class Variable:
 
 
 @dataclass(frozen=True)
+class Jump:
+    scene: str  # a scene the game left before it showed the page
+    lines: tuple[PageLine, ...]  # the lines it ran there, the *goto_scene or *finish last
+
+
+@dataclass(frozen=True)
 class Page:
     scene: str
-    line: int  # 1-based number of the line the game runs first
+    line: int  # 1-based number of the line the game runs first in `scene`
     lines: tuple[PageLine, ...]  # from `line` to the end of the scene
-    variables: tuple[Variable, ...]  # in order of first use
+    variables: tuple[Variable, ...]  # used by `lines`, in order of first use
+    jumps: tuple[Jump, ...] = ()  # from the save's line to `scene`; empty when it is the save's
 
 
 def read_page(scenes: dict[str, str], save: dict) -> Page:
@@ -95,31 +114,95 @@ def read_page(scenes: dict[str, str], save: dict) -> Page:
         raise PageError(f"the save has no line number in scene {scene} (lineNum is {index!r})")
     if scene not in scenes:
         raise PageError(f"scene {scene} is not in the game's files")
-    text = scenes[scene].removeprefix("﻿")
-    raw = re.split(r"\r?\n", text)  # as the game's Scene.prototype.loadLines splits
-    if len(raw) > 1 and raw[-1] == "" and index < len(raw) - 1:
-        raw.pop()  # the end of the last line, not a line of its own
+    raw, parsed = _scene_lines(scenes[scene], index)
     if index >= len(raw):
         shown = len(raw) - 1 if len(raw) > 1 and raw[-1] == "" else len(raw)
         raise PageError(
             f"line {index + 1} is past the end of scene {scene}, which has {shown} lines"
         )
-    parsed = {line.number: line for line in parse_lines(text)}
-    lines = tuple(
-        PageLine(n, raw[n - 1], tuple(_line_names(parsed[n])) if n in parsed else ())
-        for n in range(index + 1, len(raw) + 1)
-    )
+    temps = save.get("temps")
+    temps = temps if isinstance(temps, dict) else {}
+    jumps: list[Jump] = []
+    starts = {(scene, index)}
+    while (jump := _jump(parsed, index + 1, scene, scenes)) is not None:
+        end, target, label = jump
+        jumps.append(Jump(scene, _page_lines(raw, parsed, index + 1, end)))
+        raw, parsed, index = _enter(scenes, target, label, f"{scene} line {end}")
+        scene, temps = target, {}  # the game starts the scene with new temps
+        if (scene, index) in starts:
+            first = f"{jumps[0].scene} line {jumps[0].lines[0].number}"
+            raise PageError(f"the scene jumps from {first} go round in a loop")
+        starts.add((scene, index))
+    lines = _page_lines(raw, parsed, index + 1, len(raw))
     uses: dict[str, list[int]] = {}
     for line in lines:
         for name in line.names:
             uses.setdefault(name, []).append(line.number)
-    temps = save.get("temps")
-    temps = temps if isinstance(temps, dict) else {}
     variables = tuple(
         Variable(name, *_value(name, temps, stats), tuple(numbers))
         for name, numbers in uses.items()
     )
-    return Page(scene=scene, line=index + 1, lines=lines, variables=variables)
+    return Page(scene=scene, line=index + 1, lines=lines, variables=variables, jumps=tuple(jumps))
+
+
+def _scene_lines(text: str, index: int) -> tuple[list[str], list[Line]]:
+    """A scene's lines as written, for a page from 0-based line `index`, and parsed."""
+    text = text.removeprefix("﻿")
+    raw = re.split(r"\r?\n", text)  # as the game's Scene.prototype.loadLines splits
+    if len(raw) > 1 and raw[-1] == "" and index < len(raw) - 1:
+        raw.pop()  # the end of the last line, not a line of its own
+    return raw, parse_lines(text)
+
+
+def _enter(
+    scenes: dict[str, str], target: str, label: str | None, where: str
+) -> tuple[list[str], list[Line], int]:
+    """A jump's target scene as _scene_lines gives it, and the 0-based index of the
+    line the game runs first there: 0, or the label's line (Scene.prototype.execute)."""
+    if target not in scenes:
+        raise PageError(f"scene {target}, which {where} goes to, is not in the game's files")
+    raw, parsed = _scene_lines(scenes[target], 0)
+    if label is None:
+        return raw, parsed, 0
+    for line in parsed:
+        if line.command == "label" and line.args.lower() == label.lower():
+            return raw, parsed, line.number - 1
+    raise PageError(f"scene {target} has no label {label}, which {where} goes to")
+
+
+def _page_lines(raw: list[str], parsed: list[Line], first: int, last: int) -> tuple[PageLine, ...]:
+    """Lines `first` to `last`, numbered from 1, with the variables each uses."""
+    by_number = {line.number: line for line in parsed if first <= line.number <= last}
+    return tuple(
+        PageLine(n, raw[n - 1], tuple(_line_names(by_number[n])) if n in by_number else ())
+        for n in range(first, last + 1)
+    )
+
+
+def _jump(
+    parsed: list[Line], first: int, scene: str, scenes: dict[str, str]
+) -> tuple[int, str, str | None] | None:
+    """(line number, scene, label or None) of the jump the game runs from line `first`
+    before it shows anything, or None when it shows the page in this scene.
+
+    Only _QUIET lines at one indent may come before the jump. A *finish goes to the
+    next scene in startup's *scene_list; after the last one the game ends.
+    """
+    run = [line for line in parsed if line.number >= first]
+    for line in run:
+        if line.indent != run[0].indent:
+            return None
+        if line.command in _QUIET:
+            continue
+        if line.command == "goto_scene" and line.args and not re.search(r"[\[{]", line.args):
+            target, label = (*line.args.split(None, 2), None)[:2]
+            return line.number, target, label
+        if line.command == "finish" and STARTUP in scenes:
+            order = parse_scene_list(parse_lines(scenes[STARTUP]))
+            target = dict(pairwise(order)).get(scene)
+            return (line.number, target, None) if target is not None else None
+        return None
+    return None
 
 
 def _value(name: str, temps: dict, stats: dict) -> tuple[object, str | None]:
