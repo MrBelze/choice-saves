@@ -36,7 +36,7 @@ House style:
 * ordering_strategy: redesign_then_all_game_auto_backups_then_page_view_then_icon_then_release
 * updated_on: 2026-12-16
 * source_docs: [README.md, docs/planning/stat-tool.md]
-* notes: v1.3 redesigns the window from three AI proposals, then gives every game auto backups, adds an opt-in view of a save's current page that follows the game, gives the app an icon, and ends with a GitHub release.
+* notes: v1.3 redesigns the window from three AI proposals, then gives every game auto backups, adds an opt-in view of a save's current page that follows the game and shows what each option changes, gives the app an icon, and ends with a GitHub release.
 
 ## FIELD_RULES
 * date_format: YYYY-MM-DD
@@ -72,8 +72,8 @@ House style:
 * notes: none
 
 ### M27 — Current page view
-* outcome: The user can open, after a spoiler warning, a window that shows the code of the page a save is on with the save's values.
-* task_ids: [T105, T84, T85, T106, T102, T103, T86, T107, T87]
+* outcome: The user can open, after a spoiler warning, a window that shows what each option on a save's page changes with the save's values, above the page's code.
+* task_ids: [T105, T84, T85, T106, T102, T103, T86, T107, T111, T112, T113, T114, T115, T87]
 * notes: none
 
 ### M31 — App icon
@@ -493,10 +493,80 @@ House style:
 * verify: `python3 -m pytest -q tests/test_gui.py -k page`, and in a real game the open window shows each of two pages played after it opened.
 * notes: The window follows new and existing backups even when the sidebar shows another game. See docs/evidence/T107-page-following.md for the two games checked offline with temporary saves.
 
+### T111 — Design the option effects view
+* milestone: M27
+* recommended_model: Claude Code / Opus with the user
+* depends_on: [T107]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-16
+* goal: The Current page window shows only the page's code, but the user wants to see what each option changes, which the agreed design ruled out because the window never evaluates ChoiceScript.
+* deliverable: docs/planning/option-effects.md with the rules for running a page with a save's values and following each option, what the window shows for values it cannot know, the new layout and warning text, and gui-redesign.md pointing to it.
+* done_when: The user approves docs/planning/option-effects.md.
+* verify: The doc's worked example for Lords of Infinity backup 2026-12-16_192227 agrees with chap_6b lines 194 to 575 as the game runs them with that save's values.
+* notes: The user chose on 2026-12-16 to follow each option up to the next choice and to show the options above the code. The game keeps options already picked under `*hide_reuse` in the save's `temps.choice_used`, by 0-based line.
+
+### T112 — Evaluate ChoiceScript expressions
+* milestone: M27
+* recommended_model: Claude Code / Opus
+* depends_on: [T111]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-16
+* goal: The app cannot work out a condition such as `reyes >= 45` with a save's values, so it cannot tell which lines of a page the game runs.
+* deliverable: An evaluator that gives an expression's value from a save's temps and stats as the game's deploy/scene.js does, or says it cannot know it, with tests.
+* done_when: Tests on each operator and function of the game's Scene.tokens give the game's value, and an expression that reads a value the save lacks gives unknown.
+* verify: `python3 -m pytest -q -k expression`
+* notes: Saves can hold numbers as text, such as Lords of Infinity's `"time_remain":"4"`. `current_page._TOKEN_RE` already follows Scene.tokens.
+
+### T113 — Read what each option changes
+* milestone: M27
+* recommended_model: Claude Code / Opus
+* depends_on: [T112]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-16
+* goal: The app cannot tell which options a save's page offers or what each one changes before the next choice.
+* deliverable: A reader that runs a save's page with its values to the page's choice and gives each option, whether the game shows it, and each value it changes before the next choice, with tests on the test game.
+* done_when: A test on a test-game save gets each option of its page's choice, with whether the game shows it and each value it changes before the next choice.
+* verify: `python3 -m pytest -q -k effects`, and for Lords of Infinity backup 2026-12-16_192227 only "How might I help?" changes values: `investigate` and `reyes_support` to true, `time_remain` from 4 to 3.
+* notes: It builds on `current_page.read_page`; the rules are in docs/planning/option-effects.md.
+
+### T114 — Show option effects in the Current page window
+* milestone: M27
+* recommended_model: OpenAI Codex / high effort
+* depends_on: [T113]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-16
+* goal: The Current page window shows only code, so the user cannot see what each option on the page does.
+* deliverable: A Current page window that lists the page's options with what each one changes, above the code, for each page it shows or follows, and a README update.
+* done_when: In a GUI test, the page window on the test save lists each option of its choice with the changes T113's reader gives.
+* verify: `python3 -m pytest -q tests/test_gui.py -k page`
+* notes: The layout and the spoiler warning's new text are in docs/planning/option-effects.md.
+
+### T115 — In-game check: option effects
+* milestone: M27
+* recommended_model: Claude Code / Opus with the user
+* depends_on: [T114]
+* status: pending
+* completed_on: none
+* blocked_reason: none
+* updated_on: 2026-12-16
+* goal: It is unknown whether the changes the window shows for an option are the ones the game makes when the user picks it.
+* deliverable: docs/evidence/T115-option-effects-in-game.md comparing, for a few choices in one installed game, the window's changes for the option picked with the values the game saves at the next choice.
+* done_when: For every option checked, the values saved at the next choice match the changes the window showed.
+* verify: The evidence file gives each choice's scene and line, the option picked, the changes the window showed and the values the game saved.
+* notes: Auto backups keep each page's save, so the user plays and notes the options picked, and the comparison runs afterwards.
+
 ### T87 — Review M27 changes
 * milestone: M27
 * recommended_model: Claude Code / Opus
-* depends_on: [T105, T84, T85, T106, T102, T103, T86, T107]
+* depends_on: [T105, T84, T85, T106, T102, T103, T86, T107, T111, T112, T113, T114, T115]
 * status: pending
 * completed_on: none
 * blocked_reason: none
@@ -660,6 +730,7 @@ House style:
 * T105 steadies the focus tests first, because T102 and T103 change the code those tests cover.
 * T102 and T103 reshape the backup actions and dialogs before T86 adds Current page… and the spoiler warning; they need only T83 and T105, so they can run while T85 waits for the user.
 * T107 comes before T87 so the M27 review covers the window's following too.
+* T111 to T115 also come before T87: T111 settles the rules with the user before T112 and T113 build on them, and T115 checks the finished window in a real game.
 * M31 gives the app its icon on its own branch after M27 and before the release; the user can make T108's image in ChatGPT earlier and save it once M31 starts.
 
 ## DOC_GAPS
