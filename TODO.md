@@ -623,15 +623,15 @@ House style:
 * milestone: M31
 * recommended_model: Claude Code / Opus
 * depends_on: [T108, T109]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-17
 * blocked_reason: none
-* updated_on: 2026-12-16
+* updated_on: 2026-12-17
 * goal: M31's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M31 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M31 branch or recorded as a deferred item.
 * verify: `docs/evidence/T110-review-m31.md` gives each finding with its fix commit or its D## ID.
-* notes: Steps are in structured-project-workflow-reference.md (Milestone review).
+* notes: The fixes are 88ff71e and 729ea04. Three /simplify findings were skipped with a reason and none was deferred; see docs/evidence/T110-review-m31.md.
 
 ### T88 — Release v1.3
 * milestone: M28
