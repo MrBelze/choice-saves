@@ -581,15 +581,15 @@ House style:
 * milestone: M27
 * recommended_model: Claude Code / Opus
 * depends_on: [T105, T84, T85, T106, T102, T103, T86, T107, T111, T112, T113, T116, T114, T115]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-17
 * blocked_reason: none
-* updated_on: 2026-12-16
+* updated_on: 2026-12-17
 * goal: M27's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M27 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M27 branch or recorded as a deferred item.
 * verify: `docs/evidence/T87-review-m27.md` gives each finding with its fix commit or its D## ID.
-* notes: Steps are in structured-project-workflow-reference.md (Milestone review).
+* notes: The fixes are 1fe2505 and 2052a09, and D25 defers one finding; see docs/evidence/T87-review-m27.md.
 
 ### T108 — Make the app icon
 * milestone: M31
@@ -737,6 +737,12 @@ House style:
 * reason: Lords of Infinity and Blood Money check `choice_achieved_<name>` before most `*achieve` lines, and an option walk stops there because the app cannot know the player's achievements, though most checks only decide whether to award one.
 * revisit_after: T115 shows how often the Current page window stops at an achievement check in play.
 * notes: Fixed by T116; see docs/evidence/T116-achievement-checks.md. 10 walks on the 161 backups of the installed games stopped there on 2026-12-16 (docs/evidence/T113-option-effects.md).
+
+### D25 — Page reader and walk disagree on the page's scene
+* status: deferred
+* reason: `read_page` follows a save's line into another scene only past quiet lines, while the walk runs every line, so after a `*goto` before a `*goto_scene` the code shows the old scene and the options the new one.
+* revisit_after: A user finds option rows that do not move the code, or the page reader's jump rules change again.
+* notes: Found by the T87 review; none of the 161 real backups is affected. See docs/evidence/T87-review-m27.md (/simplify finding 18).
 
 ## ORDERING_NOTES
 * history: T01-T51, M01-M18, D01-D02 belong to v1.0; read with git show v1.0-archive:TODO.md
