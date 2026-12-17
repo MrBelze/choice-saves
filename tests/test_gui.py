@@ -168,6 +168,8 @@ def test_main_starts_with_or_without_window_icons(env, tmp_path, monkeypatch, si
             roots.append(self)
 
     monkeypatch.setattr(tk, "Tk", TestRoot)
+    # A failed start would otherwise wait for a click on its error box.
+    monkeypatch.setattr(gui.messagebox, "showerror", lambda *args: pytest.fail(str(args)))
     if not sizes:
         monkeypatch.setattr(gui, "ICON_DIR", tmp_path)
     assert gui.main(["--games-dir", str(tmp_path / "games")]) == 0
@@ -1693,6 +1695,7 @@ def test_edit_dialog_logs_edited_backup_and_changes(env, app):
     app.refresh(select=source.id)
     assert not app.edit_btn.instate(["disabled"])
     dialog = app.on_edit()
+    assert dialog.top.winfo_class() == "Choicesaves"
     assert dialog.vars["mystical"].get() == "35"
     dialog.vars["forceful"].set("77")
     dialog.label_var.set("check3")

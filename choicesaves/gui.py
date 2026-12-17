@@ -285,7 +285,7 @@ class App:
         # Without an image, the label shows only its text.
         ttk.Label(
             panel, text="Games", style="Heading.TLabel", image=self.sidebar_icon, compound="left"
-        ).grid(row=0, column=0, sticky="w", padx=8, pady=4)
+        ).grid(row=0, column=0, sticky="w", padx=8, pady=4 if self.sidebar_icon else 10)
         # Extra game configs or larger system fonts can exceed the available height.
         canvas = self.sidebar_canvas = scroll_canvas(panel, width=190)
         canvas.grid(row=1, column=0, sticky="ns")
