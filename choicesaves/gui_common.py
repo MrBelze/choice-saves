@@ -8,6 +8,8 @@ from tkinter import ttk
 
 from .backups import AUTO_KEEP, Backup
 
+WINDOW_CLASS = "Choicesaves"
+
 _SMALL = (
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
     "fifteen sixteen seventeen eighteen nineteen"

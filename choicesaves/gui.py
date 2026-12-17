@@ -39,6 +39,7 @@ from .edit_dialog import EditDialog
 from .editor import EditError, load_for_edit
 from .gamecheck import PROC, running_executables
 from .gui_common import (
+    WINDOW_CLASS,
     auto_remaining,
     chapter_description,
     reveal,
@@ -50,6 +51,7 @@ from .restore import RestoreError, restore
 from .shortcuts import BackupAction, BackupMenu, bind_shortcuts
 from .stats_window import StatsWindow
 
+ICON_DIR = Path(__file__).with_name("icons")
 POLL_MS = 2000
 # Which backups each list filter shows. Kept is every backup the app never prunes.
 FILTERS = {
@@ -116,8 +118,10 @@ class App:
         proc_root: Path = PROC,
         last_game_file: Path | None = None,
         games_dir: Path = config_mod.GAMES_DIR,
+        sidebar_icon: tk.PhotoImage | None = None,
     ):
         self.root = root
+        self.sidebar_icon = sidebar_icon
         self.games = games
         self.games_dir = games_dir
         self.backup_root = backup_root or config_mod.backup_root()
@@ -278,9 +282,10 @@ class App:
         panel = ttk.Frame(parent)
         panel.grid(row=0, column=0, sticky="ns")
         panel.rowconfigure(1, weight=1)
-        ttk.Label(panel, text="Games", style="Heading.TLabel").grid(
-            row=0, column=0, sticky="w", padx=8, pady=10
-        )
+        heading = ttk.Label(panel, text="Games", style="Heading.TLabel")
+        if self.sidebar_icon:
+            heading.configure(image=self.sidebar_icon, compound="left")
+        heading.grid(row=0, column=0, sticky="w", padx=8, pady=4)
         # Extra game configs or larger system fonts can exceed the available height.
         canvas = self.sidebar_canvas = scroll_canvas(panel, width=190)
         canvas.grid(row=1, column=0, sticky="ns")
@@ -849,13 +854,28 @@ class App:
         self.log.write(self.game, f"Deleted backup {b.describe()}.")
 
 
+def _set_window_icons(root: tk.Tk) -> tk.PhotoImage | None:
+    """Set the window defaults and return the small icon for the sidebar."""
+    icons = []
+    for size in (256, 64, 32):
+        try:
+            icons.append(tk.PhotoImage(master=root, file=ICON_DIR / f"choice-saves-{size}.png"))
+        except tk.TclError:
+            # A missing or unreadable size should not prevent startup.
+            continue
+    if icons:
+        root.iconphoto(True, *icons)
+    return next((icon for icon in icons if icon.width() == 32), None)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="choice-saves", description=__doc__)
     parser.add_argument(
         "--games-dir", type=Path, default=config_mod.GAMES_DIR, help="folder with game configs"
     )
     args = parser.parse_args(argv)
-    root = tk.Tk()
+    root = tk.Tk(className=WINDOW_CLASS)
+    sidebar_icon = _set_window_icons(root)
     try:
         supported = load_games(args.games_dir)
     except ConfigError as e:
@@ -870,6 +890,6 @@ def main(argv: list[str] | None = None) -> int:
             "Choice Saves", f"None of the supported games is installed on this PC:\n\n{names}"
         )
         return 1
-    App(root, games, games_dir=args.games_dir)
+    App(root, games, games_dir=args.games_dir, sidebar_icon=sidebar_icon)
     root.mainloop()
     return 0

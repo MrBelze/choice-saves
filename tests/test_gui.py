@@ -147,6 +147,47 @@ def toplevels(app):
     return [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
 
 
+@pytest.mark.parametrize("missing", [False, True], ids=["default-icons", "missing-icons"])
+def test_main_starts_with_or_without_window_icons(env, tmp_path, monkeypatch, missing):
+    calls = []
+
+    class TestRoot(tk.Tk):
+        def __init__(self, **kwargs):
+            try:
+                super().__init__(**kwargs)
+            except tk.TclError as e:
+                pytest.skip(f"no display: {e}")
+            self.withdraw()
+
+        def iconphoto(self, default, *images):
+            super().iconphoto(default, *images)
+            calls.append((default, sorted((image.width(), image.height()) for image in images)))
+
+        def mainloop(self):
+            calls.append(self.winfo_class())
+            (heading,) = (
+                w
+                for w in descendants(self)
+                if isinstance(w, ttk.Label) and w.cget("text") == "Games"
+            )
+            image = heading.cget("image")
+            if missing:
+                assert not image
+            else:
+                assert str(heading.cget("compound")) == "left"
+                assert self.tk.call("image", "width", image[0]) == 32
+            for callback in self.tk.call("after", "info"):
+                self.after_cancel(callback)
+            self.destroy()
+
+    monkeypatch.setattr(tk, "Tk", TestRoot)
+    if missing:
+        monkeypatch.setattr(gui, "ICON_DIR", tmp_path)
+    assert gui.main(["--games-dir", str(tmp_path / "games")]) == 0
+    expected = [] if missing else [(True, [(32, 32), (64, 64), (256, 256)])]
+    assert calls == [*expected, "Choicesaves"]
+
+
 @pytest.mark.parametrize(
     ("raw", "shown"),
     [
@@ -2052,6 +2093,7 @@ def test_page_warning_then_selected_backup_code_and_values(env, app):
     (window,) = toplevels(app)
     text = wait_for_page(window, "*finish")
     assert window.title() == "Current page – Test Game"
+    assert window.winfo_class() == "Choicesaves"
     assert "Scene 2-test, line 2" in window.scene.cget("text")
     assert "No choice: line 9 asks for a number" in window.choice.cget("text")
     assert not window.options.get_children()
@@ -2512,6 +2554,7 @@ def test_stats_window_shows_selected_games_cli_report(env, make_app, two_games, 
 
     window = open_stats(app)
     assert not app.calls
+    assert window.winfo_class() == "Choicesaves"
     viewer = window.viewer
     assert "Stat table" in viewer.jump.cget("values")
     text = viewer.text

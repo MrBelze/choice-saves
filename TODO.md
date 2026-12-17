@@ -609,15 +609,15 @@ House style:
 * milestone: M31
 * recommended_model: OpenAI Codex / medium effort
 * depends_on: [T108]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-17
 * blocked_reason: none
-* updated_on: 2026-12-16
+* updated_on: 2026-12-17
 * goal: Choice Saves windows have no icon of their own in the taskbar and the window switcher (D23).
 * deliverable: T108's icon on the main window and every window and dialog it opens, a start that still works without the icon files, and D23 marked done.
 * done_when: In a GUI test, the app passes its icons to `iconphoto` as the default for all windows, and it still starts when the icon files are missing.
 * verify: `python3 -m pytest -q tests/test_gui.py -k icon`, and the user sees the icon for the main, Stats and Current page windows in the taskbar and Alt+Tab.
-* notes: `root.iconphoto(True, ...)` in `main()` in choicesaves/gui.py gives the icon to every later window. If the taskbar still shows a generic icon, a `.desktop` file whose `StartupWMClass` matches the window's class is the usual fix.
+* notes: The user confirmed the icon was visible on 2026-12-17 after we added it beside Games and installed the local GNOME launcher described in README.md.
 
 ### T110 — Review M31 changes
 * milestone: M31
@@ -727,10 +727,10 @@ House style:
 * notes: Fixed by T107. The user asked for it on 2026-12-16.
 
 ### D23 — App icon
-* status: deferred
+* status: done
 * reason: Choice Saves sets no window icon, so its windows have no icon of their own in the taskbar and the window switcher.
 * revisit_after: T88 prepares the v1.3 release.
-* notes: Planned as T108 and T109. The user asked for it on 2026-12-16.
+* notes: Fixed by T108 and T109. The user asked for it on 2026-12-16.
 
 ### D24 — Follow walks past achievement checks
 * status: done

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from . import statcli
 from .backups import Backup, scan_backups
-from .gui_common import CheckBox, shortcut
+from .gui_common import WINDOW_CLASS, CheckBox, shortcut
 from .text_viewer import TextViewer
 
 if TYPE_CHECKING:
@@ -40,7 +40,7 @@ def _build_stats(
 
 class StatsWindow(tk.Toplevel):
     def __init__(self, app: App, backup: Backup | None = None):
-        super().__init__(app.root)
+        super().__init__(app.root, class_=WINDOW_CLASS)
         self.game = app.game
         self._live = statcli.game_inputs(self.game, app.games_dir)
         self._backup_root = app.backup_root

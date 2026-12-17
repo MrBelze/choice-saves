@@ -52,6 +52,19 @@ From the cloned folder:
 
 The launcher works from any folder, and through a symlink, so you can link it into a folder on your `PATH`, for example `ln -s "$PWD/choice-saves" ~/.local/bin/`. From the cloned folder, `python3 -m choicesaves` also works. The command examples below run from the cloned folder.
 
+The book icon appears beside **Games**. If GNOME shows a generic icon in the dock or Alt+Tab, you can add a launcher for your account. Save the following as `~/.local/share/applications/choice-saves.desktop`, replacing both occurrences of `/path/to/choice-saves` with the full path to the cloned folder. Restart Choice Saves. If you move the folder, update both paths.
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=Choice Saves
+Exec="/path/to/choice-saves/choice-saves"
+Icon=/path/to/choice-saves/choicesaves/icons/choice-saves-256.png
+StartupWMClass=Choicesaves
+Terminal=false
+Categories=Game;
+```
+
 The **Games** sidebar lists supported games whose configured executable exists. If none is installed, the app shows an error and closes. Click a game or use Up and Down in the sidebar to see its backups. The sidebar checks every game every two seconds. **Restore…** stays disabled for a game while it is running or if the check fails.
 
 A game's status line adds **· 2 new** when auto backups arrive for it while the window shows another game. The count stops at 10, the number of auto backups the app keeps. Showing the game clears the count. If an auto backup fails, the status line shows **⚠ Auto backup failed** until an auto backup of that game works again, and the window title starts with **⚠** so the taskbar shows it while the game covers the window.

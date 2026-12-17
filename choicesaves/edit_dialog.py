@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from .backups import Backup
 from .editor import EditError, EditView, StatRow, create_edited_backup
 from .gui_common import (
+    WINDOW_CLASS,
     chapter_description,
     descendants,
     on_write,
@@ -84,7 +85,7 @@ class EditDialog:
         # The window can switch games while the dialog is open (its grab can fail).
         self.game = game = app.game
 
-        top = self.top = tk.Toplevel(app.root)
+        top = self.top = tk.Toplevel(app.root, class_=WINDOW_CLASS)
         top.withdraw()  # Let the window manager place the fully sized dialog.
         top.title(f"Edit stats – {game.name}")
         top.transient(app.root)
