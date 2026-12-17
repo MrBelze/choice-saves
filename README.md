@@ -146,7 +146,7 @@ These results come from the in-game checks with Blood Money on 2026-11-28; detai
 
 Select a backup and click **Current page…**, press **Ctrl+P** or choose **Current page…** from the row's right-click menu. **This can reveal hidden options, later choices and their outcomes.** Choose **Show the page** to open a new read-only window or press **Escape** to cancel. Tick **Don't ask again until Choice Saves closes** before opening to skip the warning for all games until you quit the app.
 
-To follow along as you play, press **Ctrl+L** to select a **Live** backup, then **Ctrl+P**. The backup line says **Following game**. Each time the game saves and the files settle, the window updates the page and its options from the new or matching backup without another warning. This usually takes two to four seconds. You can select another game in the sidebar and the window will keep following the original game.
+To follow along as you play, press **Ctrl+L** to select a **Live** backup, then **Ctrl+P**. The backup line says **Following game**. Each time the game saves and the files settle, the window updates the page and its options from the new or matching backup without another warning. This usually takes two to four seconds. After a **Restore**, it shows the restored backup. You can select another game in the sidebar and the window will keep following the original game.
 
 Open **Current page…** on a row without **Live** to keep that backup's page on screen. You can leave both windows open to compare them.
 

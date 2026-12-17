@@ -2345,6 +2345,39 @@ def test_page_follows_save_that_settles_during_spoiler_warning(env, app, clock, 
     assert "Following game" in window.backup_line.cget("text")
 
 
+def test_page_following_game_shows_a_restored_backup(env, app, monkeypatch):
+    from choicesaves.savefile import parse_state
+
+    add_scenes(env)
+    path = env.save_dir / env.game.main_file
+    initial = path.read_bytes()
+    save = parse_state(initial, path.name)
+    save.stats["sceneName"] = "bonus"
+    path.write_bytes(save.to_bytes())
+    older = create_backup(env.game, root=env.root, label="Older")
+    path.write_bytes(initial)
+    live = create_backup(env.game, root=env.root, label="Original")
+    app.refresh(select=live.id)
+    monkeypatch.setattr(app, "confirm_page", lambda: True)
+    app.on_page()
+    (window,) = toplevels(app)
+    wait_for_page(window, "*set mystical")
+    app.refresh(select=older.id)
+    app.on_restore()
+    wait_for_page(window, "*set bonus_points")
+    assert window.backup_line.cget("text").endswith(f"{older.describe()} · Manual · Following game")
+
+
+def test_page_columns_fit_the_widest_cell(app):
+    from choicesaves.page_window import _CELL_PAD, _column_widths
+
+    font = tkfont.nametofont("TkDefaultFont")
+    long = "a long saved text value"
+    rows = [("x", "-", str(n)) for n in range(20)] + [("x", "12345", long)]
+    widths = _column_widths(rows, (125, 1, 50))
+    assert widths == [125, font.measure("12345") + _CELL_PAD, font.measure(long) + _CELL_PAD]
+
+
 def test_page_clears_old_details_after_read_error_and_recovers(env, app, clock):
     add_scenes(env)
     scene = env.exe.parent / "scenes/2-test.txt"

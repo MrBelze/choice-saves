@@ -606,9 +606,7 @@ class App:
             # The sidebar counts it until the game is shown. Pruning keeps only AUTO_KEEP.
             watch = self.watches[index]
             watch.new = min(watch.new + 1, AUTO_KEEP)
-        for window in self.root.winfo_children():
-            if isinstance(window, PageWindow) and window.following and window.game == game:
-                window.show_backup(auto.backup)
+        self._show_in_following_windows(game, auto.backup)
         if not auto.created:
             # A skip also ends a failure: a backup holds the files.
             self.log.success(game, "auto", "Auto backups work again.")
@@ -622,6 +620,13 @@ class App:
         else:
             self.log.success(game, "prune", "Auto backup pruning works again.")
         return True
+
+    def _show_in_following_windows(self, game: GameConfig, backup: Backup) -> None:
+        """Show the backup that holds the game's live saves in the Current page windows
+        that follow the game."""
+        for window in self.root.winfo_children():
+            if isinstance(window, PageWindow) and window.following and window.game == game:
+                window.show_backup(backup)
 
     def _update_panel(self) -> None:
         previous = self._label_backup
@@ -792,6 +797,7 @@ class App:
             self._action_error("Restore failed", str(e))
             return
         self.refresh(select=b.id)
+        self._show_in_following_windows(self.game, b)
         message = (
             f"Restored {b.describe()} and checked every file. "
             f"Written: {len(r.written)}, removed: {len(r.removed)}, "
