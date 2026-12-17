@@ -34,7 +34,7 @@ House style:
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: redesign_then_all_game_auto_backups_then_page_view_then_icon_then_release
-* updated_on: 2026-12-16
+* updated_on: 2026-12-17
 * source_docs: [README.md, docs/planning/stat-tool.md]
 * notes: v1.3 redesigns the window from three AI proposals, then gives every game auto backups, adds an opt-in view of a save's current page that follows the game and shows what each option changes, gives the app an icon, and ends with a GitHub release.
 
@@ -567,15 +567,15 @@ House style:
 * milestone: M27
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T114, T116]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-17
 * blocked_reason: none
-* updated_on: 2026-12-16
+* updated_on: 2026-12-17
 * goal: It is unknown whether the changes the window shows for an option are the ones the game makes when the user picks it.
 * deliverable: docs/evidence/T115-option-effects-in-game.md comparing, for a few choices in one installed game, the window's changes for the option picked with the values the game saves at the next choice.
 * done_when: For every option checked, the values saved at the next choice match the changes the window showed.
 * verify: The evidence file gives each choice's scene and line, the option picked, the changes the window showed and the values the game saved.
-* notes: Auto backups keep each page's save, so the user plays and notes the options picked, and the comparison runs afterwards.
+* notes: All 11 options picked in Lords of Infinity matched. The options were read from the saves, and a read-only watcher kept every save because play outran the 10 auto backups; see docs/evidence/T115-option-effects-in-game.md.
 
 ### T87 — Review M27 changes
 * milestone: M27
