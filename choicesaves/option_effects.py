@@ -29,9 +29,8 @@ import math
 import re
 from collections import deque
 from dataclasses import dataclass, field
-from itertools import pairwise
 
-from .choicescript import STARTUP, parse_lines, parse_scene_list
+from .choicescript import STARTUP, finish_targets, scene_lines
 from .current_page import Page, read_page
 from .expression import (
     ExpressionError,
@@ -39,6 +38,7 @@ from .expression import (
     Token,
     Unknown,
     boolean,
+    closing_bracket,
     equals,
     evaluate,
     evaluate_tokens,
@@ -98,6 +98,11 @@ class Stop:
             return "on this page"
         return f"{self.pages} page{'s' if self.pages != 1 else ''} on"
 
+    @property
+    def pages_after(self) -> str:
+        """The ", N pages on" that follows the stop's place; empty on this page."""
+        return f", {self.pages_on}" if self.pages else ""
+
 
 @dataclass(frozen=True)
 class Walk:
@@ -127,7 +132,7 @@ class Effects:
     def then_text(self, stop: Stop) -> str:
         """Where a walk stops, as the window's Then row says it."""
         at = where(stop.place, self.scene)
-        on = f", {stop.pages_on}" if stop.pages else ""
+        on = stop.pages_after
         if stop.kind == CANNOT:
             return f"stops at {at}{on}: {stop.reason}"
         if stop.kind == CHOICE:
@@ -178,7 +183,7 @@ def read_effects(scenes: dict[str, str], save: dict, *, current: Page | None = N
                 end = walker.run(pick)
                 walk = Walk(walker.changes(), end)
                 place = Place(stop.place.scene, pick.index + 1)
-                options.append(Option(pick.text, place, pick.shown, walk))
+                options.append(Option(pick.text, place, str(pick.shown), walk))
     return Effects(home, Walk(page.changes(), stop), tuple(options))
 
 
@@ -216,6 +221,7 @@ _QUIET = _INITIAL | frozenset(
 _SHOWS = frozenset({"print", "image", "text_image", "link", "link_button", "stat_chart"})
 _ROWS = frozenset({"stat_chart", "scene_list", "achievement"})  # followed by indented rows
 _ENDS = frozenset({"ending", "restart", "abort", "end_trial", "delay_ending"})
+_REUSE_MODES = {"hide_reuse": "hide", "disable_reuse": "disable", "allow_reuse": "allow"}
 _SET_OPERATORS = ("OPERATOR", "NAMED_OPERATOR", "FAIRMATH")  # /OPERATOR|FAIRMATH/ in set
 _RESERVED_RE = re.compile(r"(?:and|or|true|false|scene|scenename)", re.I)
 _STORE = "depends on the store"
@@ -235,15 +241,14 @@ class _Game:
     def __init__(self, scenes: dict[str, str]):
         self.texts = scenes
         self._scenes: dict[str, _Scene] = {}
-        startup = scenes.get(STARTUP, "")
-        self.next_scene = dict(pairwise(parse_scene_list(parse_lines(startup))))
+        self.next_scene = finish_targets(scenes)
         self.starting: dict[str, object] = {}  # SceneNavigator.startingStats
         self.achievements: list[str] = []
-        self._read_startup(startup)
+        self._read_startup(scenes.get(STARTUP, ""))
 
     def scene(self, name: str) -> _Scene:
         if name not in self._scenes:
-            lines = re.split(r"\r?\n", self.texts[name].removeprefix("﻿"))
+            lines = scene_lines(self.texts[name])
             labels: dict[str, int] = {}
             for i, line in enumerate(lines):
                 m = _COMMAND_RE.match(line)
@@ -255,7 +260,7 @@ class _Game:
     def _read_startup(self, startup: str) -> None:
         """The values and achievements of the commands at the top of startup, which
         the game runs before it loads a save."""
-        for line in re.split(r"\r?\n", startup.removeprefix("﻿")):
+        for line in scene_lines(startup):
             if not line.strip() or _leading_space(line):
                 continue  # rows of *scene_list and *achievement
             m = _COMMAND_RE.match(line)
@@ -328,13 +333,24 @@ class _State:
 
 
 @dataclass(frozen=True)
+class _Status:
+    """Whether the game shows an option: "yes", "no", "greyed" or "unknown", and why."""
+
+    kind: str
+    why: str = ""
+
+    def __str__(self) -> str:
+        return f"{self.kind}: {self.why}" if self.why else self.kind
+
+
+@dataclass(frozen=True)
 class _Pick:
     """An option of the page's choice."""
 
     index: int  # 0-based line of the option
     text: str
     reuse: str  # "allow", "hide" or "disable"
-    shown: str
+    shown: _Status
 
 
 class _Halt(Exception):
@@ -1099,7 +1115,7 @@ class _Walker:
         if_lines: list[int] = []
         self._scan_options(_tree(block), None, picks, if_lines, {})
         s.index = choice_index
-        if not any(pick.shown == "yes" or pick.shown.startswith("unknown") for pick in picks):
+        if not any(pick.shown.kind in ("yes", "unknown") for pick in picks):
             raise ExpressionError("No selectable options")
         try:
             fall_through = fake or self._implicit()
@@ -1107,7 +1123,7 @@ class _Walker:
             fall_through = False
         ends = s.temps["_choiceEnds"]
         if fall_through and isinstance(ends, dict):
-            shown = [pick.index for pick in picks if not pick.shown.startswith("no:")]
+            shown = [pick.index for pick in picks if pick.shown.kind != "no"]
             for index in if_lines + shown:
                 ends[str(index)] = block[-1][0]
         return picks
@@ -1131,14 +1147,15 @@ class _Walker:
     def _scan_options(
         self,
         nodes: list[_Node],
-        context: str | None,
+        context: _Status | None,
         picks: list[_Pick],
         if_lines: list[int],
         names: dict[str, int],
     ) -> None:
         """Read the options among `nodes`, lines at one level of a *choice block, and
         in the *if blocks among them. `context` is None where the game reads the lines,
-        else the status every option there gets, such as "no: needs x > 1"."""
+        else the status every option there gets, such as "no: needs x > 1". `if_lines`
+        gets the *if lines the game reads."""
         lines = self._lines
         chain: _Chain | None = None
         for node in nodes:
@@ -1151,10 +1168,10 @@ class _Walker:
                 continue
             if command == "comment":
                 continue
+            if command == "if" and context is None:
+                if_lines.append(node.index)
             if command == "if" and not _OPTION_IF_RE.match(data):
                 chain = _Chain()
-                if context is None:
-                    if_lines.append(node.index)
                 inner = self._branch(chain, data, context)
             elif command in ("elseif", "elsif", "else") and chain is not None:
                 if context is None:
@@ -1173,33 +1190,35 @@ class _Walker:
                 chain = None
                 if command in ("elseif", "elsif", "else"):
                     continue  # a branch with no *if: the game skips it
-                pick = self._option(node.index, command, data, reuse, rest, context, if_lines)
+                pick = self._option(node.index, command, data, reuse, rest, context)
                 if pick is not None:
-                    self._check_name(pick, names, context)
+                    self._check_name(pick, names)
                     picks.append(pick)
                 continue
             self._scan_options(node.children, inner, picks, if_lines, names)
 
-    def _branch(self, chain: _Chain, condition: str | None, context: str | None) -> str | None:
+    def _branch(
+        self, chain: _Chain, condition: str | None, context: _Status | None
+    ) -> _Status | None:
         """The status of the options in the next branch of an *if chain: None when the
         game runs it. `condition` is None for an *else."""
         if context is not None:
             return context
         if chain.runs is not None:
-            return f"no: line {chain.runs + 1} runs instead"
+            return _Status("no", f"line {chain.runs + 1} runs instead")
         if chain.unknown is not None:
-            return f"unknown: needs {chain.unknown}"
+            return _Status("unknown", f"needs {chain.unknown}")
         if condition is None:
             chain.runs = self.s.index
             return None
         value = evaluate(condition, self._scope())
         if isinstance(value, Unknown):
             chain.unknown = condition
-            return f"unknown: needs {condition}"
+            return _Status("unknown", f"needs {condition}")
         if boolean(value):
             chain.runs = self.s.index
             return None
-        return f"no: needs {condition}"
+        return _Status("no", f"needs {condition}")
 
     def _option(
         self,
@@ -1208,16 +1227,13 @@ class _Walker:
         data: str,
         reuse: str,
         line: str,
-        context: str | None,
-        if_lines: list[int],
+        context: _Status | None,
     ) -> _Pick | None:
         """One option line, after its reuse modifiers; None for a line the game never
         reads that is not an option."""
         own_if = selectable = None
         try:
             if command == "if":
-                if context is None:
-                    if_lines.append(index)
                 own_if, line = _OPTION_IF_RE.match(data).groups()
             elif command == "selectable_if":
                 m = _OPTION_IF_RE.match(data)
@@ -1248,16 +1264,16 @@ class _Walker:
 
     def _shown(
         self, index: int, own_if: str | None, selectable: str | None, reuse: str
-    ) -> tuple[str, bool]:
+    ) -> tuple[_Status, bool]:
         """The status of an option the game reads, in the order parseOptions checks,
         and whether the game surely lists it, shown or greyed out."""
         scope = self._scope()
         if own_if is not None:
             value = evaluate(own_if, scope)
             if isinstance(value, Unknown):
-                return f"unknown: needs {own_if}", False
+                return _Status("unknown", f"needs {own_if}"), False
             if not boolean(value):
-                return f"no: needs {own_if}", False
+                return _Status("no", f"needs {own_if}"), False
         selectable_value = None
         if selectable is not None:
             selectable_value = evaluate(selectable, scope)
@@ -1269,17 +1285,17 @@ class _Walker:
                 used = self.s.temps["choice_used"] = {}
             if isinstance(used, dict) and truthy(used.get(str(index))):
                 if reuse == "hide":
-                    return "no: picked before", False
-                return "greyed: picked before", True
+                    return _Status("no", "picked before"), False
+                return _Status("greyed", "picked before"), True
         if selectable_value is False:
-            return f"greyed: needs {selectable}", True
+            return _Status("greyed", f"needs {selectable}"), True
         if isinstance(selectable_value, Unknown):
-            return f"unknown: needs {selectable}", True
-        return "yes", True
+            return _Status("unknown", f"needs {selectable}"), True
+        return _Status("yes"), True
 
-    def _check_name(self, pick: _Pick, names: dict[str, int], context: str | None) -> None:
+    def _check_name(self, pick: _Pick, names: dict[str, int]) -> None:
         """The game stops when two options it shows have the same text."""
-        if context is not None or pick.shown.startswith(("no:", "unknown:")):
+        if pick.shown.kind in ("no", "unknown"):
             return
         if pick.text in names:
             raise ExpressionError(
@@ -1300,8 +1316,8 @@ class _Walker:
             nonlocal line, command, data
             if parenthetical:
                 start = line.find("(") + 1
-                close = _match_bracket(line, start)
-                if close < 0:
+                close = closing_bracket(line, start, "()")
+                if close is None:
                     raise ExpressionError("missing closing parenthesis")
                 line = line[close + 1 :].strip()
             else:
@@ -1310,13 +1326,10 @@ class _Walker:
             command = rest[1].lower() if rest else ""
             data = rest[2].strip() if rest else data
 
-        for name, mode in (("hide_reuse", "hide"), ("disable_reuse", "disable")):
+        for name, mode in _REUSE_MODES.items():  # in the order parseOptions removes them
             if command == name:
                 reuse = mode
                 remove(False)
-        if command == "allow_reuse":
-            reuse = "allow"
-            remove(False)
         if command == "random_weight":
             remove(True)
         return command, data, reuse, line
@@ -1381,19 +1394,6 @@ def _closing(tokens: deque[Token], kind: str, offset: int) -> int:
     return -1
 
 
-def _match_bracket(line: str, start: int) -> int:
-    """The game's matchBracket(line, "()", start)."""
-    depth = 0
-    for i in range(start, len(line)):
-        if line[i] == "(":
-            depth += 1
-        elif line[i] == ")":
-            if not depth:
-                return i
-            depth -= 1
-    return -1
-
-
 def _frame(frame: object, key: str, kind: type) -> object:
     """A value of a *gosub or *gosub_scene return point, from the save or the walk."""
     value = frame.get(key) if isinstance(frame, dict) else None
@@ -1446,9 +1446,6 @@ _HANDLERS = {
     "params": _Walker._params,
     "rand": _Walker._rand,
     "looplimit": _Walker._looplimit,
-    "hide_reuse": lambda walker, data: walker._reuse("hide"),
-    "disable_reuse": lambda walker, data: walker._reuse("disable"),
-    "allow_reuse": lambda walker, data: walker._reuse("allow"),
     "save_checkpoint": _Walker._save_checkpoint,
     "check_purchase": _Walker._check_purchase,
     "check_achievements": _Walker._check_achievements,
@@ -1469,4 +1466,8 @@ _HANDLERS = {
     "delay_break": _Walker._page_break,
     "feedback": _Walker._feedback,
     "subscribe": _Walker._subscribe,
+}
+_HANDLERS |= {
+    command: lambda walker, data, mode=mode: walker._reuse(mode)
+    for command, mode in _REUSE_MODES.items()
 }

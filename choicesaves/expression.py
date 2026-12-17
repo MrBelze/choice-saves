@@ -169,6 +169,27 @@ def tokenize(expr: str) -> list[Token]:
     return tokens
 
 
+def variable_names(expr: str) -> list[str]:
+    """The variables `expr` reads, lowercased, in order, as tokenize finds them, but
+    without its errors: an unclosed string runs to the end, and a character that starts
+    no token is passed over."""
+    names: list[str] = []
+    start = 0
+    while start < len(expr):
+        try:
+            name, end = _next_token(expr, start)
+        except ExpressionError:
+            if expr[start] == '"':
+                break
+            start += 1
+            continue
+        word = expr[start:end].lower()
+        if name == "VAR" and word not in ("true", "false"):
+            names.append(word)
+        start = end
+    return names
+
+
 def _next_token(expr: str, start: int) -> tuple[str, int]:
     """The name and end of the token at `start`: the first of Scene.tokens that matches."""
     for name, pattern in _TOKENS:
@@ -360,7 +381,7 @@ def replace_variables(line: str, scope: Scope) -> str | Unknown:
     while m := _REPLACER_RE.search(line, index):
         output.append(line[index : m.start()])
         opening, capitalize, letter = m.group(1), m.group(2), m.start() + 1
-        closing = closing_curly(line, m.end())
+        closing = closing_bracket(line, m.end())
         if closing is None:
             raise ExpressionError(f"invalid {opening}}} variable substitution at letter {letter}")
         body = line[m.end() : closing]
@@ -384,14 +405,14 @@ def replace_variables(line: str, scope: Scope) -> str | Unknown:
     return "".join(output)
 
 
-def closing_curly(line: str, start: int) -> int | None:
-    """Index of the "}" that closes a "{" just before line[start], counting nested pairs
-    as the game's Scene.prototype.replaceVariables does."""
+def closing_bracket(line: str, start: int, pair: str = "{}") -> int | None:
+    """Index of the bracket that closes one opened just before line[start], counting
+    nested pairs as the game's matchBracket does; None when none closes it."""
     depth = 0
     for i in range(start, len(line)):
-        if line[i] == "{":
+        if line[i] == pair[0]:
             depth += 1
-        elif line[i] == "}":
+        elif line[i] == pair[1]:
             if not depth:
                 return i
             depth -= 1
@@ -401,15 +422,7 @@ def closing_curly(line: str, start: int) -> int | None:
 def _multireplace(body: str, scope: Scope, where: str) -> object:
     """The option an @{...} picks: `(expression) a|b|...` or `name a|b|...`."""
     if re.match(f"{_SPACE}*\\(", body):
-        depth, closing = 0, None
-        for i in range(1, len(body)):  # from 1, as the game counts
-            if body[i] == "(":
-                depth += 1
-            elif body[i] == ")":
-                if not depth:
-                    closing = i
-                    break
-                depth -= 1
+        closing = closing_bracket(body, 1, "()")  # from 1, as the game counts
         if closing is None:
             raise ExpressionError(f"{where}; missing closing parenthesis )")
         if body[closing + 1 : closing + 2] != " ":

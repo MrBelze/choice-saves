@@ -11,6 +11,7 @@ import pytest
 
 from choicesaves import config
 from choicesaves.config import GameConfig, load_game
+from choicesaves.savefile import read_data
 
 REAL_HOME = Path(os.path.expanduser("~")).resolve()
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -19,6 +20,11 @@ PREFIX = "storePStestgamePS"
 STATE = PREFIX + "state"
 TEMP = PREFIX + "statetemp"
 PREF = PREFIX + "preferredBackground"
+
+
+def fixture_save() -> dict:
+    """The payload of the test game's state save in tests/fixtures."""
+    return read_data((FIXTURES / "testgame/remote" / STATE).read_bytes(), STATE)
 
 
 @pytest.fixture(autouse=True)

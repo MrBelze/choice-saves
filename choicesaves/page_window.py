@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import heapq
 import re
 import tkinter as tk
 import tkinter.font as tkfont
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
 
 
 PageResult = tuple[Page, Effects] | str
+_CELL_PAD = 10  # pixels a cell needs beyond its text
 
 
 def _load_page(game: GameConfig, backup: Backup, results: SimpleQueue[PageResult]) -> None:
@@ -78,7 +80,7 @@ def _choice_text(effects: Effects) -> str:
         if not effects.page.changes:
             return heading + " Nothing changes before it."
     else:
-        on = f", {stop.pages_on}" if stop.pages else ""
+        on = stop.pages_after
         if stop.kind == option_effects.CANNOT:
             heading = f"No choice. Stopped at {at}{on}: {stop.reason.rstrip('.')}."
         elif stop.kind == option_effects.END:
@@ -144,6 +146,18 @@ def _table(pane: ttk.Frame, columns: tuple[str, ...], *, tree: bool = False) -> 
     return table
 
 
+def _column_widths(rows: list[tuple[str, ...]], minimums: tuple[int, ...]) -> list[int]:
+    """Widths that fit each column's widest cell, but at least `minimums`. Only the
+    longest cells by characters are measured: one Tk font measure takes most of a
+    millisecond, and a page can have hundreds of cells."""
+    font = tkfont.nametofont("TkDefaultFont")
+    widths = []
+    for column, minimum in enumerate(minimums):
+        longest = heapq.nlargest(5, {row[column] for row in rows}, key=len)
+        widths.append(max([minimum, *(font.measure(cell) + _CELL_PAD for cell in longest)]))
+    return widths
+
+
 def _clipped_text(table: ttk.Treeview, item: str) -> str:
     """Include the full text of cells that don't fit, even outside the code's scene."""
     font = tkfont.nametofont("TkDefaultFont")
@@ -151,7 +165,7 @@ def _clipped_text(table: ttk.Treeview, item: str) -> str:
     indent = 50 if table.parent(item) else 30  # space for the tree's indent and arrow
     full = [label] if font.measure(label) + indent > table.column("#0", "width") else []
     for column, value in table.set(item).items():
-        if font.measure(value) + 10 > table.column(column, "width"):
+        if font.measure(value) + _CELL_PAD > table.column(column, "width"):
             full.append(f"{column}: {value}")
     return " · ".join(full)
 
@@ -260,22 +274,20 @@ class PageWindow(tk.Toplevel):
 
         saved = {v.name: v.value for v in page.variables if v.source is not None}
         self.values = {v.name: statcli.value_text(saved, v.name) for v in page.variables}
-        font = tkfont.nametofont("TkDefaultFont")
-        widths = [125, 85, 110]
-        for index, var in enumerate(page.variables):
-            cells = (var.name, self.values[var.name], " ".join(map(str, var.lines)))
+        rows = [
+            (var.name, self.values[var.name], " ".join(map(str, var.lines)))
+            for var in page.variables
+        ]
+        for index, cells in enumerate(rows):
             self.variables.insert("", "end", iid=str(index), values=cells)
-            for col, cell in enumerate(cells):
-                widths[col] = max(widths[col], font.measure(cell) + 10)
-        for col, size in enumerate(widths):
+        for col, size in enumerate(_column_widths(rows, (125, 85, 110))):
             self.variables.column(col, width=size, minwidth=size)
         self.variables.xview_moveto(0)
         self.variables.yview_moveto(0)
 
     def _show_options(self, effects: Effects) -> None:
         table = self.options
-        font = tkfont.nametofont("TkDefaultFont")
-        widths = [75, 75, 60, 175]
+        rows: list[tuple[str, ...]] = []
 
         def insert(
             parent: str, label: str, place: Place | None, cells: tuple[str, ...] = ()
@@ -283,8 +295,8 @@ class PageWindow(tk.Toplevel):
             item = table.insert(parent, "end", text=label, values=cells, open=not parent)
             if place:
                 self._places[item] = place
-            for col, cell in enumerate(cells):
-                widths[col] = max(widths[col], font.measure(cell) + 10)
+            if cells:
+                rows.append(cells)
             return item
 
         for option in effects.options:
@@ -298,6 +310,7 @@ class PageWindow(tk.Toplevel):
             insert(parent, effects.then_text(stop), stop.place)
         # Let the option take the remaining space without pushing Shown off screen.
         table.column("#0", width=250, minwidth=250)
+        widths = _column_widths(rows, (75, 75, 60, 175))
         for col, (size, limit) in enumerate(zip(widths, (110, 110, 110, 245), strict=True)):
             table.column(col, width=min(size, limit), stretch=False)
         table.xview_moveto(0)

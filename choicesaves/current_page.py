@@ -35,10 +35,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from itertools import pairwise
 
-from .choicescript import STARTUP, Line, matching_paren, parse_lines, parse_scene_list, unwrap
-from .expression import closing_curly
+from .choicescript import Line, finish_targets, matching_paren, parse_lines, scene_lines, unwrap
+from .expression import closing_bracket, variable_names
 
 # Commands the game runs without showing anything or choosing the next line
 # (*comment lines are not in parse_lines at all).
@@ -50,17 +49,6 @@ _EXPRESSIONS = frozenset(
 _CONDITIONS = frozenset({"if", "elseif", "selectable_if"})
 # jump command -> how many leading words name a label or scene, not a value
 _JUMPS = {"goto": 1, "gosub": 1, "goto_scene": 2, "gosub_scene": 2, "redirect_scene": 2}
-# One expression token, tried in the order of the game's Scene.tokens. Only
-# "word" is a variable; an unclosed string runs to the end of the text.
-_TOKEN_RE = re.compile(
-    r'"(?:[^"\\]|\\.)*(?:"|$)'
-    r"|(?:not|round|timestamp|log|length|auto)\s*\("
-    r"|\d+(?:\.\d+)?\b"
-    r"|(?:and|or|modulo)\b"
-    r"|(?P<word>\w+)"
-    r"|.",
-    re.S | re.A,
-)
 _INTERPOLATION_RE = re.compile(r"([$@])!{0,2}\{")
 # what may sit between an option's conditions and its #text
 _OPTION_PREFIX_RE = re.compile(
@@ -123,9 +111,10 @@ def read_page(scenes: dict[str, str], save: dict) -> Page:
         )
     temps = save.get("temps")
     temps = temps if isinstance(temps, dict) else {}
+    finishes = finish_targets(scenes)
     jumps: list[Jump] = []
     starts = {(scene, index)}
-    while (jump := _jump(parsed, index + 1, scene, scenes)) is not None:
+    while (jump := _jump(parsed, index + 1, scene, finishes)) is not None:
         end, target, label = jump
         jumps.append(Jump(scene, _page_lines(raw, parsed, index + 1, end)))
         raw, parsed, index = _enter(scenes, target, label, f"{scene} line {end}")
@@ -148,8 +137,7 @@ def read_page(scenes: dict[str, str], save: dict) -> Page:
 
 def _scene_lines(text: str, index: int) -> tuple[list[str], list[Line]]:
     """A scene's lines as written, for a page from 0-based line `index`, and parsed."""
-    text = text.removeprefix("﻿")
-    raw = re.split(r"\r?\n", text)  # as the game's Scene.prototype.loadLines splits
+    raw = scene_lines(text)
     if len(raw) > 1 and raw[-1] == "" and index < len(raw) - 1:
         raw.pop()  # the end of the last line, not a line of its own
     return raw, parse_lines(text)
@@ -181,13 +169,13 @@ def _page_lines(raw: list[str], parsed: list[Line], first: int, last: int) -> tu
 
 
 def _jump(
-    parsed: list[Line], first: int, scene: str, scenes: dict[str, str]
+    parsed: list[Line], first: int, scene: str, finishes: dict[str, str]
 ) -> tuple[int, str, str | None] | None:
     """(line number, scene, label or None) of the jump the game runs from line `first`
     before it shows anything, or None when it shows the page in this scene.
 
     Only _QUIET lines at one indent may come before the jump. A *finish goes to the
-    next scene in startup's *scene_list; after the last one the game ends.
+    next scene in startup's *scene_list (`finishes`); after the last one the game ends.
     """
     run = [line for line in parsed if line.number >= first]
     for line in run:
@@ -198,9 +186,8 @@ def _jump(
         if line.command == "goto_scene" and line.args and not re.search(r"[\[{]", line.args):
             target, label = (*line.args.split(None, 2), None)[:2]
             return line.number, target, label
-        if line.command == "finish" and STARTUP in scenes:
-            order = parse_scene_list(parse_lines(scenes[STARTUP]))
-            target = dict(pairwise(order)).get(scene)
+        if line.command == "finish":
+            target = finishes.get(scene)
             return (line.number, target, None) if target is not None else None
         return None
     return None
@@ -217,20 +204,14 @@ def _line_names(line: Line) -> list[str]:
     """Variables a non-blank, non-comment line uses, lowercased, each once."""
     command, args = unwrap(line)
     if command in _CONDITIONS:
-        names = [name for cond in _conditions(args) for name in _names(cond)]
+        names = [name for cond in _conditions(args) for name in variable_names(cond)]
     elif command in _EXPRESSIONS:
-        names = _names(args)
+        names = variable_names(args)
     elif command in _JUMPS:
         names = _jump_names(args, _JUMPS[command])
     else:
         names = []
     return list(dict.fromkeys(names + _interpolated(line.text)))
-
-
-def _names(expr: str) -> list[str]:
-    """Variables an expression reads, lowercased, in order."""
-    words = (m.group("word") for m in _TOKEN_RE.finditer(expr))
-    return [w.lower() for w in words if w and w.lower() not in ("true", "false")]
 
 
 def _conditions(args: str) -> list[str]:
@@ -260,25 +241,25 @@ def _jump_names(args: str, labels: int) -> list[str]:
     for _ in range(labels):
         rest = rest.lstrip()
         if rest.startswith("{"):
-            end = closing_curly(rest, 1)
+            end = closing_bracket(rest, 1)
             if end is None:
-                return names + _names(rest)
-            names += _names(rest[1:end])
+                return names + variable_names(rest)
+            names += variable_names(rest[1:end])
             rest = rest[end + 1 :]
         else:
             rest = rest[_WORD_RE.match(rest).end() :]
-    return names + _names(rest)
+    return names + variable_names(rest)
 
 
 def _interpolated(text: str) -> list[str]:
     """Variables read by ${...} and @{...} in text, including ones nested in @{...} options."""
     names: list[str] = []
     for m in _INTERPOLATION_RE.finditer(text):
-        end = closing_curly(text, m.end())
+        end = closing_bracket(text, m.end())
         if end is None:
             continue
         body = text[m.end() : end]
-        names += _names(body if m.group(1) == "$" else _multireplace_test(body))
+        names += variable_names(body if m.group(1) == "$" else _multireplace_test(body))
     return names
 
 

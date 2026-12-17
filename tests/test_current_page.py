@@ -1,14 +1,13 @@
 import pytest
-from conftest import FIXTURES, SCENES, STATE, tree_snapshot
+from conftest import SCENES, fixture_save, tree_snapshot
 
 from choicesaves.current_page import Jump, Page, PageError, PageLine, Variable, read_page
 from choicesaves.gamefiles import load_scenes
-from choicesaves.savefile import read_data
 
 
 def test_page_of_the_test_save():
     before = tree_snapshot(SCENES)
-    save = read_data((FIXTURES / "testgame/remote" / STATE).read_bytes(), STATE)
+    save = fixture_save()
     page = read_page(load_scenes(SCENES).scenes, save)
     assert tree_snapshot(SCENES) == before
     text = (SCENES / "2-test.txt").read_text().splitlines()
@@ -33,7 +32,7 @@ def test_page_of_the_test_save():
 def test_page_after_a_goto_scene_in_the_test_game():
     """The save's line is 1-intro's *goto_scene, so the game shows 2-test from its start,
     where the save's temps (gold 5 from 1-intro's *temp) no longer apply."""
-    save = read_data((FIXTURES / "testgame/remote" / STATE).read_bytes(), STATE)
+    save = fixture_save()
     save["stats"].update(sceneName="1-intro", gold=10)
     save["temps"]["gold"] = 5
     save["lineNum"] = 32

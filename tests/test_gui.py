@@ -921,6 +921,32 @@ def test_log_follows_new_results_until_scrolled_up(app):
     assert "A new result" in log_text(app)
 
 
+def answer_dialog(app, act, *, find=lambda window: True):
+    """Run act(dialog) on the open dialog that `find` accepts, once it holds the grab and
+    a widget in it has the focus, or after 3 seconds; then close it if it is still open.
+
+    The dialog sets its focus before it is shown, but on X a widget in it has the focus
+    only once the dialog is mapped and, under a window manager, the window manager gives
+    it the focus. Escape goes to the widget with the focus.
+    """
+    deadline = time.monotonic() + 3
+
+    def respond():
+        (dialog,) = [w for w in toplevels(app) if find(w)]
+        focused = str(dialog.tk.call("focus")).startswith(f"{dialog}.")
+        if not (dialog.grab_current() and focused) and time.monotonic() < deadline:
+            app.root.after(10, respond)
+            return
+        try:
+            act(dialog)
+        finally:
+            # Release the modal wait even if a widget or binding is missing.
+            if dialog.winfo_exists():
+                dialog.destroy()
+
+    app.root.after(10, respond)
+
+
 def focus_widget(widget):
     root = widget.winfo_toplevel()
     root.deiconify()
@@ -1373,23 +1399,12 @@ def test_confirmation_dialog_without_backup_focuses_named_button_and_returns_pre
 ):
     focus_widget(app.tree)
     seen = {}
-    deadline = time.monotonic() + 3
 
-    def respond():
-        (dialog,) = toplevels(app)
-        focused = str(dialog.tk.call("focus")).startswith(f"{dialog}.")
-        if not (dialog.grab_current() and focused) and time.monotonic() < deadline:
-            app.root.after(10, respond)
-            return
-        try:
-            seen["focus"] = dialog.focus_get().cget("text")
-            buttons = {w.cget("text"): w for w in descendants(dialog) if isinstance(w, ttk.Button)}
-            buttons[pressed].invoke()
-        finally:
-            if dialog.winfo_exists():
-                dialog.destroy()
+    def respond(dialog):
+        seen["focus"] = dialog.focus_get().cget("text")
+        widgets_by_text(dialog, ttk.Button)[pressed].invoke()
 
-    app.root.after(10, respond)
+    answer_dialog(app, respond)
     dialog = ConfirmationDialog(
         app.root,
         title="Preview",
@@ -1416,38 +1431,24 @@ def test_restore_and_delete_dialogs_show_backup_and_focus_safe_choice(env, app, 
     target = create_backup(env.game, label="Before the duel", root=env.root)
     focus_widget(app.tree)
     seen = {}
-    deadline = time.monotonic() + 3
 
-    def respond():
-        (dialog,) = toplevels(app)
-        # The dialog sets its focus before it is shown, but on X a widget in it has the
-        # focus only once the dialog is mapped and, under a window manager, the window
-        # manager gives it the focus. Escape goes to the widget with the focus.
-        focused = str(dialog.tk.call("focus")).startswith(f"{dialog}.")
-        if not (dialog.grab_current() and focused) and time.monotonic() < deadline:
-            app.root.after(10, respond)
-            return
-        try:
-            widgets = list(descendants(dialog))
-            seen["text"] = " ".join(w.cget("text") for w in widgets if isinstance(w, ttk.Label))
-            seen["focus"] = dialog.focus_lastfor().cget("text")
-            buttons = {w.cget("text"): w for w in widgets if isinstance(w, ttk.Button)}
-            seen["buttons"] = set(buttons)
-            if action == "Restore":
-                (box,) = [w for w in widgets if isinstance(w, ttk.Checkbutton)]
-                seen["checked"] = box.instate(["selected"])
-                box.invoke()
-            if choice in ("Escape", "KP_Enter"):
-                dialog.focus_get().event_generate(f"<{choice}>")
-            else:
-                buttons[choice].invoke()
-            seen["closed"] = not dialog.winfo_exists()
-        finally:
-            # Release the modal wait even if a widget or binding is missing.
-            if dialog.winfo_exists():
-                dialog.destroy()
+    def respond(dialog):
+        widgets = list(descendants(dialog))
+        seen["text"] = " ".join(w.cget("text") for w in widgets if isinstance(w, ttk.Label))
+        seen["focus"] = dialog.focus_lastfor().cget("text")
+        buttons = widgets_by_text(dialog, ttk.Button)
+        seen["buttons"] = set(buttons)
+        if action == "Restore":
+            (box,) = [w for w in widgets if isinstance(w, ttk.Checkbutton)]
+            seen["checked"] = box.instate(["selected"])
+            box.invoke()
+        if choice in ("Escape", "KP_Enter"):
+            dialog.focus_get().event_generate(f"<{choice}>")
+        else:
+            buttons[choice].invoke()
+        seen["closed"] = not dialog.winfo_exists()
 
-    app.root.after(10, respond)
+    answer_dialog(app, respond)
     if action == "Restore":
         result = App.confirm_restore(app, target, "Current save status")
         # The box starts unticked, and the test ticks it before answering.
@@ -2002,32 +2003,20 @@ def answer_spoiler(app, trigger, key, *, skip=False):
     """Answer the real warning and check no page was visible behind it."""
     focus_widget(app.tree)
     seen = {}
-    deadline = time.monotonic() + 3
 
-    def respond():
-        dialog = next(w for w in toplevels(app) if isinstance(w, ConfirmationDialog))
-        focused = str(dialog.tk.call("focus")).startswith(f"{dialog}.")
-        if not (dialog.grab_current() and focused) and time.monotonic() < deadline:
-            app.root.after(10, respond)
-            return
-        try:
-            seen["windows"] = [w.title() for w in toplevels(app)]
-            seen["focus"] = dialog.focus_get().cget("text")
-            seen["warning"] = " ".join(widgets_by_text(dialog, ttk.Label))
-            box = widgets_by_text(dialog, ttk.Checkbutton)[
-                "Don't ask again until Choice Saves closes"
-            ]
-            seen["checked"] = box.instate(["selected"])
-            if skip:
-                box.invoke()
-            dialog.focus_get().event_generate(f"<{key}>")
-            seen["closed"] = not dialog.winfo_exists()
-        finally:
-            if dialog.winfo_exists():
-                dialog.destroy()
+    def respond(dialog):
+        seen["windows"] = [w.title() for w in toplevels(app)]
+        seen["focus"] = dialog.focus_get().cget("text")
+        seen["warning"] = " ".join(widgets_by_text(dialog, ttk.Label))
+        box = widgets_by_text(dialog, ttk.Checkbutton)["Don't ask again until Choice Saves closes"]
+        seen["checked"] = box.instate(["selected"])
+        if skip:
+            box.invoke()
+        dialog.focus_get().event_generate(f"<{key}>")
+        seen["closed"] = not dialog.winfo_exists()
 
     gc.collect()
-    app.root.after(10, respond)
+    answer_dialog(app, respond, find=lambda w: isinstance(w, ConfirmationDialog))
     trigger()
     warning = seen.pop("warning")
     assert "what each option on this save's page changes" in warning

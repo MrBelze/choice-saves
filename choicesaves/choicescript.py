@@ -11,6 +11,7 @@ import re
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import pairwise
 
 STARTUP = "startup"
 STATS_SCENE = "choicescript_stats"
@@ -143,11 +144,16 @@ class Game:
 # --- lines ------------------------------------------------------------------
 
 
+def scene_lines(text: str) -> list[str]:
+    """A scene's lines as the game's Scene.prototype.loadLines splits them, without a
+    byte order mark: item N - 1 is line N."""
+    return re.split(r"\r?\n", text.removeprefix("﻿"))
+
+
 def parse_lines(text: str) -> list[Line]:
     """Non-blank lines of a scene, without *comment lines."""
     lines: list[Line] = []
-    for number, raw in enumerate(text.removeprefix("﻿").split("\n"), 1):
-        raw = raw.rstrip("\r")
+    for number, raw in enumerate(scene_lines(text), 1):
         content = raw.strip()
         if not content:
             continue
@@ -663,6 +669,12 @@ def _declared(lines: dict[str, list[Line]], notes: list[Note]) -> dict[str, Decl
             if line.command == "create":
                 notes.append(Note(scene, line.number, "*create outside startup is ignored"))
     return declared
+
+
+def finish_targets(scenes: dict[str, str]) -> dict[str, str]:
+    """The scene a *finish goes to from each scene in startup's *scene_list: the next
+    one. The last one, and a scene outside the list, have none."""
+    return dict(pairwise(parse_scene_list(parse_lines(scenes.get(STARTUP, "")))))
 
 
 def parse_scene_list(startup: list[Line]) -> tuple[str, ...]:

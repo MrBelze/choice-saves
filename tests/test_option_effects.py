@@ -3,7 +3,7 @@
 import copy
 
 import pytest
-from conftest import FIXTURES, SCENES, STATE
+from conftest import SCENES, fixture_save
 
 from choicesaves import option_effects
 from choicesaves.expression import Unknown
@@ -20,7 +20,6 @@ from choicesaves.option_effects import (
     Stop,
     read_effects,
 )
-from choicesaves.savefile import read_data
 
 INTRO = "1-intro"
 TEST = "2-test"
@@ -54,7 +53,7 @@ def effects_of(text: str, line_num: int = 0, stats=None, temps=None, scenes=None
 def test_effects_of_a_test_game_save():
     """The test save moved to 1-intro's first line: the page sets chapter and the gold
     temp before its choice, and each option leads through 2-test to its *input_number."""
-    save = read_data((FIXTURES / "testgame/remote" / STATE).read_bytes(), STATE)
+    save = fixture_save()
     save["stats"]["sceneName"] = INTRO
     save["lineNum"] = 0
     kept = copy.deepcopy(save)

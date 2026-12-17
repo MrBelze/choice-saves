@@ -14,6 +14,7 @@ from choicesaves.expression import (
     evaluate,
     text,
     tokenize,
+    variable_names,
 )
 
 TEMPS = {
@@ -290,6 +291,20 @@ def test_expression_tokens():
         Token("FAIRMATH", "%+", 18),
         Token("STRING", '"s"', 21),
     ]
+
+
+@pytest.mark.parametrize(
+    ("expr", "names"),
+    [
+        ("not (Brave) and y[2] modulo True", ["brave", "y"]),
+        ('name & "an unclosed string with x', ["name"]),
+        ("a ; b", ["a", "b"]),  # no token starts with ;
+        ("\u201cx\u201d = y", ["x", "y"]),  # tokenize stops at a curly quote
+        ("round\u00a0(x)", ["x"]),  # JavaScript white space before the parenthesis
+    ],
+)
+def test_variable_names_reads_on_where_tokenize_stops(expr, names):
+    assert variable_names(expr) == names
 
 
 def test_expression_needs_a_title_for_choice_title():
