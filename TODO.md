@@ -595,15 +595,15 @@ House style:
 * milestone: M31
 * recommended_model: ChatGPT with the user
 * depends_on: [T87]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-17
 * blocked_reason: none
-* updated_on: 2026-12-16
+* updated_on: 2026-12-17
 * goal: Choice Saves has no icon image to give its windows.
 * deliverable: Square PNG icons with a transparent background at 256, 64 and 32 pixels in choicesaves/icons/, all scaled from one image the user makes in ChatGPT.
 * done_when: The user approves the icon as it looks at 32 × 32 pixels.
 * verify: `file choicesaves/icons/*.png` reports each file as square and RGBA.
-* notes: Small sizes need a simple shape with few details. Pillow is installed here and can scale the image down.
+* notes: The user approved the teal book with a gold bookmark at 32 × 32 pixels on 2026-12-17.
 
 ### T109 — Show the icon on every window
 * milestone: M31
