@@ -30,7 +30,7 @@ House style:
 * workflow_version: 2
 * plan_version: v3
 * plan_status: active
-* project_status: in_progress
+* project_status: done
 * planning_mode: single_session_plan
 * optimized_for: llm_ingestion
 * ordering_strategy: redesign_then_all_game_auto_backups_then_page_view_then_icon_then_release
@@ -637,15 +637,15 @@ House style:
 * milestone: M28
 * recommended_model: Claude Code / Opus with the user
 * depends_on: [T110]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-17
 * blocked_reason: none
-* updated_on: 2026-12-16
+* updated_on: 2026-12-17
 * goal: The v1.3 changes are only on `main`, so the GitHub release still offers an older version.
 * deliverable: An annotated `v1.3` tag on `main`, pushed to GitHub, and a GitHub release for it that lists the changes since the last release.
 * done_when: `gh release view v1.3` shows the release with its list of changes.
 * verify: `git ls-remote origin refs/tags/v1.3` prints the same hash as `git rev-parse v1.3`.
-* notes: Publish only on the owner's yes, as for v1.1. v1.2 has no release, so the list covers v1.2's changes too unless v1.2 is released first.
+* notes: Published on the owner's yes at https://github.com/MrBelze/choice-saves/releases/tag/v1.3; the tag is on `23bda64`. v1.2 had no release, so the list covers v1.2's changes too.
 
 ## DEFERRED_ITEMS
 ### D03 — Gosub and goto inside a guarded block
