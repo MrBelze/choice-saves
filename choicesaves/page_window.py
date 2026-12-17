@@ -16,7 +16,7 @@ from .backups import Backup, BackupError, verify_backup
 from .config import GameConfig
 from .current_page import Page
 from .expression import Unknown
-from .gui_common import WINDOW_CLASS, scroll_canvas, wheel_scrolls
+from .gui_common import AppWindow, scroll_canvas, wheel_scrolls
 from .option_effects import MISSING, Change, Effects, Place, where
 from .text_viewer import TextViewer
 
@@ -170,9 +170,9 @@ def _clipped_text(table: ttk.Treeview, item: str) -> str:
     return " · ".join(full)
 
 
-class PageWindow(tk.Toplevel):
+class PageWindow(AppWindow):
     def __init__(self, app: App, backup: Backup, *, following: bool):
-        super().__init__(app.root, class_=WINDOW_CLASS)
+        super().__init__(app.root)
         self.game = app.game
         self.following = following
         self._backup: Backup | None = None

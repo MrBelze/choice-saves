@@ -10,6 +10,19 @@ from .backups import AUTO_KEEP, Backup
 
 WINDOW_CLASS = "Choicesaves"
 
+
+class AppWindow(tk.Toplevel):
+    """A window in the app's class, which the desktop launcher in README.md matches.
+
+    Tk gives a plain Toplevel the class Toplevel. Dialogs built on simpledialog and
+    message boxes cannot take a class, but GNOME groups those transient dialogs with
+    their parent window.
+    """
+
+    def __init__(self, master: tk.Misc):
+        super().__init__(master, class_=WINDOW_CLASS)
+
+
 _SMALL = (
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
     "fifteen sixteen seventeen eighteen nineteen"

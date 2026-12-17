@@ -282,10 +282,10 @@ class App:
         panel = ttk.Frame(parent)
         panel.grid(row=0, column=0, sticky="ns")
         panel.rowconfigure(1, weight=1)
-        heading = ttk.Label(panel, text="Games", style="Heading.TLabel")
-        if self.sidebar_icon:
-            heading.configure(image=self.sidebar_icon, compound="left")
-        heading.grid(row=0, column=0, sticky="w", padx=8, pady=4)
+        # Without an image, the label shows only its text.
+        ttk.Label(
+            panel, text="Games", style="Heading.TLabel", image=self.sidebar_icon, compound="left"
+        ).grid(row=0, column=0, sticky="w", padx=8, pady=4)
         # Extra game configs or larger system fonts can exceed the available height.
         canvas = self.sidebar_canvas = scroll_canvas(panel, width=190)
         canvas.grid(row=1, column=0, sticky="ns")
@@ -855,17 +855,16 @@ class App:
 
 
 def _set_window_icons(root: tk.Tk) -> tk.PhotoImage | None:
-    """Set the window defaults and return the small icon for the sidebar."""
-    icons = []
+    """Set the default icon of every window and return the small icon for the sidebar."""
+    icons = {}
     for size in (256, 64, 32):
         try:
-            icons.append(tk.PhotoImage(master=root, file=ICON_DIR / f"choice-saves-{size}.png"))
+            icons[size] = tk.PhotoImage(master=root, file=ICON_DIR / f"choice-saves-{size}.png")
         except tk.TclError:
-            # A missing or unreadable size should not prevent startup.
-            continue
+            pass  # A missing or unreadable size should not prevent startup.
     if icons:
-        root.iconphoto(True, *icons)
-    return next((icon for icon in icons if icon.width() == 32), None)
+        root.iconphoto(True, *icons.values())
+    return icons.get(32)
 
 
 def main(argv: list[str] | None = None) -> int:

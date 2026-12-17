@@ -147,9 +147,10 @@ def toplevels(app):
     return [w for w in app.root.winfo_children() if isinstance(w, tk.Toplevel)]
 
 
-@pytest.mark.parametrize("missing", [False, True], ids=["default-icons", "missing-icons"])
-def test_main_starts_with_or_without_window_icons(env, tmp_path, monkeypatch, missing):
-    calls = []
+@pytest.mark.parametrize("sizes", [[256, 64, 32], []], ids=["default-icons", "missing-icons"])
+def test_main_starts_with_or_without_window_icons(env, tmp_path, monkeypatch, sizes):
+    icon_calls = []
+    roots = []
 
     class TestRoot(tk.Tk):
         def __init__(self, **kwargs):
@@ -161,31 +162,31 @@ def test_main_starts_with_or_without_window_icons(env, tmp_path, monkeypatch, mi
 
         def iconphoto(self, default, *images):
             super().iconphoto(default, *images)
-            calls.append((default, sorted((image.width(), image.height()) for image in images)))
+            icon_calls.append((default, [image.width() for image in images]))
 
         def mainloop(self):
-            calls.append(self.winfo_class())
-            (heading,) = (
-                w
-                for w in descendants(self)
-                if isinstance(w, ttk.Label) and w.cget("text") == "Games"
-            )
-            image = heading.cget("image")
-            if missing:
-                assert not image
-            else:
-                assert str(heading.cget("compound")) == "left"
-                assert self.tk.call("image", "width", image[0]) == 32
-            for callback in self.tk.call("after", "info"):
-                self.after_cancel(callback)
-            self.destroy()
+            roots.append(self)
 
     monkeypatch.setattr(tk, "Tk", TestRoot)
-    if missing:
+    if not sizes:
         monkeypatch.setattr(gui, "ICON_DIR", tmp_path)
     assert gui.main(["--games-dir", str(tmp_path / "games")]) == 0
-    expected = [] if missing else [(True, [(32, 32), (64, 64), (256, 256)])]
-    assert calls == [*expected, "Choicesaves"]
+    (root,) = roots
+    try:
+        assert icon_calls == ([(True, sizes)] if sizes else [])
+        assert root.winfo_class() == "Choicesaves"
+        (heading,) = (
+            w for w in descendants(root) if isinstance(w, ttk.Label) and w.cget("text") == "Games"
+        )
+        image = heading.cget("image")
+        if sizes:
+            assert root.tk.call("image", "width", image[0]) == 32
+        else:
+            assert not image
+    finally:
+        for callback in root.tk.call("after", "info"):
+            root.after_cancel(callback)
+        root.destroy()
 
 
 @pytest.mark.parametrize(
