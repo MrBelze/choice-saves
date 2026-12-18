@@ -99,15 +99,15 @@ House style:
 * milestone: M32
 * recommended_model: Claude Code / Opus
 * depends_on: [T117, T118]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-18
 * blocked_reason: none
 * updated_on: 2026-12-18
 * goal: M32's changes have not been checked for duplicated code, bugs or security problems before they reach `main`.
 * deliverable: Fixes on the M32 branch for what `/simplify`, `/code-review` and `/security-review` find, and an evidence file that lists every finding.
 * done_when: Every finding is fixed on the M32 branch or recorded as a deferred item.
 * verify: `docs/evidence/T119-review-m32.md` gives each finding with its fix commit or its D## ID.
-* notes: Steps are in structured-project-workflow-reference.md (Milestone review).
+* notes: The fixes are dedfcc0 and 7a2f7d3; see docs/evidence/T119-review-m32.md.
 
 ### T120 — Sabres of Infinity config
 * milestone: M33
