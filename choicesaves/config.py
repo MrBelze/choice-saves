@@ -320,7 +320,10 @@ def load_games(games_dir: Path = GAMES_DIR) -> list[GameConfig]:
         raise ConfigError(f"{games_dir}: no game config files found")
     games = [load_game(p) for p in paths]
     for a, b in itertools.combinations(games, 2):
-        if a.save_dir == b.save_dir and (a.owns(b.file_prefix) or b.owns(a.file_prefix)):
+        if not (a.owns(b.file_prefix) or b.owns(a.file_prefix)):
+            continue
+        # Steam links ~/.steam/steam to ~/.local/share/Steam, so compare the real folders.
+        if os.path.realpath(a.save_dir) == os.path.realpath(b.save_dir):
             raise ConfigError(
                 f"{games_dir}: '{a.id}' and '{b.id}' share a save folder, so neither "
                 "'file_prefix' may start with the other"

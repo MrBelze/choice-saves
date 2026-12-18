@@ -84,6 +84,16 @@ def test_games_sharing_a_folder_need_separate_prefixes(tmp_path, prefix):
     assert len(load_games(tmp_path)) == 2
 
 
+def test_games_sharing_a_linked_folder_need_separate_prefixes(tmp_path, fake_home):
+    """Steam links ~/.steam/steam to ~/.local/share/Steam."""
+    (fake_home / "saves/remote").mkdir(parents=True)
+    (fake_home / "link").symlink_to(fake_home / "saves")
+    write(tmp_path, valid(), name="a.json")
+    write(tmp_path, {**valid(), "save_dir": "~/link/remote"}, name="b.json")
+    with pytest.raises(ConfigError, match="share a save folder"):
+        load_games(tmp_path)
+
+
 def steam_save(fake_home, app_id):
     return fake_home / f".local/share/Steam/userdata/{ACCOUNT}/{app_id}/remote"
 
