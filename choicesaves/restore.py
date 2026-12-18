@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .backups import Backup, BackupError, Files, create_backup, read_save_dir, verify_backup
 from .config import GameConfig
-from .fsutil import FsError, atomic_write, fsync_dir, read_flat_dir
+from .fsutil import atomic_write, fsync_dir
 from .gamecheck import PROC, GameCheckError, is_running
 
 
@@ -58,11 +58,9 @@ def restore(
     """Restore `backup`. With pre_restore, back up the current saves first."""
     check_not_running(game, proc_root)
     try:
-        stored = verify_backup(backup, game)
+        files = verify_backup(backup, game)
     except BackupError as e:
         raise RestoreError(str(e)) from e
-    # Backups made before v1.4 copied the whole folder, so they can hold other files.
-    files = {name: file for name, file in stored.items() if name.startswith(game.file_prefix)}
     if not files:
         # Going on would delete the game's saves and put nothing in their place.
         raise RestoreError(f"backup {backup.id} has no {game.name} save files")
@@ -95,9 +93,9 @@ def restore(
 
     check_not_running(game, proc_root)
     try:
-        current = read_flat_dir(game.save_dir, game.file_prefix)
-    except FsError as e:
-        raise RestoreError(f"cannot read the save folder, nothing restored: {e}") from e
+        current = read_save_dir(game)
+    except BackupError as e:
+        raise RestoreError(f"nothing restored: {e}") from e
     written: list[str] = []
     removed: list[str] = []
     unchanged: list[str] = []
@@ -115,11 +113,11 @@ def restore(
             removed.append(name)
         fsync_dir(game.save_dir)
 
-        after = read_flat_dir(game.save_dir, game.file_prefix)
+        after = read_save_dir(game)
         if after != files:
             wrong = sorted(n for n in after.keys() | files.keys() if after.get(n) != files.get(n))
             raise RestoreError(f"after writing, these files do not match the backup: {wrong}")
-    except (RestoreError, FsError, OSError) as e:
+    except (RestoreError, BackupError, OSError) as e:
         raise RestoreError(f"Restore failed: {e}. {keep}") from e
 
     return RestoreResult(pre_restore=pre, written=written, removed=removed, unchanged=unchanged)

@@ -220,8 +220,10 @@ def _read_metadata(path: Path) -> tuple[Backup, dict]:
 
 
 def verify_backup(backup: Backup, game: GameConfig | None = None) -> Files:
-    """Read the backup's files and check them against its metadata, and, given `game`,
-    that the backup is one of that game's. Returns the files."""
+    """Read the backup's files and check them against its metadata. Returns the files.
+
+    Given `game`, also check that the backup is one of that game's, and return only the
+    game's own files: before v1.4, a backup copied the whole save folder."""
     if game is not None and backup.game != game.id:
         raise BackupError(f"backup {backup.id} belongs to '{backup.game}', not '{game.id}'")
     try:
@@ -241,6 +243,8 @@ def verify_backup(backup: Backup, game: GameConfig | None = None) -> Files:
             problems.append(f"{name} mode {mode:o} differs from recorded {info.mode:o}")
     if problems:
         raise BackupError(f"backup {backup.id} is damaged: " + "; ".join(problems))
+    if game is not None:
+        files = {name: file for name, file in files.items() if game.owns(name)}
     return files
 
 

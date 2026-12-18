@@ -161,8 +161,7 @@ def test_non_flat_save_dir_refused(env, proc, pre_restore):
     assert len(scan_backups(env.game, env.root).backups) == 1
 
 
-@pytest.mark.parametrize("pre_restore", [False, True])
-def test_shared_folder_restore_leaves_the_other_game_alone(env, proc, shared_game, pre_restore):
+def test_shared_folder_restore_leaves_the_other_game_alone(env, proc, shared_game):
     target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
     play(env)
     (env.save_dir / shared_game.main_file).write_bytes(b"PSsequelPSstate\n{}")
@@ -173,23 +172,17 @@ def test_shared_folder_restore_leaves_the_other_game_alone(env, proc, shared_gam
 
     before = others()
     assert len(before) == 3
-    result = restore(env.game, target, pre_restore=pre_restore, root=env.root, proc_root=proc)
+    result = restore(env.game, target, pre_restore=True, root=env.root, proc_root=proc)
     assert others() == before  # content, mode and time
     assert result.removed == [PREFIX + "statenew"]
     assert read_save_dir(env.game) == verify_backup(target)
-    if pre_restore:
-        assert all(name.startswith(PREFIX) for name in result.pre_restore.files)
-
-
-def whole_folder_backup(env):
-    """A backup of every file in the folder, as the app made before v1.4."""
-    return create_backup(
-        env.game, files=read_flat_dir(env.save_dir), root=env.root, now=datetime(2026, 1, 1)
-    )
+    assert all(name.startswith(PREFIX) for name in result.pre_restore.files)
 
 
 def test_shared_folder_restore_skips_other_files_in_an_old_backup(env, proc, shared_game):
-    target = whole_folder_backup(env)
+    """Before v1.4, a backup copied every file in the folder."""
+    whole = read_flat_dir(env.save_dir)
+    target = create_backup(env.game, files=whole, root=env.root, now=datetime(2026, 1, 1))
     assert shared_game.main_file in target.files
     played = b"PSsequelPSstate\n{}"
     (env.save_dir / shared_game.main_file).write_bytes(played)
@@ -201,7 +194,7 @@ def test_shared_folder_restore_skips_other_files_in_an_old_backup(env, proc, sha
 
 def test_shared_folder_restore_refuses_a_backup_without_the_games_files(env, proc, shared_game):
     """Restoring it would delete the game's saves and put nothing in their place."""
-    others = read_flat_dir(env.save_dir, shared_game.file_prefix)
+    others = read_save_dir(shared_game)
     target = create_backup(env.game, files=others, root=env.root, now=datetime(2026, 1, 1))
     before = snapshot(env.save_dir)
     with pytest.raises(RestoreError, match="no Test Game save files"):

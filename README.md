@@ -296,8 +296,8 @@ Each game is one JSON file in `games/`. The file name without `.json` is the gam
 | Field | Required | Meaning |
 |---|---|---|
 | `name` | yes | Name shown in the window. |
-| `save_dir` | yes | Save folder. Absolute or starting with `~`, and can name a variable (see below). The game's files in it must be plain files. Other games' files in it are ignored. |
-| `file_prefix` | yes | Start of every save file name, e.g. `storePSbloodmoneyPS`. The app ignores files that don't start with it, so it must fit all the game's files and no other game's. A save's file name is `file_prefix` + slot, e.g. `storePSbloodmoneyPSstate`. |
+| `save_dir` | yes | Save folder. Absolute or starting with `~`, and can name a variable (see below). The game's files in it must be plain files. |
+| `file_prefix` | yes | Start of every save file name, e.g. `storePSbloodmoneyPS`. The app ignores files that don't start with it, so it must fit all the game's files and no other game's. Two games with the same `save_dir` can't have prefixes where one starts with the other. A save's file name is `file_prefix` + slot, e.g. `storePSbloodmoneyPSstate`. |
 | `executable` | yes | The game's executable, used to tell whether the game is running. Restore is blocked if this file is missing. |
 | `main_save` | yes | The slot the game loads on start (`state` for ChoiceScript). The editor shows its values, and the backup list reads the chapter from it. |
 | `edit_saves` | yes | Slots the editor writes changed stats to. Must include `main_save`. Other files, such as the restart point and chapter checkpoints, are copied unchanged. |

@@ -59,9 +59,29 @@ def test_bundled_configs_load_sorted_by_id(account):
 
 
 def test_games_sorted_by_file_name_not_display_name(tmp_path):
-    write(tmp_path, {**valid(), "name": "Zebra"}, name="a.json")
-    write(tmp_path, {**valid(), "name": "Aardvark"}, name="b.json")
+    write(tmp_path, {**valid(), "name": "Zebra", "file_prefix": "aPS"}, name="a.json")
+    write(tmp_path, {**valid(), "name": "Aardvark", "file_prefix": "bPS"}, name="b.json")
     assert [g.id for g in load_games(tmp_path)] == ["a", "b"]
+
+
+def test_games_may_share_a_save_folder(tmp_path):
+    for name in ("sabres", "guns"):
+        write(tmp_path, {**valid(), "file_prefix": f"storePS{name}PS"}, name=f"{name}.json")
+    guns, sabres = load_games(tmp_path)
+    assert guns.save_dir == sabres.save_dir
+    assert guns.owns("storePSgunsPSstate") and not guns.owns("storePSsabresPSstate")
+
+
+@pytest.mark.parametrize("prefix", ["storePStestPS", "storePS", "storePStestPSmore"])
+def test_games_sharing_a_folder_need_separate_prefixes(tmp_path, prefix):
+    """Otherwise a restore of one would delete the other's saves."""
+    write(tmp_path, valid(), name="a.json")
+    other = {**valid(), "file_prefix": prefix}
+    write(tmp_path, other, name="b.json")
+    with pytest.raises(ConfigError, match="'a' and 'b' share a save folder"):
+        load_games(tmp_path)
+    write(tmp_path, {**other, "save_dir": "~/elsewhere/remote"}, name="b.json")
+    assert len(load_games(tmp_path)) == 2
 
 
 def steam_save(fake_home, app_id):
@@ -483,7 +503,11 @@ def test_no_configs(tmp_path):
 
 def test_installed_games_keeps_only_games_with_an_executable(tmp_path, fake_home):
     for game_id in ("a", "b", "c"):
-        data = {**valid(), "executable": f"~/games/{game_id}/Game"}
+        data = {
+            **valid(),
+            "file_prefix": f"{game_id}PS",
+            "executable": f"~/games/{game_id}/Game",
+        }
         write(tmp_path, data, name=f"{game_id}.json")
     for game_id in ("a", "c"):
         exe = fake_home / f"games/{game_id}/Game"

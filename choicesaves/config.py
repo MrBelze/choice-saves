@@ -11,6 +11,7 @@ sets STEAM_ACCOUNT_ID, it is the only account folder in Steam's userdata folder.
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -67,6 +68,10 @@ class GameConfig:
     def file_name(self, suffix: str) -> str:
         """Save file name for a slot suffix, e.g. 'state' -> 'storePS...PSstate'."""
         return self.file_prefix + suffix
+
+    def owns(self, name: str) -> bool:
+        """Whether a file in the save folder is this game's; another game can share the folder."""
+        return name.startswith(self.file_prefix)
 
     @property
     def main_file(self) -> str:
@@ -308,11 +313,19 @@ def config_path(game_id: str, games_dir: Path = GAMES_DIR) -> Path:
 
 
 def load_games(games_dir: Path = GAMES_DIR) -> list[GameConfig]:
-    """Load every games/*.json, sorted by file name (game id). Any bad file raises."""
+    """Load every games/*.json, sorted by file name (game id). Any bad file raises, and so
+    do two games that would take each other's files in a save folder they share."""
     paths = sorted(Path(games_dir).glob("*.json"))
     if not paths:
         raise ConfigError(f"{games_dir}: no game config files found")
-    return [load_game(p) for p in paths]
+    games = [load_game(p) for p in paths]
+    for a, b in itertools.combinations(games, 2):
+        if a.save_dir == b.save_dir and (a.owns(b.file_prefix) or b.owns(a.file_prefix)):
+            raise ConfigError(
+                f"{games_dir}: '{a.id}' and '{b.id}' share a save folder, so neither "
+                "'file_prefix' may start with the other"
+            )
+    return games
 
 
 def installed_games(games: list[GameConfig]) -> list[GameConfig]:
