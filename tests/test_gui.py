@@ -1111,6 +1111,17 @@ def test_key_game_numbers_select_only_available_games(make_app, two_games, last_
     assert last_game_file.read_text() == two_games[0].id + "\n"
 
 
+def test_key_game_numbers_reach_the_first_nine_games(env, make_app):
+    games = [replace(env.game, id=f"game{n}", name=f"Game {n}") for n in range(1, 11)]
+    app = make_app(games)
+    focus_widget(app.tree)
+    for n in (6, 9):
+        app.root.focus_get().event_generate(f"<Control-Key-{n}>")
+        assert app.game == games[n - 1]
+    app.root.focus_get().event_generate("<Control-Key-0>")
+    assert app.game == games[8]
+
+
 def row_point(tree, iid):
     x, y, _, _ = tree.bbox(iid)
     return x + 5, y + 5

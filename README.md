@@ -90,7 +90,7 @@ Right-click a backup to select it and see its actions and shortcuts. Double-clic
 
 | Where | Shortcut | Action |
 |---|---|---|
-| Main window | Ctrl+1 to Ctrl+5 | Select a game in sidebar order |
+| Main window | Ctrl+1 to Ctrl+9 | Select one of the first nine games in sidebar order |
 | Main window | Ctrl+B | Back up now and focus Label |
 | Main window | Ctrl+L | Select the Live backup |
 | Main window | Ctrl+R | Open Restore for the selected backup |

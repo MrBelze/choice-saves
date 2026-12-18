@@ -51,7 +51,7 @@ def bind_shortcuts(app: App) -> None:
             for event in ("<Return>", "<KP_Enter>"):
                 app.tree.bind(event, shortcut(action.invoke))
             app.tree.bind("<Double-Button-1>", partial(app.row_menu.double_click, action))
-    for number, button in enumerate(app.game_buttons[:5], 1):
+    for number, button in enumerate(app.game_buttons[:9], 1):
         actions[f"<Control-Key-{number}>"] = button.invoke
     for key, command in actions.items():
         # Entry and Text have class bindings such as Ctrl+K (delete to end).

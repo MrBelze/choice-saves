@@ -85,8 +85,8 @@ House style:
 * milestone: M32
 * recommended_model: Claude Code / Opus
 * depends_on: [T117]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-18
 * blocked_reason: none
 * updated_on: 2026-12-18
 * goal: Ctrl+1 to Ctrl+5 reach only the first five games, and the sidebar will list twelve.
