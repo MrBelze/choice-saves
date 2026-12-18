@@ -813,7 +813,10 @@ class App:
                 f" Your previous saves are in the Pre-restore backup {r.pre_restore.describe()}."
             )
         elif take_pre:
-            message += " The save folder was empty, so no pre-restore backup was taken."
+            message += (
+                f" The save folder had no {self.game.name} saves, "
+                "so no pre-restore backup was taken."
+            )
         self.log.write(self.game, message)
 
     def on_open_save(self) -> None:

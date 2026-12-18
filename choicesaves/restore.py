@@ -1,7 +1,9 @@
-"""Restore: make the real save folder match a backup exactly.
+"""Restore: make a game's files in the real save folder match a backup exactly.
 
 This is the only code that writes to a game's save folder. It writes only
 inside that folder, so Steam's remotecache.vdf next to it is never touched.
+Another game can share the folder, so it writes and removes only files whose
+names start with the game's file_prefix.
 """
 
 from __future__ import annotations
@@ -56,9 +58,14 @@ def restore(
     """Restore `backup`. With pre_restore, back up the current saves first."""
     check_not_running(game, proc_root)
     try:
-        files = verify_backup(backup, game)
+        stored = verify_backup(backup, game)
     except BackupError as e:
         raise RestoreError(str(e)) from e
+    # Backups made before v1.4 copied the whole folder, so they can hold other files.
+    files = {name: file for name, file in stored.items() if name.startswith(game.file_prefix)}
+    if not files:
+        # Going on would delete the game's saves and put nothing in their place.
+        raise RestoreError(f"backup {backup.id} has no {game.name} save files")
     if not game.save_dir.is_dir():
         raise RestoreError(f"save folder not found: {game.save_dir}")
 
@@ -68,7 +75,7 @@ def restore(
     if pre_restore:
         try:
             pre_files = read_save_dir(game)
-            if pre_files:  # an empty folder has nothing to keep
+            if pre_files:  # without saves there is nothing to keep
                 pre = create_backup(
                     game,
                     kind="pre-restore",
@@ -84,11 +91,11 @@ def restore(
         if pre is not None:
             keep = f"Your saves from before the restore are in backup {pre.id} ({pre.describe()})."
         else:
-            keep = "The save folder was empty, so no pre-restore backup was taken."
+            keep = f"The save folder had no {game.name} saves, so no pre-restore backup was taken."
 
     check_not_running(game, proc_root)
     try:
-        current = read_flat_dir(game.save_dir)
+        current = read_flat_dir(game.save_dir, game.file_prefix)
     except FsError as e:
         raise RestoreError(f"cannot read the save folder, nothing restored: {e}") from e
     written: list[str] = []
@@ -108,7 +115,7 @@ def restore(
             removed.append(name)
         fsync_dir(game.save_dir)
 
-        after = read_flat_dir(game.save_dir)
+        after = read_flat_dir(game.save_dir, game.file_prefix)
         if after != files:
             wrong = sorted(n for n in after.keys() | files.keys() if after.get(n) != files.get(n))
             raise RestoreError(f"after writing, these files do not match the backup: {wrong}")

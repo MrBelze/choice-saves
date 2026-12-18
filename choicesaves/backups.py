@@ -2,7 +2,7 @@
 
 Layout: <backup root>/<game id>/<YYYY-MM-DD_HHMMSS>[_N]/
     backup.json   metadata and the size, SHA-256 and mode of every file
-    remote/       exact copy of the save folder's files
+    remote/       exact copy of the game's files in the save folder
 
 A backup is built in a hidden '.partial-*' folder and renamed into place only
 when complete, then read back and verified.
@@ -89,8 +89,9 @@ def chapter_of(game: GameConfig, files: Files) -> str | None:
 
 
 def read_save_dir(game: GameConfig) -> Files:
+    """The game's own files in its save folder, which another game may share."""
     try:
-        return read_flat_dir(game.save_dir)
+        return read_flat_dir(game.save_dir, game.file_prefix)
     except FsError as e:
         raise BackupError(f"cannot read the save folder: {e}") from e
 

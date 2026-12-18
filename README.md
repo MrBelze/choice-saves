@@ -6,12 +6,12 @@ Choice Saves is an unofficial tool. It has no connection to Choice of Games, whi
 
 What it does:
 
-- **Back up now** immediately copies the whole save folder into a new timestamped backup. It selects the backup and puts the cursor in **Label** so you can name it.
+- **Back up now** immediately copies all the game's save files into a new timestamped backup. It selects the backup and puts the cursor in **Label** so you can name it.
 - **Auto backups** are taken for every installed game while the game is running and the window is open, whichever game the window shows. Each time the save folder changes and then stays the same for one check (two seconds), the app backs it up with the kind **Auto**. When it sees the game quit, it backs up the folder at once, because the game can no longer write. It skips both when a backup already holds the same files, and it does not back up the same files again after you delete their auto backup. It keeps the newest 10 auto backups per game and deletes the oldest when it makes an eleventh. Manual, pre-restore and edited backups are never deleted by the app.
 - **Keep** turns the selected auto backup into a manual backup so it stays outside the 10-backup limit. You can use it while the game is running.
-- **Live** appears on every row whose recorded file names and SHA-256 hashes match the current save folder. These rows are bold. The list checks again every two seconds.
+- **Live** appears on every row whose recorded file names and SHA-256 hashes match the game's current save files. These rows are bold. The list checks again every two seconds.
 - **Label** shows the selected backup’s full label. Press Enter or leave the field to save a change. Clear the field to remove the label, or press Escape to undo an unsaved edit.
-- **Restore** makes the save folder match a backup exactly. The confirmation dialog lets you back up your current saves first.
+- **Restore** makes the game's save files match a backup exactly, and removes any that the backup doesn't have. The confirmation dialog lets you back up your current saves first.
 - **Edit stats** changes configured stats in a backup and saves the result as a new backup. The original is left as it was. You then restore the edited backup yourself.
 - **[Current page…](#current-page)** shows what each option changes, the scene code and the selected backup's saved values. Open it on a **Live** row to follow the game.
 - **Delete…** names the backup and asks you to confirm. **Cancel** has focus because deletion cannot be undone.
@@ -22,6 +22,7 @@ Safety rules the code follows:
 
 - Restore is the only action that writes to the real save folder. Backup and auto backup only read it, and edit and delete only touch backups. The app deletes a backup without asking only to keep the newest 10 auto backups. Open save file only starts your editor; any hand edits are saved by that editor, not by the app.
 - Every write goes to a temp file first, then replaces the target. The result is read back and checked against the expected bytes or hashes.
+- Only files whose names start with the game's `file_prefix` are backed up, restored or removed. Two games can share a save folder, and restoring one leaves the other's saves alone.
 - Steam's `remotecache.vdf` next to the save folder is never written.
 - The running check matches the game's executable file (device and inode via `/proc/<pid>/exe`), not command-line text.
 - The stats report only reads game files, saves and configs. It never writes a file; a draft is printed for you to copy.
@@ -127,8 +128,8 @@ Errors appear in red. A repeated background error appears once per game, followe
    - in a verified Manual, Edited or Pre-restore backup,
    - only in an Auto backup, with when that backup will expire,
    - in no usable backup,
-   - nowhere, because the save folder is empty or cannot be read.
-4. Click **Restore** to proceed or press Escape to cancel. With the box ticked, the app makes a Pre-restore backup before replacing the saves. An empty folder needs no backup. If the backup fails, the restore stops.
+   - nowhere, because the save folder has no saves of this game or cannot be read.
+4. Click **Restore** to proceed or press Escape to cancel. With the box ticked, the app makes a Pre-restore backup before replacing the saves. With no saves to keep, it makes none. If the backup fails, the restore stops.
 5. Launch the game. It loads the restored save.
 
 If anything fails after a pre-restore backup was taken, the error names that backup. It holds your saves from before the restore.
@@ -295,8 +296,8 @@ Each game is one JSON file in `games/`. The file name without `.json` is the gam
 | Field | Required | Meaning |
 |---|---|---|
 | `name` | yes | Name shown in the window. |
-| `save_dir` | yes | Save folder. Absolute or starting with `~`, and can name a variable (see below). Must contain only plain files. |
-| `file_prefix` | yes | Start of every save file name, e.g. `storePSbloodmoneyPS`. A save's file name is `file_prefix` + slot, e.g. `storePSbloodmoneyPSstate`. |
+| `save_dir` | yes | Save folder. Absolute or starting with `~`, and can name a variable (see below). The game's files in it must be plain files. Other games' files in it are ignored. |
+| `file_prefix` | yes | Start of every save file name, e.g. `storePSbloodmoneyPS`. The app ignores files that don't start with it, so it must fit all the game's files and no other game's. A save's file name is `file_prefix` + slot, e.g. `storePSbloodmoneyPSstate`. |
 | `executable` | yes | The game's executable, used to tell whether the game is running. Restore is blocked if this file is missing. |
 | `main_save` | yes | The slot the game loads on start (`state` for ChoiceScript). The editor shows its values, and the backup list reads the chapter from it. |
 | `edit_saves` | yes | Slots the editor writes changed stats to. Must include `main_save`. Other files, such as the restart point and chapter checkpoints, are copied unchanged. |

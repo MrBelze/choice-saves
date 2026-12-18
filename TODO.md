@@ -71,15 +71,15 @@ House style:
 * milestone: M32
 * recommended_model: Claude Code / Opus
 * depends_on: [none]
-* status: pending
-* completed_on: none
+* status: done
+* completed_on: 2026-12-18
 * blocked_reason: none
 * updated_on: 2026-12-18
 * goal: Steam keeps Guns of Infinity's saves in Sabres of Infinity's folder, and the app copies and restores whole folders, so restoring one game would overwrite or delete the other's saves.
 * deliverable: Backups, auto backups, Live marks and restores that use only the files whose names start with the game's `file_prefix`, and README text that says so.
 * done_when: In a test with two games in one save folder, backing up, auto backing up and restoring one game leaves every file of the other byte-identical.
 * verify: `python3 -m pytest -q tests/test_backups.py tests/test_restore.py -k shared`
-* notes: All 161 backups on this PC hold only files with their game's prefix, so they restore as before.
+* notes: All 161 backups on this PC hold only files with their game's prefix, so they restore as before. A restore refuses a backup that holds none of the game's own files, because it would only delete saves.
 
 ### T118 — Shortcuts for nine games
 * milestone: M32

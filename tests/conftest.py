@@ -4,7 +4,7 @@ import shutil
 import struct
 import zipfile
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
@@ -96,6 +96,17 @@ def env(tmp_path, fake_home) -> Env:
         root=fake_home / ".local/share/choice-saves",
         exe=exe,
     )
+
+
+@pytest.fixture
+def shared_game(env) -> GameConfig:
+    """A second game that keeps its saves in the test game's folder, as Guns of Infinity
+    does in Sabres of Infinity's."""
+    game = replace(env.game, id="sequel", name="Sequel", file_prefix="storePSsequelPS")
+    for suffix in ("state", "statetemp"):
+        text = f'PSsequelPS{suffix}\n{{"stats":{{"chapter":"5"}}}}'
+        (env.save_dir / game.file_name(suffix)).write_text(text)
+    return game
 
 
 def page(n: int | str) -> dict[str, tuple[bytes, int]]:

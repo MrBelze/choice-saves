@@ -1620,8 +1620,8 @@ def test_restore_into_empty_folder_with_pre_restore_ticked(env, app):
     app.answers["restore"] = True
     app.on_restore()
     assert [c[0] for c in app.calls] == ["restore"], app.calls
-    assert "save folder is empty" in app.calls[0][2]
-    assert "save folder was empty" in log_text(app)
+    assert "save folder has no Test Game saves" in app.calls[0][2]
+    assert "save folder had no Test Game saves" in log_text(app)
     assert [r[3] for r in rows(app)] == ["Manual"]
 
 

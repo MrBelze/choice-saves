@@ -54,11 +54,12 @@ def atomic_write(path: Path, data: bytes, mode: int) -> None:
         raise FsError(f"{path}: mode read back differs from what was set")
 
 
-def read_flat_dir(path: Path) -> dict[str, tuple[bytes, int]]:
-    """Read every file in a folder that must hold only regular files.
+def read_flat_dir(path: Path, prefix: str = "") -> dict[str, tuple[bytes, int]]:
+    """Read every file in a folder whose name starts with `prefix`.
 
-    Returns {name: (content, permission bits)}. Subfolders, symlinks and other
-    entries raise, so callers never silently skip or follow something unexpected.
+    Returns {name: (content, permission bits)}. A subfolder, symlink or other entry
+    with the prefix raises, so callers never silently skip or follow something
+    unexpected. Entries without the prefix are another program's and are ignored.
     """
     path = Path(path)
     if not path.is_dir():
@@ -66,6 +67,8 @@ def read_flat_dir(path: Path) -> dict[str, tuple[bytes, int]]:
     files: dict[str, tuple[bytes, int]] = {}
     with os.scandir(path) as entries:
         for entry in entries:
+            if not entry.name.startswith(prefix):
+                continue
             if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
                 raise FsError(
                     f"{path}: '{entry.name}' is not a regular file; "

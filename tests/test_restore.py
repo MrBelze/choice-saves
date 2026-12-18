@@ -4,7 +4,8 @@ import pytest
 from conftest import PREF, PREFIX, STATE, TEMP, run_game, snapshot
 
 from choicesaves import restore as restore_mod
-from choicesaves.backups import create_backup, scan_backups, verify_backup
+from choicesaves.backups import create_backup, read_save_dir, scan_backups, verify_backup
+from choicesaves.fsutil import read_flat_dir
 from choicesaves.restore import GameRunningError, RestoreError, restore
 
 
@@ -91,7 +92,7 @@ def test_failure_after_empty_pre_restore_says_so(env, proc, monkeypatch):
     for p in env.save_dir.iterdir():
         p.unlink()
     fail_second_write(monkeypatch)
-    with pytest.raises(RestoreError, match="disk full.*save folder was empty"):
+    with pytest.raises(RestoreError, match="disk full.*had no Test Game saves"):
         restore(env.game, target, pre_restore=True, root=env.root, proc_root=proc)
 
 
@@ -152,12 +153,60 @@ def test_other_games_backup_refused(env, proc):
 @pytest.mark.parametrize("pre_restore", [False, True])
 def test_non_flat_save_dir_refused(env, proc, pre_restore):
     target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
-    (env.save_dir / "sub").mkdir()
+    (env.save_dir / (PREFIX + "sub")).mkdir()
     before = snapshot(env.save_dir)
     with pytest.raises(RestoreError, match="nothing restored"):
         restore(env.game, target, pre_restore=pre_restore, root=env.root, proc_root=proc)
     assert snapshot(env.save_dir) == before
     assert len(scan_backups(env.game, env.root).backups) == 1
+
+
+@pytest.mark.parametrize("pre_restore", [False, True])
+def test_shared_folder_restore_leaves_the_other_game_alone(env, proc, shared_game, pre_restore):
+    target = create_backup(env.game, root=env.root, now=datetime(2026, 1, 1))
+    play(env)
+    (env.save_dir / shared_game.main_file).write_bytes(b"PSsequelPSstate\n{}")
+    (env.save_dir / shared_game.file_name("statenew")).write_bytes(b"PSsequelPSstatenew\n{}")
+
+    def others():
+        return {n: f for n, f in snapshot(env.save_dir).items() if not n.startswith(PREFIX)}
+
+    before = others()
+    assert len(before) == 3
+    result = restore(env.game, target, pre_restore=pre_restore, root=env.root, proc_root=proc)
+    assert others() == before  # content, mode and time
+    assert result.removed == [PREFIX + "statenew"]
+    assert read_save_dir(env.game) == verify_backup(target)
+    if pre_restore:
+        assert all(name.startswith(PREFIX) for name in result.pre_restore.files)
+
+
+def whole_folder_backup(env):
+    """A backup of every file in the folder, as the app made before v1.4."""
+    return create_backup(
+        env.game, files=read_flat_dir(env.save_dir), root=env.root, now=datetime(2026, 1, 1)
+    )
+
+
+def test_shared_folder_restore_skips_other_files_in_an_old_backup(env, proc, shared_game):
+    target = whole_folder_backup(env)
+    assert shared_game.main_file in target.files
+    played = b"PSsequelPSstate\n{}"
+    (env.save_dir / shared_game.main_file).write_bytes(played)
+    play(env)
+    result = restore(env.game, target, root=env.root, proc_root=proc)
+    assert (env.save_dir / shared_game.main_file).read_bytes() == played
+    assert sorted(result.written) == sorted([STATE, PREF])
+
+
+def test_shared_folder_restore_refuses_a_backup_without_the_games_files(env, proc, shared_game):
+    """Restoring it would delete the game's saves and put nothing in their place."""
+    others = read_flat_dir(env.save_dir, shared_game.file_prefix)
+    target = create_backup(env.game, files=others, root=env.root, now=datetime(2026, 1, 1))
+    before = snapshot(env.save_dir)
+    with pytest.raises(RestoreError, match="no Test Game save files"):
+        restore(env.game, target, root=env.root, proc_root=proc)
+    assert snapshot(env.save_dir) == before
 
 
 def fail_second_write(monkeypatch):

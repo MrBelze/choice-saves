@@ -115,15 +115,40 @@ def test_damaged_backup_detected(env, damage, message):
 
 
 def test_refuses_non_flat_save_dir(env):
-    (env.save_dir / "sub").mkdir()
+    (env.save_dir / (PREFIX + "sub")).mkdir()
     with pytest.raises(BackupError, match="not a regular file"):
         create_backup(env.game, root=env.root, now=NOW)
     assert not (env.root / "testgame").exists() or not list((env.root / "testgame").iterdir())
 
 
 def test_refuses_symlink_in_save_dir(env):
-    os.symlink(env.vdf, env.save_dir / "link")
+    os.symlink(env.vdf, env.save_dir / (PREFIX + "link"))
     with pytest.raises(BackupError, match="not a regular file"):
+        create_backup(env.game, root=env.root, now=NOW)
+
+
+def test_shared_folder_backup_holds_only_the_games_own_files(env, shared_game):
+    for game in (env.game, shared_game):
+        own = {p.name for p in env.save_dir.iterdir() if p.name.startswith(game.file_prefix)}
+        assert own
+        assert create_backup(game, root=env.root, now=NOW).files.keys() == own
+
+
+def test_shared_folder_ignores_the_other_games_changes(env, shared_game):
+    """What the other game writes, even a folder, makes no auto backup and no difference
+    to which backup is live."""
+    backup = create_backup(env.game, root=env.root, now=NOW)
+    (env.save_dir / shared_game.main_file).write_bytes(b"PSsequelPSstate\n{}")
+    (env.save_dir / shared_game.file_name("folder")).mkdir()
+    files = backups.read_save_dir(env.game)
+    assert backups.matching_backup_ids(files, [backup]) == {backup.id}
+    assert not backups.create_auto_backup(env.game, files, root=env.root).created
+
+
+def test_refuses_folder_without_the_games_files(env, shared_game):
+    for p in env.save_dir.glob(PREFIX + "*"):
+        p.unlink()
+    with pytest.raises(BackupError, match="no files"):
         create_backup(env.game, root=env.root, now=NOW)
 
 

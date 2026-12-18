@@ -25,7 +25,7 @@ def restore_advice(game: GameConfig, root: Path) -> str:
     except (BackupError, OSError) as e:
         return f"Cannot read the current saves: {e}"
     if not files:
-        return "The save folder is empty, so there is nothing to back up."
+        return f"The save folder has no {game.name} saves, so there is nothing to back up."
 
     try:
         backups = scan_backups(game, root).backups
